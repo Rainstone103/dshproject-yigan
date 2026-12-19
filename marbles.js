@@ -162,25 +162,30 @@ function step(dt) {
   if (M.rule === 'hole' && (M.phase === 'play' || M.phase === 'sliding')) {
     const list = [M.shooter, ...M.targets].filter(Boolean);
     for (const b of list) {
+      let sink = -1;
       for (let i = 0; i < M.holes.length; i++) {
         const h = M.holes[i];
         const d = Math.hypot(b.x - h.x, b.y - h.y);
-        if (h.death && d < h.r + R + 8) {
-          const f = Math.pow(.68, dt * 60); b.vx *= f; b.vy *= f;
-        } else if (d < h.r + R) {
-          const f = Math.pow(.94, dt * 60); b.vx *= f; b.vy *= f;
+        // 普通洞总摩擦 1.4 倍；死洞 1.8 倍
+        if (d < h.r + R) {
+          const sp = Math.hypot(b.vx, b.vy);
+          if (sp > 0) {
+            const ns = Math.max(0, sp - (h.death ? 288 : 144) * dt);
+            if (ns <= 0) { b.vx = 0; b.vy = 0; b.moving = false; }
+            else { const k = ns / sp; b.vx *= k; b.vy *= k; }
+          }
         }
-        const cap = h.death ? h.r + 14 : h.r + 12;
-        const slowDeath = h.death && d < h.r + R * 1.6 && Math.hypot(b.vx, b.vy) < 80;
-        if (d < cap || slowDeath) {
-          if (b === M.shooter) { sinkHole(i); return; }
-          const idx = M.targets.indexOf(b);
-          if (idx >= 0) M.targets.splice(idx, 1);
-          M.scores[M.current] += h.death ? -1 : 1;
-          M.scores[M.current] = Math.max(0, M.scores[M.current]);
-          addLog(`${h.death ? '目标弹珠掉死洞' : '目标弹珠进 ' + h.label + ' 号洞'} ${h.death ? '-1' : '+1'}`);
-          if (M.scores[M.current] >= 5) { M.winner = M.current; M.phase = 'over'; updateHud(); draw(); showMarblesOver(); if (net.role === 'host') sendNetState(); return; }
-        }
+        // 只有在洞里停下才算进洞；高速路过不吸进去
+        if (!b.moving && d < h.r + R * .5) { sink = i; break; }
+      }
+      if (sink >= 0) {
+        if (b === M.shooter) { sinkHole(sink); return; }
+        const idx = M.targets.indexOf(b);
+        if (idx >= 0) M.targets.splice(idx, 1);
+        const h = M.holes[sink];
+        M.scores[M.current] = Math.max(0, M.scores[M.current] + (h.death ? -1 : 1));
+        addLog(`${h.death ? '目标弹珠掉死洞' : '目标弹珠进 ' + h.label + ' 号洞'} ${h.death ? '-1' : '+1'}`);
+        if (M.scores[M.current] >= 5) { M.winner = M.current; M.phase = 'over'; updateHud(); draw(); showMarblesOver(); if (net.role === 'host') sendNetState(); return; }
       }
     }
   }
