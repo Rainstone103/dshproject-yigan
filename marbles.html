@@ -5,7 +5,8 @@
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="marbles.css"></head>
 <body class="marble-body">
 <div class="overlay show game-select" id="mLobby">
-  <div class="game-select-card"><div class="eyebrow">MARBLES</div><h1>打弹子</h1><p>正方形场地 · 画圈彩头 · 出圈赢弹珠</p>
+  <div class="game-select-card"><div class="eyebrow">MARBLES</div><h1>打弹子</h1><p>正方形场地 · 出圈 / 五洞两种玩法</p>
+  <div class="m-rule"><label>玩法<select id="mRule"><option value="ring">出圈（原玩法）</option><option value="hole">五洞进洞</option></select></label></div>
   <div class="game-cards" style="grid-template-columns:1fr 1fr">
     <button class="game-card" id="mStart"><b>开始对局</b><small>双人 / 本地算法 / LLM</small></button>
     <button class="game-card" id="mLobbyNet"><b>联机</b><small>PeerJS / WiFi</small></button>
@@ -41,7 +42,7 @@
   <aside class="panel">
     <div class="panel-head"><span class="panel-kicker">MARBLES</span><span class="rule-tag" id="mModeTag2">2P</span></div>
     <div class="scoreboard" id="mScore"></div>
-    <div class="match-box"><div class="match-line" id="mMatchLine">准备弹出</div><div class="target-line">把圈内弹珠打出圈</div></div>
+    <div class="match-box"><div class="match-line" id="mMatchLine">准备弹出</div><div class="target-line" id="mTargetLine">把圈内弹珠打出圈</div></div>
     <div class="log" id="mLog"></div>
     <div class="panel-foot"><button id="mReplay"><span>▶</span>回放</button><button id="mSandbox"><span>◎</span>沙箱</button></div>
   </aside>
@@ -60,7 +61,7 @@
   </div><div class="modal-actions"><button class="ghost" data-mclose="mNetModal">关闭</button></div></div>
 </div>
 <div class="overlay" id="mSettingsModal"><div class="modal protocol-modal"><div class="modal-head"><div><div class="eyebrow">MARBLES</div><h2>打弹子设置</h2></div><button class="x" data-mclose="mSettingsModal">✕</button></div>
-  <div class="settings-scroll"><div class="field-row"><label class="field"><span>对手</span><select id="mMode"><option value="ai">单人 + 本地算法</option><option value="llm">单人 + LLM</option><option value="pvp">双人同机</option></select></label><label class="field"><span>人数</span><select id="mPlayers"><option value="2">2 人</option><option value="3">3 人</option><option value="4">4 人</option></select></label><label class="field"><span>思考强度</span><select id="mThink"><option value="none">无</option><option value="low" selected>低</option><option value="high">高</option><option value="max">最高</option></select></label><label class="field"><span>难度</span><select id="mDifficulty"><option value="easy">休闲</option><option value="normal">标准</option><option value="master">大师</option></select></label></div><div class="field-row"><label class="field"><span>LLM 配置</span><span class="profile-pick"><select id="mProfile"></select><img class="model-avatar" id="mProfileAvatar" alt=""></span></label></div><p class="fineprint">每人 3 颗彩头；把圈内弹珠打出圈就赢走。自己的弹珠停在圈内可继续打。</p></div>
+  <div class="settings-scroll"><div class="field-row"><label class="field"><span>玩法</span><select id="mRule2"><option value="ring">出圈（原玩法）</option><option value="hole">五洞进洞</option></select></label><label class="field"><span>对手</span><select id="mMode"><option value="ai">单人 + 本地算法</option><option value="llm">单人 + LLM</option><option value="pvp">双人同机</option></select></label><label class="field"><span>人数</span><select id="mPlayers"><option value="2">2 人</option><option value="3">3 人</option><option value="4">4 人</option></select></label><label class="field"><span>思考强度</span><select id="mThink"><option value="none">无</option><option value="low" selected>低</option><option value="high">高</option><option value="max">最高</option></select></label><label class="field"><span>难度</span><select id="mDifficulty"><option value="easy">休闲</option><option value="normal">标准</option><option value="master">大师</option></select></label></div><div class="field-row"><label class="field"><span>LLM 配置</span><span class="profile-pick"><select id="mProfile"></select><img class="model-avatar" id="mProfileAvatar" alt=""></span></label></div><p class="fineprint">出圈：把圈内弹珠打出圈。五洞：打进 1~4 号洞，避开中间死洞；先进 5 球胜。</p></div>
   <div class="modal-actions"><button class="ghost" id="mSettingsHome">返回主菜单</button><button class="ghost" data-mclose="mSettingsModal">关闭</button><button class="primary" id="mApply">应用并重开</button></div></div></div>
 <div class="overlay" id="mReplayModal"><div class="modal protocol-modal"><div class="modal-head"><div><div class="eyebrow">REPLAY</div><h2>打弹子回放</h2></div><button class="x" data-mclose="mReplayModal">✕</button></div><div class="m-replay-list" id="mReplayList"></div><div class="modal-actions"><button class="ghost" data-mclose="mReplayModal">关闭</button><button class="primary" id="mPlayReplay">播放</button></div></div></div>
 <script src="peerjs.min.js"></script>
