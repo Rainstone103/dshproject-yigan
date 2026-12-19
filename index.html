@@ -144,7 +144,7 @@
           <button type="button" class="seat-type-btn" id="seat0TypeBtn" aria-label="玩家1类型">玩家</button>
           <select id="seat0Type" class="seat-native" aria-label="玩家1类型" hidden></select>
           <select id="seat0Difficulty" class="seat-diff" aria-label="玩家1难度">
-            <option value="easy">休闲</option><option value="normal">标准</option><option value="master">专家</option>
+            <option value="easy">休闲</option><option value="normal">标准</option><option value="master">专家</option><option value="extreme">极限</option><option value="break">破限</option><option value="ultimate">究极</option>
           </select>
           <select id="seat0Think" class="seat-think" aria-label="玩家1思考深度（API参数）" title="思考深度（API参数）"></select>
         </div>
@@ -153,12 +153,12 @@
           <button type="button" class="seat-type-btn" id="seat1TypeBtn" aria-label="玩家2类型">本地算法</button>
           <select id="seat1Type" class="seat-native" aria-label="玩家2类型" hidden></select>
           <select id="seat1Difficulty" class="seat-diff" aria-label="玩家2难度">
-            <option value="easy">休闲</option><option value="normal">标准</option><option value="master">专家</option>
+            <option value="easy">休闲</option><option value="normal">标准</option><option value="master">专家</option><option value="extreme">极限</option><option value="break">破限</option><option value="ultimate">究极</option>
           </select>
           <select id="seat1Think" class="seat-think" aria-label="玩家2思考深度（API参数）" title="思考深度（API参数）"></select>
         </div>
       </div>
-      <div class="api-note" id="welcomeApiNote">沙箱次数由难度决定（休闲 0 / 标准 1 / 专家 5）；思考深度作为 API 参数。</div>
+      <div class="api-note" id="welcomeApiNote">沙箱次数由难度决定（休闲 0 / 标准 1 / 专家 5 / 极限 8 / 破限 12 / 究极 20）；高级沙箱每回合：极限 1 / 破限 2 / 究极 5（每次额外消耗 1 次普通沙箱）。</div>
     </div>
 
 
@@ -227,7 +227,7 @@
         <h3>对局</h3>
         <div class="field-row">
           <label class="field"><span>AI 难度</span>
-            <select id="setDifficulty"><option value="easy">休闲</option><option value="normal">标准</option><option value="master">大师</option></select>
+            <select id="setDifficulty"><option value="easy">休闲</option><option value="normal">标准</option><option value="master">大师</option><option value="extreme">极限</option><option value="break">破限</option><option value="ultimate">究极</option></select>
           </label>
           <div class="field switches">
             <span>辅助</span>
@@ -279,7 +279,7 @@
         <h3>关于</h3>
         <div class="about-row">
           <span>一杆清台</span>
-          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v2.4.3</button>
+          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v2.5.1</button>
           <span id="devState">开发者模式未开启</span>
         </div>
         <button type="button" id="devOpenTerm" class="ghost dev-open" hidden>打开 $shell</button>
