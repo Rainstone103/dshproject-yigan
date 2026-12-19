@@ -80,6 +80,11 @@ function updateHud() {
   const stick = $('#mCueStick'); if (stick) stick.style.transform = `translateY(${power * 46}px)`;
   const lg = $('#mLog'); if (lg) lg.innerHTML = (M.log || []).slice(-4).map((t) => `<div class="log-line">${t}</div>`).join('');
 }
+function addLog(t) {
+  if (!M) return;
+  M.log = M.log || []; M.log.push(String(t)); if (M.log.length > 20) M.log.shift();
+  updateHud();
+}
 function drawRod() {
   const a = angle + fine, cx = M.shooter.x, cy = M.shooter.y;
   ctx.save(); ctx.beginPath(); ctx.rect(FIELD.x, FIELD.y, FIELD.w, FIELD.h); ctx.clip();
@@ -135,7 +140,7 @@ function drawMarble(b, shooter) {
 }
 function step(dt) {
   const all = [...M.targets, M.shooter].filter(Boolean);
-  const dec = 140 * dt;
+  const dec = 360 * dt;
   for (const b of all) {
     if (!b.moving) continue;
     const sp = Math.hypot(b.vx, b.vy);
