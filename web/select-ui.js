@@ -58,7 +58,7 @@
   }
   function boot(){
     ensureModal();
-    document.querySelectorAll('select:not([data-custom-select])').forEach(enhance);
+    document.querySelectorAll('select:not([data-custom-select]):not([hidden]):not(.seat-native)').forEach(enhance);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
