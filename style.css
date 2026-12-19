@@ -1014,7 +1014,7 @@ body{font-family:system-ui,"Noto Sans SC","Roboto",sans-serif;color:var(--md-on-
 .game-card:active{background:var(--md-primary-container)}
 .game-select-foot{margin-top:14px;display:flex;justify-content:center}
 @media (max-width:620px){.game-cards{grid-template-columns:1fr}.game-select-card{h1{font-size:26px}}}
-.welcome-main-actions{grid-template-columns:1.4fr 1fr 1.2fr}
+.welcome-main-actions{display:grid;grid-template-columns:1.4fr 1fr 1.2fr}
 .more-modal{width:min(640px,94vw)}
 .more-modal .settings-scroll{padding:4px 20px 10px}
 .more-modal .welcome-block{margin:12px 0}
@@ -1058,4 +1058,34 @@ body{font-family:system-ui,"Noto Sans SC","Roboto",sans-serif;color:var(--md-on-
   #gameSelect .game-card{min-height:58px;justify-content:center}
   .modal-actions{gap:6px;padding:8px 10px}
   .modal-actions .ghost,.modal-actions .primary{min-width:0;padding:0 9px;font-size:11px}
+}
+.game-select-foot{flex-wrap:nowrap;gap:8px}
+.game-select-foot .ghost{white-space:nowrap;min-width:0;padding:0 12px;font-size:10px}
+#mLobby .game-cards{grid-template-columns:repeat(3,1fr)!important;gap:8px}
+#mLobby .game-card{min-height:78px;padding:12px;border-radius:16px}
+#mLobby .game-card b{font-size:18px}
+#mLobby .game-card small{font-size:9px}
+@media (max-width:620px){
+  .game-select-foot{gap:6px}
+  .game-select-foot .ghost{padding:0 8px;font-size:9.5px}
+  #mLobby .game-card{padding:9px;min-height:66px}
+  #mLobby .game-card b{font-size:15px}
+  #mLobby .game-card small{font-size:7.5px}
+}
+@media (max-width:620px){
+  .welcome-main-actions{grid-template-columns:1.4fr 1fr 1.2fr!important}
+  .welcome-main-actions #startGame{grid-column:auto!important}
+  .welcome-main-actions .primary,.welcome-main-actions .ghost{white-space:nowrap;padding:0 8px;font-size:11px}
+}
+.game-select-card{max-height:94vh;max-height:94dvh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+@media (max-height:480px){
+  .game-select-card{padding:11px 20px 9px;border-radius:20px}
+  .game-select-card h1{font-size:25px;margin:0 0 3px}
+  .game-select-card p{font-size:10px;margin-bottom:8px}
+  .game-cards{gap:6px}
+  .game-card{min-height:62px;padding:9px 10px;border-radius:14px}
+  .game-card b{font-size:17px}
+  .game-card small{font-size:8px}
+  .game-select-foot{margin-top:8px}
+  .game-select-foot .ghost{height:30px}
 }
