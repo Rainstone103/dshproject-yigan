@@ -150,7 +150,7 @@ function step(dt) {
     if (b.y < FIELD.y + R) { b.y = FIELD.y + R; b.vy = Math.abs(b.vy) * .72; }
     else if (b.y > FIELD.y + FIELD.h - R) { b.y = FIELD.y + FIELD.h - R; b.vy = -Math.abs(b.vy) * .72; }
   }
-  if (M.rule === 'hole' && M.phase === 'play') {
+  if (M.rule === 'hole' && (M.phase === 'play' || M.phase === 'sliding')) {
     for (let i = 0; i < M.holes.length; i++) {
       const h = M.holes[i];
       if (Math.hypot(M.shooter.x - h.x, M.shooter.y - h.y) < h.r * .72) { sinkHole(i); return; }
@@ -224,7 +224,7 @@ function sinkHole(i) {
 function finishShot(before, frames) {
   const sh = M.shooter;
   if (M.rule === 'hole') {
-    if (M.phase !== 'aim') return;
+    if (M.phase === 'goal' || M.phase === 'over' || M.phase === 'waiting') return;
     M.end++; addLog('未进洞，换人');
     M.current = (M.current + 1) % M.players; resetShooter(); M.phase = 'aim'; updateHud(); draw();
     if (net.role === 'host') sendNetState();
