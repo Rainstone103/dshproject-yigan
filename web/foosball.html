@@ -15,7 +15,7 @@
       <button class="game-card" id="fLobbySettings"><b>设置</b><small>内置菜单</small></button>
     </div>
     <div class="f-seats"><div class="f-seat"><span>P1</span><b>玩家</b></div><div class="f-seat"><span>P2</span><select id="fMode"><option value="ai">AI</option><option value="pvp">玩家</option></select></div></div>
-    <div class="f-setup"><label>AI 难度<select id="fDifficulty"><option value="easy">休闲</option><option value="normal" selected>标准</option><option value="master">大师</option></select></label></div>
+    <div class="f-setup"><label>AI 难度<select id="fDifficulty"><option value="easy">休闲</option><option value="normal" selected>标准</option><option value="master">大师</option><option value="extreme">极限</option><option value="break">破限</option><option value="ultimate">究极</option></select></label></div>
     <div class="game-select-foot"><button class="ghost" id="fBack">返回主菜单</button></div>
   </div>
 </div>
@@ -41,7 +41,7 @@
 <div class="overlay" id="fOverModal"><div class="modal over"><div class="over-emblem" id="fOverEmblem">🏆</div><div class="eyebrow">FOOSBALL · MATCH</div><h2 id="fOverTitle">VICTORY</h2><p id="fOverSub"></p><div class="over-score" id="fOverScore"></div><div class="modal-actions"><button class="ghost" id="fOverMenu">返回主菜单</button><button class="primary" id="fOverAgain">再来一局</button></div></div></div>
 
 <div class="overlay" id="fSettingsModal"><div class="modal protocol-modal"><div class="modal-head"><div><div class="eyebrow">FOOSBALL</div><h2>桌上足球设置</h2></div><button class="x" data-fclose="fSettingsModal">✕</button></div>
-<div class="settings-scroll"><div class="field-row"><label class="field"><span>对局</span><select id="fMode2"><option value="ai">1P vs AI</option><option value="pvp">双人同机</option></select></label><label class="field"><span>AI 难度</span><select id="fDifficulty2"><option value="easy">休闲</option><option value="normal" selected>标准</option><option value="master">大师</option></select></label></div><p class="fineprint">先到 5 球。1P 模式下你控制蓝队下方球杆，AI 控制红队上方球杆。</p></div>
+<div class="settings-scroll"><div class="field-row"><label class="field"><span>对局</span><select id="fMode2"><option value="ai">1P vs AI</option><option value="pvp">双人同机</option></select></label><label class="field"><span>AI 难度</span><select id="fDifficulty2"><option value="easy">休闲</option><option value="normal" selected>标准</option><option value="master">大师</option><option value="extreme">极限</option><option value="break">破限</option><option value="ultimate">究极</option></select></label></div><p class="fineprint">先到 5 球。1P 模式下你控制蓝队下方球杆，AI 控制红队上方球杆。</p></div>
 <div class="modal-actions"><button class="ghost" id="fSettingsHome">返回主菜单</button><button class="ghost" data-fclose="fSettingsModal">关闭</button><button class="primary" id="fApply">应用并重开</button></div></div></div>
 <script src="select-ui.js"></script>
 <script src="foosball.js"></script>
