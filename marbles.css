@@ -44,3 +44,6 @@
 .m-seat-extra{display:grid;grid-template-columns:1fr 1fr;gap:4px}
 .m-seat-extra select{height:25px;border-radius:6px;border:1px solid var(--md-outline-variant);background:var(--md-surface-1);color:var(--md-on-surface-variant);font-size:8px;padding:0 4px}
 .m-seat-extra select:disabled{opacity:.4}
+.m-rule{margin:0 0 8px;text-align:left}
+.m-rule label{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--md-on-surface-variant)}
+.m-rule .select-wrap{flex:1}
