@@ -97,6 +97,79 @@ const PROVIDERS = {
   custom: { name: '自定义', short: 'API', protocol: 'openai', base: '', models: [] },
 };
 
+function pricePair(cny, usd) {
+  return {
+    cny: { input: cny[0], output: cny[1], cacheRead: cny[2] === undefined ? cny[0] : cny[2] },
+    usd: { input: usd[0], output: usd[1], cacheRead: usd[2] === undefined ? usd[0] : usd[2] },
+  };
+}
+
+// 官方模型预设参考价（每百万 Token）；可被自定义价目表覆盖。
+// 价格会随官方调整变化；实际扣费以官方账单为准。
+const OFFICIAL_PRICES = {
+  deepseek: {
+    'deepseek-v4.1-flash': pricePair([2, 8, 0.2], [0.28, 1.10, 0.03]),
+    'deepseek-v4-pro': pricePair([4, 16, 0.4], [0.55, 2.19, 0.14]),
+    'deepseek-v4-flash': pricePair([2, 8, 0.2], [0.28, 1.10, 0.03]),
+    'deepseek-chat': pricePair([2, 8, 0.2], [0.28, 1.10, 0.03]),
+  },
+  openai: {
+    'gpt-5.2': pricePair([9, 72, 0.9], [1.25, 10, 0.125]),
+    'gpt-5.1': pricePair([9, 72, 0.9], [1.25, 10, 0.125]),
+    'gpt-5': pricePair([9, 72, 0.9], [1.25, 10, 0.125]),
+    'gpt-5-mini': pricePair([1.8, 14.4, 0.18], [0.25, 2, 0.025]),
+    'gpt-5-nano': pricePair([0.36, 2.88, 0.036], [0.05, 0.4, 0.005]),
+    'o3': pricePair([14.4, 57.6, 3.6], [2, 8, 0.5]),
+  },
+  claude: {
+    'claude-opus-5-5': pricePair([108, 540, 10.8], [15, 75, 1.5]),
+    'claude-sonnet-5-5': pricePair([21.6, 108, 2.16], [3, 15, 0.3]),
+    'claude-haiku-5-5': pricePair([7.2, 36, 0.72], [1, 5, 0.1]),
+    'claude-fable-5-2': pricePair([21.6, 108, 2.16], [3, 15, 0.3]),
+  },
+  gemini: {
+    'gemini-3.8-flash': pricePair([2.16, 18, 0.216], [0.30, 2.5, 0.03]),
+    'gemini-3.1-pro-preview': pricePair([9, 72, 0.9], [1.25, 10, 0.125]),
+    'gemini-3.7-flash': pricePair([2.16, 18, 0.216], [0.30, 2.5, 0.03]),
+    'gemini-2.5-flash': pricePair([2.16, 18, 0.216], [0.30, 2.5, 0.03]),
+  },
+  zhipu: {
+    'glm-5.3': pricePair([4, 16, 0.8], [0.55, 2.2, 0.11]),
+    'glm-5.1': pricePair([4, 16, 0.8], [0.55, 2.2, 0.11]),
+    'glm-4.7': pricePair([4, 16, 0.8], [0.55, 2.2, 0.11]),
+    'glm-4.5': pricePair([4, 16, 0.8], [0.55, 2.2, 0.11]),
+  },
+  qwen: {
+    'qwen3.8-flash': pricePair([0.15, 1.5, 0.015], [0.02, 0.21, 0.002]),
+    'qwen3.8-max': pricePair([20, 60, 2], [2.8, 8.4, 0.28]),
+    'qwen3.7-plus': pricePair([2, 8, 0.2], [0.28, 1.1, 0.03]),
+    'qwen3.5-plus': pricePair([2, 8, 0.2], [0.28, 1.1, 0.03]),
+    'qwen-long': pricePair([0.5, 2, 0.05], [0.07, 0.28, 0.007]),
+  },
+  volc: {
+    'doubao-seed-2-0-lite-260428': pricePair([0.3, 0.6, 0.03], [0.04, 0.08, 0.004]),
+    'doubao-seed-2-0-pro-260215': pricePair([0.8, 2, 0.08], [0.11, 0.28, 0.011]),
+    'doubao-seed-1-6-250615': pricePair([0.8, 2, 0.08], [0.11, 0.28, 0.011]),
+  },
+  moonshot: {
+    'kimi-k3': pricePair([5, 20, 0.5], [0.7, 2.8, 0.07]),
+    'kimi-k2.7-code': pricePair([4, 16, 0.4], [0.55, 2.2, 0.11]),
+    'kimi-k2.6': pricePair([4, 16, 0.4], [0.55, 2.2, 0.11]),
+    'kimi-k2.5': pricePair([4, 16, 0.4], [0.55, 2.2, 0.11]),
+  },
+  step: {
+    'step-5-preview': pricePair([5, 20, 0.5], [0.7, 2.8, 0.07]),
+    'step-3.7-flash': pricePair([1, 3, 0.1], [0.14, 0.42, 0.014]),
+    'step-3.5-flash': pricePair([1, 3, 0.1], [0.14, 0.42, 0.014]),
+    'step-2-16k': pricePair([1, 3, 0.1], [0.14, 0.42, 0.014]),
+  },
+  mimo: {
+    'mimo-v2.6-pro': pricePair([2, 8, 0.2], [0.28, 1.1, 0.03]),
+    'mimo-v2.6-flash': pricePair([0.5, 2, 0.05], [0.07, 0.28, 0.007]),
+    'mimo-v2.6-pro-ultraspeed': pricePair([0.5, 2, 0.05], [0.07, 0.28, 0.007]),
+  },
+};
+
 
 const AVATAR_BY_PROVIDER = {
   deepseek: 'avatars/deepseek.png',
@@ -188,6 +261,9 @@ const DEFAULT_SETTINGS = {
   customAlgoName: '',
   customAlgoLoaded: false,
   developer: false,
+  priceCurrency: 'CNY',
+  priceTable: [],
+  tokenUsage: { calls: 0, input: 0, output: 0, cached: 0, cacheWrite: 0, estimated: 0, cost: {} },
   modelCache: {},
   aiProfiles: [],
   activeAiId: 'ai1',
@@ -213,6 +289,10 @@ function loadSettings() {
   if (!['8ball', '9ball', '10ball', 'rotation', 'snooker', 'snooker6', '3ball', '6ball'].includes(s.mode)) s.mode = '8ball';
   if (!['local', 'api', 'human', 'lan'].includes(s.opponent)) s.opponent = 'local';
   if (!['easy', 'normal', 'master', 'extreme', 'break', 'ultimate'].includes(s.difficulty)) s.difficulty = 'normal';
+  if (!['CNY', 'USD'].includes(s.priceCurrency)) s.priceCurrency = 'CNY';
+  if (!Array.isArray(s.priceTable)) s.priceTable = [];
+  if (!s.tokenUsage || typeof s.tokenUsage !== 'object') s.tokenUsage = { calls: 0, input: 0, output: 0, cached: 0, cacheWrite: 0, estimated: 0, cost: {} };
+  if (!s.tokenUsage.cost || typeof s.tokenUsage.cost !== 'object') s.tokenUsage.cost = {};
   if (!['openai', 'anthropic'].includes(s.protocol)) s.protocol = 'openai';
   if (!Array.isArray(s.aiProfiles) || !s.aiProfiles.length) {
     s.aiProfiles = [{
@@ -3153,7 +3233,214 @@ function extractReasoning(data, protocol) {
   return cleanModelText(out.join('\n\n')).trim().slice(0, 20000);
 }
 
+function countTokens(text) {
+  const s = String(text == null ? '' : text);
+  if (!s) return 0;
+  let n = 0;
+  const cjk = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/;
+  const parts = s.match(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]|[A-Za-z0-9_]+|\s+|[^\s]/gu) || [];
+  for (const t of parts) {
+    if (cjk.test(t)) n += [...t].length;
+    else if (/^[A-Za-z0-9_]+$/.test(t)) n += Math.ceil(t.length / 4);
+    else if (/^\s+$/.test(t)) n += Math.ceil(t.length / 4);
+    else n += Math.max(1, [...t].length);
+  }
+  return n;
+}
+
+function estimateRequestTokens(bodyObj) {
+  let n = 0;
+  const add = (content, role = '') => {
+    const t = typeof content === 'string' ? content : JSON.stringify(content || '');
+    n += 3 + countTokens(role) + countTokens(t);
+  };
+  if (bodyObj && bodyObj.system) add(bodyObj.system, 'system');
+  const msgs = bodyObj && Array.isArray(bodyObj.messages) ? bodyObj.messages : [];
+  for (const m of msgs) add(m && m.content, (m && m.role) || '');
+  if (!msgs.length && !(bodyObj && bodyObj.system)) n += countTokens(JSON.stringify(bodyObj || {}));
+  return n;
+}
+
+function apiUsageTokens(cfg, bodyObj, data, text) {
+  const u = (data && data.usage) || {};
+  const num = (v) => {
+    if (v === null || v === undefined || v === '') return null;
+    const x = Number(v);
+    return Number.isFinite(x) ? Math.max(0, Math.floor(x)) : null;
+  };
+  const protocol = cfg && cfg.protocol;
+  let input = num(u.prompt_tokens ?? u.input_tokens);
+  let output = num(u.completion_tokens ?? u.output_tokens);
+  let cached = num(u.prompt_tokens_details?.cached_tokens ?? u.input_tokens_details?.cached_tokens ?? u.prompt_cache_hit_tokens ?? u.cache_read_input_tokens) || 0;
+  let cacheWrite = num(u.cache_creation_input_tokens ?? u.prompt_tokens_details?.cache_creation_tokens) || 0;
+  if (protocol === 'anthropic') {
+    const core = num(u.input_tokens);
+    const cr = num(u.cache_read_input_tokens) || 0;
+    const cw = num(u.cache_creation_input_tokens) || 0;
+    if (core !== null) { input = core + cr + cw; cached = cr; cacheWrite = cw; }
+  }
+  let estimated = false;
+  if (input === null) { input = estimateRequestTokens(bodyObj); estimated = true; }
+  if (output === null) { output = countTokens(text); estimated = true; }
+  return { input, output, cached, cacheWrite, total: input + output, estimated };
+}
+
+function formatTokenPriceValue(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function findTokenPrice(provider, model) {
+  const m = String(model || '').trim().toLowerCase();
+  const rows = Array.isArray(S.priceTable) ? S.priceTable : [];
+  const matches = rows.filter((r) => r && typeof r.match === 'string' && r.match.trim());
+  const wildcardRow = (r) => {
+    const pat = r.match.trim().toLowerCase();
+    if (pat.includes('*')) {
+      try {
+        const re = new RegExp('^' + pat.split('*').map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i');
+        return re.test(m);
+      } catch (e) { return false; }
+    }
+    return m === pat || m.includes(pat);
+  };
+  const row = matches.find((r) => r.match.trim().toLowerCase() === m) || matches.find(wildcardRow);
+  if (row) {
+    const input = formatTokenPriceValue(row.input);
+    const output = formatTokenPriceValue(row.output);
+    const cacheRead = row.cacheRead === '' || row.cacheRead === null || row.cacheRead === undefined ? input : formatTokenPriceValue(row.cacheRead);
+    return { input, output, cacheRead, cacheWrite: input, currency: String(row.currency || 'CNY').trim().toUpperCase() || 'CNY', source: 'custom', model: row.match };
+  }
+  const table = OFFICIAL_PRICES[provider] || null;
+  if (!table) return null;
+  let entry = table[model] || table[String(model || '').toLowerCase()] || null;
+  let source = 'official';
+  if (!entry) {
+    const keys = Object.keys(table);
+    if (!keys.length) return null;
+    entry = table[keys[0]];
+    source = 'official-default';
+  }
+  const currency = S.priceCurrency === 'USD' ? 'USD' : 'CNY';
+  const part = entry[currency] || entry[currency.toLowerCase()] || entry.cny || entry.usd;
+  if (!part) return null;
+  const input = formatTokenPriceValue(part.input);
+  const output = formatTokenPriceValue(part.output);
+  return {
+    input, output,
+    cacheRead: part.cacheRead === undefined || part.cacheRead === null ? input : formatTokenPriceValue(part.cacheRead),
+    cacheWrite: input,
+    currency,
+    source,
+    model,
+  };
+}
+
+function computeTokenCost(tokens, price) {
+  if (!tokens || !price) return null;
+  const unit = 1000000;
+  const cached = Math.min(Math.max(0, tokens.cached || 0), Math.max(0, tokens.input || 0));
+  const cacheWrite = Math.min(Math.max(0, tokens.cacheWrite || 0), Math.max(0, (tokens.input || 0) - cached));
+  const normalInput = Math.max(0, (tokens.input || 0) - cached - cacheWrite);
+  const inputCost = normalInput * price.input / unit;
+  const cacheCost = cached * price.cacheRead / unit;
+  const cacheWriteCost = cacheWrite * price.cacheWrite / unit;
+  const outputCost = (tokens.output || 0) * price.output / unit;
+  return {
+    currency: price.currency,
+    input: inputCost,
+    cacheRead: cacheCost,
+    cacheWrite: cacheWriteCost,
+    output: outputCost,
+    total: inputCost + cacheCost + cacheWriteCost + outputCost,
+  };
+}
+
+function tokenInfoForCall(cfg, bodyObj, data, text) {
+  const tokens = apiUsageTokens(cfg, bodyObj, data, text);
+  const price = findTokenPrice(cfg.provider, cfg.model);
+  return { tokens, price, cost: price ? computeTokenCost(tokens, price) : null };
+}
+
+function moneyText(currency, value) {
+  const c = String(currency || 'CNY').trim().toUpperCase();
+  const v = Number(value) || 0;
+  const sym = c === 'CNY' ? '¥' : c === 'USD' ? '$' : '';
+  return (sym || '') + v.toFixed(6) + (sym ? ' ' + c : ' ' + (c || 'CNY'));
+}
+
+function accountTokenUsage(info) {
+  if (!info || !info.tokens) return;
+  if (!S.tokenUsage || typeof S.tokenUsage !== 'object') S.tokenUsage = { calls: 0, input: 0, output: 0, cached: 0, cacheWrite: 0, estimated: 0, cost: {} };
+  const u = S.tokenUsage;
+  u.calls = (u.calls || 0) + 1;
+  u.input = (u.input || 0) + (info.tokens.input || 0);
+  u.output = (u.output || 0) + (info.tokens.output || 0);
+  u.cached = (u.cached || 0) + (info.tokens.cached || 0);
+  u.cacheWrite = (u.cacheWrite || 0) + (info.tokens.cacheWrite || 0);
+  if (info.tokens.estimated) u.estimated = (u.estimated || 0) + 1;
+  if (info.cost) {
+    if (!u.cost || typeof u.cost !== 'object') u.cost = {};
+    u.cost[info.cost.currency] = (u.cost[info.cost.currency] || 0) + info.cost.total;
+  }
+  saveSettings();
+  updateTokenUsageUI();
+}
+
+function updateTokenUsageUI() {
+  const el = document.getElementById('tokenUsageSummary');
+  if (!el) return;
+  const u = S.tokenUsage || {};
+  if (!u.calls) { el.textContent = '暂无'; return; }
+  const costs = Object.entries(u.cost || {}).filter(([, v]) => Number(v) > 0).map(([k, v]) => moneyText(k, v));
+  el.textContent = `调用 ${u.calls} 次 · 输入 ${u.input || 0} / 输出 ${u.output || 0} tokens` + (u.estimated ? ` · 估算 ${u.estimated} 次` : '') + (costs.length ? ' · ' + costs.join(' · ') : ' · 暂无匹配价目');
+}
+
+function priceRowHtml(row = {}) {
+  const val = (v) => v === null || v === undefined ? '' : esc(String(v));
+  return `<div class="price-row">
+    <input class="p-match" placeholder="模型名/片段" value="${val(row.match)}">
+    <input class="p-currency" placeholder="CNY" value="${val(row.currency || 'CNY')}">
+    <input class="p-input" type="number" min="0" step="0.000001" placeholder="输入/百万" value="${val(row.input)}">
+    <input class="p-output" type="number" min="0" step="0.000001" placeholder="输出/百万" value="${val(row.output)}">
+    <input class="p-cache" type="number" min="0" step="0.000001" placeholder="缓存/百万" value="${val(row.cacheRead)}">
+    <button type="button" class="removePriceRow">删</button>
+  </div>`;
+}
+
+function readPriceRows() {
+  const out = [];
+  document.querySelectorAll('#priceRows .price-row').forEach((r) => {
+    const get = (sel) => { const el = r.querySelector(sel); return el ? el.value.trim() : ''; };
+    const match = get('.p-match');
+    if (!match) return;
+    const input = Number(get('.p-input'));
+    const output = Number(get('.p-output'));
+    if (!Number.isFinite(input) || !Number.isFinite(output)) return;
+    const cacheRaw = get('.p-cache');
+    out.push({
+      match,
+      currency: (get('.p-currency') || 'CNY').toUpperCase(),
+      input,
+      output,
+      cacheRead: cacheRaw === '' ? undefined : Number(cacheRaw),
+    });
+  });
+  return out;
+}
+
+function renderPriceRows() {
+  const host = document.getElementById('priceRows');
+  if (!host) return;
+  host.innerHTML = (Array.isArray(S.priceTable) ? S.priceTable : []).map(priceRowHtml).join('');
+}
+
 function recordApiCall(meta, cfg, bodyObj, attempt, started, res, data, text, error) {
+  let tokenInfo = null;
+  if (!error) {
+    tokenInfo = tokenInfoForCall(cfg, bodyObj, data, text);
+    accountTokenUsage(tokenInfo);
+  }
   if (!meta || !RECORDER || RECORDER.finalized) return;
   if (!Array.isArray(RECORDER.apiCalls)) RECORDER.apiCalls = [];
   let responseText = '';
@@ -3184,6 +3471,9 @@ function recordApiCall(meta, cfg, bodyObj, attempt, started, res, data, text, er
     reasoning: cleanModelText(reasoning),
     output: cleanModelText(text).slice(0, 8000),
     usage: data && data.usage ? data.usage : null,
+    tokens: tokenInfo ? tokenInfo.tokens : null,
+    price: tokenInfo ? tokenInfo.price : null,
+    cost: tokenInfo ? tokenInfo.cost : null,
     error: error ? String(error).slice(0, 2000) : '',
   };
   RECORDER.apiCalls.push(call);
@@ -6968,7 +7258,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.5.2';
+const APP_VERSION = '2.6.0';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -8480,6 +8770,9 @@ function fillSettingsForm() {
   $('#setSound').checked = !!S.sound;
   $('#setFreeBallLocal').checked = S.freeBallLocal !== false;
   $('#setSandboxEnabled').value = S.sandboxEnabled === false ? '0' : '1';
+  $('#setPriceCurrency').value = S.priceCurrency === 'USD' ? 'USD' : 'CNY';
+  renderPriceRows();
+  updateTokenUsageUI();
   refreshCustomAlgoStatus();
   const ca = $('#customAlgoStatus'); if (ca) ca.value = S.customAlgoLoaded ? `已载入：${S.customAlgoName || 'C++ 算法'}` : '未载入';
   populateProviders();
@@ -8533,6 +8826,8 @@ async function saveSettingsAndReturn() {
   S.sound = $('#setSound').checked;
   S.freeBallLocal = $('#setFreeBallLocal').checked;
   S.sandboxEnabled = $('#setSandboxEnabled').value !== '0';
+  S.priceCurrency = $('#setPriceCurrency').value === 'USD' ? 'USD' : 'CNY';
+  S.priceTable = readPriceRows();
   if ($('#setTranslateAi') && $('#setTranslateAi').value) S.translateAiId = $('#setTranslateAi').value;
   if (S.seats.some((seat) => seat.type === 'custom') && !S.customAlgoLoaded) {
     showToast('请先载入 C++ .so', true); return;
@@ -8721,6 +9016,21 @@ function bindEvents() {
     withFormConfig(testApiConnection);
   });
   $('#customAlgoPick').addEventListener('click', pickCustomAlgo);
+  const addPriceRow = () => {
+    const host = $('#priceRows');
+    if (host) host.insertAdjacentHTML('beforeend', priceRowHtml({ currency: S.priceCurrency || 'CNY' }));
+  };
+  $('#addPriceRow').addEventListener('click', addPriceRow);
+  $('#priceRows').addEventListener('click', (e) => {
+    const btn = e.target.closest('.removePriceRow');
+    if (btn) { const row = btn.closest('.price-row'); if (row) row.remove(); }
+  });
+  $('#resetTokenUsage').addEventListener('click', () => {
+    S.tokenUsage = { calls: 0, input: 0, output: 0, cached: 0, cacheWrite: 0, estimated: 0, cost: {} };
+    saveSettings();
+    updateTokenUsageUI();
+    showToast('Token 统计已清零');
+  });
   $('#saveSettings').addEventListener('click', saveSettingsAndReturn);
 
   // LAN
