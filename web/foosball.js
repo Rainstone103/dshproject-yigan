@@ -12,15 +12,18 @@ const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
 const canvas=$('#fTable'), ctx=canvas.getContext('2d');
 let view={scale:1,ox:0,oy:0,dpr:1};
 let M=null, raf=0, last=0, pointer=null;
-const ROD_Y = [
-  [85,150,215,285], // team0 goalie, defense, midfield, attack
-  [465,400,335,265], // team1
+const ROD_LAYOUT = [
+  { team:0, y:75,  count:1 },
+  { team:1, y:135, count:2 },
+  { team:0, y:195, count:3 },
+  { team:1, y:255, count:5 },
+  { team:0, y:315, count:5 },
+  { team:1, y:375, count:3 },
+  { team:0, y:435, count:2 },
+  { team:1, y:495, count:1 },
 ];
-const ROD_COUNTS = [1,2,5,3];
 function makeRods(){
-  const rods=[];
-  for(const team of [0,1]) for(let i=0;i<4;i++) rods.push({ team, y:ROD_Y[team][i], count:ROD_COUNTS[i], offset:0, vel:0, kick:0, cooldown:0, rot:0, rotVel:0 });
-  return rods;
+  return ROD_LAYOUT.map((r)=>({ team:r.team, y:r.y, count:r.count, offset:0, vel:0, kick:0, cooldown:0, rot:0, rotVel:0 }));
 }
 function figureXs(rod){
   const out=[]; const gap=68;
@@ -87,9 +90,10 @@ function draw(){
   if(M.phase==='goal'){ ctx.fillStyle='rgba(0,0,0,.35)'; ctx.fillRect(0,0,W,H); }
 }
 function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
-function kickRod(rod, strength=1){
+function kickRod(rod, strength=1, rotDir=null){
   if(!rod) return;
-  rod.kick=0.22; rod.cooldown=0.16; rod.rotVel = rod.team === 0 ? 10 : -10;
+  rod.kick=0.22; rod.cooldown=0.16;
+  rod.rotVel = (rotDir === null ? (rod.team === 0 ? 10 : -10) : rotDir * 10);
   const dir = rod.team===0 ? 1 : -1;
   for(const x of figureXs(rod)){
     const dx=M.ball.x-x, dy=M.ball.y-rod.y;
@@ -182,16 +186,26 @@ function bindInput(){
     if(!M || M.phase!=='play') return;
     const p=ptrPos(e); const rod=M.rods.find(r=>allowedTeams().includes(r.team) && Math.abs(r.y-p.y)<36);
     if(!rod) return;
-    M.activeRod=rod; pointer={id:e.pointerId, x:e.clientX, rod, moved:0}; try{canvas.setPointerCapture(e.pointerId);}catch(err){}
+    M.activeRod=rod; pointer={id:e.pointerId, x:e.clientX, y:e.clientY, rod, moved:0, mode:null, rotDir:0, tapX:p.x}; try{canvas.setPointerCapture(e.pointerId);}catch(err){}
     e.preventDefault(); draw();
   });
   canvas.addEventListener('pointermove',(e)=>{
     if(!pointer || e.pointerId!==pointer.id) return;
-    const dx=e.clientX-pointer.x; pointer.x=e.clientX; pointer.moved+=Math.abs(dx);
-    pointer.rod.offset=clamp(pointer.rod.offset+dx/view.scale,-110,110); pointer.rod.vel=dx/view.scale*18;
+    const dx=e.clientX-pointer.x, dy=e.clientY-pointer.y;
+    pointer.moved+=Math.abs(dx)+Math.abs(dy);
+    if(!pointer.mode && pointer.moved>8) pointer.mode = Math.abs(dy) > Math.abs(dx) ? 'rotate' : 'slide';
+    if(pointer.mode==='slide'){
+      pointer.rod.offset=clamp(pointer.rod.offset+dx/view.scale,-110,110); pointer.rod.vel=dx/view.scale*18;
+      pointer.x=e.clientX; pointer.y=e.clientY;
+    } else if(pointer.mode==='rotate'){
+      pointer.rotDir = dy < 0 ? -1 : 1;
+      pointer.rod.rotVel = pointer.rotDir * 10; pointer.rod.kick=0.22; pointer.rod.cooldown=0.16;
+      pointer.x=e.clientX; pointer.y=e.clientY;
+      if(!pointer.kicked){ pointer.kicked=true; kickRod(pointer.rod,1,pointer.rotDir); }
+    }
     e.preventDefault();
   });
-  const up=(e)=>{ if(!pointer||e.pointerId!==pointer.id)return; const rod=pointer.rod, moved=pointer.moved; pointer=null; if(M&&M.phase==='play'&&moved<9){ kickRod(rod,1); } draw(); };
+  const up=(e)=>{ if(!pointer||e.pointerId!==pointer.id)return; const rod=pointer.rod, moved=pointer.moved, dir=pointer.rotDir, tapX=pointer.tapX; pointer=null; if(M&&M.phase==='play'){ if(moved<9) kickRod(rod,1,tapX<500?-1:1); else if(moved>=9 && dir) kickRod(rod,1,dir); } draw(); };
   canvas.addEventListener('pointerup',up); canvas.addEventListener('pointercancel',()=>{pointer=null;});
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
 }
@@ -233,6 +247,8 @@ function bindUI(){
     if(e.key==='ArrowLeft'){ rod.offset=clamp(rod.offset-24,-110,110); }
     else if(e.key==='ArrowRight'){ rod.offset=clamp(rod.offset+24,-110,110); }
     else if(e.key===' '){ e.preventDefault(); kickRod(rod); }
+    else if(e.key==='z'||e.key==='Z'){ kickRod(rod,1,-1); }
+    else if(e.key==='x'||e.key==='X'){ kickRod(rod,1,1); }
     else if(e.key==='q'||e.key==='Q'){ const own=M.rods.filter(r=>allowedTeams().includes(r.team)); M.activeRod=own[(own.indexOf(rod)+own.length-1)%own.length]; }
     else if(e.key==='e'||e.key==='E'){ const own=M.rods.filter(r=>allowedTeams().includes(r.team)); M.activeRod=own[(own.indexOf(rod)+1)%own.length]; }
   });
