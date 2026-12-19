@@ -2,6 +2,7 @@ package com.dsh.billiards;
 
 import android.app.Activity;
 import android.content.ContentValues;
+import android.content.ContentUris;
 import android.content.Intent;
 import android.Manifest;
 import android.content.pm.PackageManager;
@@ -817,21 +818,113 @@ public class MainActivity extends Activity {
             }
         }
 
+        private final String STORE_FILE = "清台冰壶-data.json";
+        private final String STORE_REL = Environment.DIRECTORY_DOWNLOADS + "/DSH-Go/";
+
+        private Uri findStoreUri() {
+            try {
+                if (Build.VERSION.SDK_INT < 29) return null;
+                String[] projection = { MediaStore.MediaColumns._ID };
+                String selection = MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " + MediaStore.MediaColumns.RELATIVE_PATH + "=?";
+                try (Cursor c = getContentResolver().query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, selection,
+                        new String[]{ STORE_FILE, STORE_REL }, null)) {
+                    if (c != null && c.moveToFirst()) {
+                        return ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0));
+                    }
+                }
+            } catch (Exception ignored) {}
+            return null;
+        }
+
+        private String readStoreText() {
+            try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    Uri uri = findStoreUri();
+                    if (uri == null) return "";
+                    try (InputStream in = getContentResolver().openInputStream(uri); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                        if (in == null) return "";
+                        byte[] buf = new byte[4096]; int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+                    }
+                }
+                File f = new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "DSH-Go"), STORE_FILE);
+                if (!f.exists()) return "";
+                try (InputStream in = new FileInputStream(f); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                    byte[] buf = new byte[4096]; int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    return new String(out.toByteArray(), StandardCharsets.UTF_8);
+                }
+            } catch (Exception e) { return ""; }
+        }
+
+        private boolean writeStoreText(String text) {
+            try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    Uri uri = findStoreUri();
+                    if (uri == null) {
+                        ContentValues cv = new ContentValues();
+                        cv.put(MediaStore.MediaColumns.DISPLAY_NAME, STORE_FILE);
+                        cv.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                        cv.put(MediaStore.MediaColumns.RELATIVE_PATH, STORE_REL);
+                        uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                    }
+                    if (uri == null) return false;
+                    try (OutputStream os = getContentResolver().openOutputStream(uri, "wt")) {
+                        if (os == null) return false;
+                        os.write(text.getBytes(StandardCharsets.UTF_8));
+                        return true;
+                    }
+                }
+                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "DSH-Go");
+                if (!dir.exists() && !dir.mkdirs()) return false;
+                File f = new File(dir, STORE_FILE);
+                try (OutputStream os = new FileOutputStream(f)) {
+                    os.write(text.getBytes(StandardCharsets.UTF_8));
+                    return true;
+                }
+            } catch (Exception e) { return false; }
+        }
+
+        private JSONObject readStoreMap() {
+            try {
+                String t = readStoreText();
+                if (t == null || t.isEmpty()) return new JSONObject();
+                return new JSONObject(t);
+            } catch (Exception e) { return new JSONObject(); }
+        }
+
+        @JavascriptInterface
+        public synchronized String storeGet(String key) {
+            try { return readStoreMap().optString(key, ""); } catch (Exception e) { return ""; }
+        }
+
+        @JavascriptInterface
+        public synchronized void storeSet(String key, String value) {
+            try {
+                JSONObject map = readStoreMap();
+                map.put(key, value == null ? "" : value);
+                writeStoreText(map.toString());
+            } catch (Exception ignored) {}
+        }
+
         @JavascriptInterface
         public String loadPrefs() {
             try {
-                return getSharedPreferences("yigan", MODE_PRIVATE).getString("settings", "");
-            } catch (Exception e) {
-                return "";
-            }
+                String v = storeGet("yigan.settings.v1");
+                if (!v.isEmpty()) return v;
+                String old = getSharedPreferences("yigan", MODE_PRIVATE).getString("settings", "");
+                if (!old.isEmpty()) {
+                    storeSet("yigan.settings.v1", old);
+                    getSharedPreferences("yigan", MODE_PRIVATE).edit().clear().apply();
+                }
+                return old;
+            } catch (Exception e) { return ""; }
         }
 
         @JavascriptInterface
         public void savePrefs(String json) {
-            try {
-                getSharedPreferences("yigan", MODE_PRIVATE).edit().putString("settings", json).apply();
-            } catch (Exception ignored) {
-            }
+            storeSet("yigan.settings.v1", json);
         }
 
         private File replayDir() {
