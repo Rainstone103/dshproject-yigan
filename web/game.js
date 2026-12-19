@@ -195,6 +195,8 @@ const DEFAULT_SETTINGS = {
   seats: null,
 };
 
+function lsGet(k){ try{ if(window.Android&&typeof window.Android.storeGet==='function'){ const v=window.Android.storeGet(k); if(v){ try{localStorage.removeItem(k);}catch(e){} return String(v); } } }catch(e){} try{return localStorage.getItem(k)||'';}catch(e){return '';} }
+function lsSet(k,v){ const s=String(v); try{ if(window.Android&&typeof window.Android.storeSet==='function'){ window.Android.storeSet(k,s); try{localStorage.removeItem(k);}catch(e){} return; } }catch(e){} try{localStorage.setItem(k,s);}catch(e){} }
 function loadSettings() {
   const s = { ...DEFAULT_SETTINGS };
   let raw = '';
@@ -202,7 +204,7 @@ function loadSettings() {
     if (window.Android && typeof window.Android.loadPrefs === 'function') raw = window.Android.loadPrefs() || '';
   } catch (e) { /* ignore */ }
   if (!raw) {
-    try { raw = localStorage.getItem('yigan.settings.v1') || ''; } catch (e) { /* ignore */ }
+    try { raw = lsGet('yigan.settings.v1') || ''; } catch (e) { /* ignore */ }
   }
   if (raw) {
     try { Object.assign(s, JSON.parse(raw)); } catch (e) { /* ignore */ }
@@ -267,7 +269,7 @@ let MODEL_CACHE = (S.modelCache && typeof S.modelCache === 'object') ? S.modelCa
 S.modelCache = MODEL_CACHE;
 function saveSettings() {
   const raw = JSON.stringify(S);
-  try { localStorage.setItem('yigan.settings.v1', raw); } catch (e) { /* ignore */ }
+  try { lsSet('yigan.settings.v1', raw); } catch (e) { /* ignore */ }
   try { if (window.Android && typeof window.Android.savePrefs === 'function') window.Android.savePrefs(raw); } catch (e) { /* ignore */ }
 }
 
@@ -5902,11 +5904,11 @@ function archiveReplay(replay) {
       REPLAY_ARCHIVE_DIR = res ? res.substring(0, res.lastIndexOf('/')) : '';
     } else {
       const key = 'yigan_replay_archives_v1';
-      const list = JSON.parse(localStorage.getItem(key) || '[]');
+      const list = JSON.parse(lsGet(key) || '[]');
       list.push({ name, createdAt: replay.createdAt, json });
       const cutoff = Date.now() - REPLAY_RETENTION_DAYS * 86400000;
       const fresh = list.filter((x) => new Date(x.createdAt).getTime() >= cutoff).slice(-30);
-      localStorage.setItem(key, JSON.stringify(fresh));
+      lsSet(key, JSON.stringify(fresh));
     }
   } catch (e) { /* archive failure must not break the game */ }
 }
@@ -5928,7 +5930,7 @@ function loadReplayArchives() {
       }
       REPLAY_ARCHIVE_DIR = window.Android.replayArchiveDir ? window.Android.replayArchiveDir() : '';
     } else {
-      const list = JSON.parse(localStorage.getItem('yigan_replay_archives_v1') || '[]');
+      const list = JSON.parse(lsGet('yigan_replay_archives_v1') || '[]');
       for (const item of list) {
         try {
           const r = JSON.parse(item.json);
@@ -6829,7 +6831,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.4.1';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
