@@ -30,11 +30,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const MODEL_AVATARS = {deepseek:'avatars/deepseek.png',openai:'avatars/gpt.png',claude:'avatars/claude.png',gemini:'avatars/gemini.png',zhipu:'avatars/glm.png',qwen:'avatars/qwen.png',moonshot:'avatars/kimi.png'};
 function avatarForProfile(p){ if(!p) return ''; const k=String(p.provider||'').toLowerCase(); if(MODEL_AVATARS[k]) return MODEL_AVATARS[k]; const t=(String(p.model||'')+' '+String(p.name||'')).toLowerCase(); for(const [x,v] of Object.entries(MODEL_AVATARS)){ if(t.includes(x)||(x==='openai'&&t.includes('gpt'))||(x==='zhipu'&&t.includes('glm'))||(x==='moonshot'&&t.includes('kimi'))) return v; } if(t.includes('grok')) return 'avatars/grok.png'; return ''; }
+const M_SEAT_TYPES = (value) => { const v=String(value||'human'); if(v.startsWith('llm:')) return {type:'llm', aiId:v.slice(4)}; return {type:v}; };
+function renderMSeats(){ const profiles=Array.isArray(S.aiProfiles)?S.aiProfiles:[]; for(let i=0;i<4;i++){ const el=$('#mSeat'+i); if(!el) continue; const old=el.value; el.innerHTML='<option value="human">玩家</option><option value="local">本地算法</option>'+profiles.map(p=>`<option value="llm:${p.id}">LLM · ${p.name||p.id}</option>`).join(''); if([...el.options].some(o=>o.value===old)) el.value=old; else el.value=i===0?'human':'local'; } syncMSeats(); if(window.refreshSelectLabels) window.refreshSelectLabels(); }
+function syncMSeats(){ const n=clamp(parseInt(($('#mPlayers')&&$('#mPlayers').value)||S.marblePlayers||'2',10)||2,2,4); for(let i=0;i<4;i++){ const card=document.querySelector('.m-seat-card[data-mi="'+i+'"]'); if(card) card.hidden=i>=n; const type=$('#mSeat'+i)&&$('#mSeat'+i).value; const diff=$('#mSeat'+i+'Diff'), think=$('#mSeat'+i+'Think'); const isAi=String(type||'').startsWith('llm:')||type==='local'; if(diff) diff.disabled=!isAi; if(think) think.disabled=!String(type||'').startsWith('llm:'); } }
+function readMSeats(n){ const out=[]; for(let i=0;i<n;i++){ const v=($('#mSeat'+i)&&$('#mSeat'+i).value)||(i===0?'human':'local'); const s=M_SEAT_TYPES(v); s.difficulty=($('#mSeat'+i+'Diff')&&$('#mSeat'+i+'Diff').value)||'normal'; s.thinkLevel=($('#mSeat'+i+'Think')&&$('#mSeat'+i+'Think').value)||'low'; out.push(s); } return out; }
 function newGame(mode) {
   const m = mode || ($('#mMode') ? $('#mMode').value : 'ai');
   const n = clamp(parseInt(($('#mPlayers') && $('#mPlayers').value) || S.marblePlayers || '2', 10) || 2, 2, 4);
   S.marblePlayers = n;
-  M = { mode: m, players: n, scores: Array(n).fill(0), current: 0, targets: [], shooter: null, phase: 'aim', history: [], winner: null, end: 0, log: [] };
+  const seats = readMSeats(n);
+  if (m === 'lan-host') seats[1] = { type: 'human', difficulty: 'normal', thinkLevel: 'none' };
+  M = { mode: m, players: n, seats, scores: Array(n).fill(0), current: 0, targets: [], shooter: null, phase: 'aim', history: [], winner: null, end: 0, log: [] };
   for (let t = 0; t < 9; t++) {
     const a = Math.random() * Math.PI * 2, rr = Math.random() * (CIRCLE.r - 22);
     M.targets.push({ x: CIRCLE.x + Math.cos(a) * rr, y: CIRCLE.y + Math.sin(a) * rr, vx: 0, vy: 0, team: t % n, moving: false });
@@ -42,7 +48,7 @@ function newGame(mode) {
   resetShooter();
   $('#mSettingsModal').classList.remove('show'); $('#mReplayModal').classList.remove('show');
   updateHud(); draw();
-  if (M.mode === 'ai' || M.mode === 'llm') aiTurn();
+  if (M.seats && M.seats[0] && M.seats[0].type !== 'human') aiTurn();
 }
 function resetShooter() {
   const off = (M.current - (M.players - 1) / 2) * 48;
@@ -52,7 +58,7 @@ function humanTurn() {
   if (!M || M.winner || replaying) return false;
   if (M.mode === 'lan-host') return M.current === 0 && net.connected;
   if (M.mode === 'lan-guest') return M.current === 1 && net.connected;
-  return M.mode === 'pvp' || M.current === 0;
+  return !!(M.seats && M.seats[M.current] && M.seats[M.current].type === 'human');
 }
 function updateHud() {
   $('#mScore').innerHTML = M.scores.map((s, i) => `<div class="pcard ${M.current === i ? 'active' : ''}"><div class="pava" style="color:${TEAM[i]}">${i === 0 ? '你' : 'AI'}</div><div class="pmain"><div class="ptop"><b>${MARBLE_NAMES[i]}</b><span class="ptag">${i === 0 ? 'YOU' : 'AI'}</span></div><div class="pballs"><span class="log-line">弹珠</span></div></div><div class="pnum"><b>${s}</b><small>分</small></div></div>`).join('');
@@ -194,18 +200,19 @@ function finishShot(before, frames) {
   resetShooter();
   M.phase = 'aim'; updateHud(); draw();
   if (net.role === 'host') sendNetState();
-  if ((M.mode === 'ai' || M.mode === 'llm' || M.mode === 'lan-host') && M.current !== 0) aiTurn();
+  if (M.seats && M.seats[M.current] && M.seats[M.current].type !== 'human') aiTurn();
 }
 function aiTurn() {
-  if (!M || M.winner || M.phase !== 'aim' || M.current === 0 || M.mode === 'lan-guest') return;
+  if (!M || M.winner || M.phase !== 'aim' || M.mode === 'lan-guest' || humanTurn()) return;
   setTimeout(async () => {
-    if (!M || M.winner || M.phase !== 'aim' || M.current === 0 || M.mode === 'lan-guest') return;
+    if (!M || M.winner || M.phase !== 'aim' || M.mode === 'lan-guest' || humanTurn()) return;
     const t = M.targets.filter((b) => Math.hypot(b.x - CIRCLE.x, b.y - CIRCLE.y) < CIRCLE.r)[0] || M.targets[0];
     let a = t ? Math.atan2(t.y - M.shooter.y, t.x - M.shooter.x) : -Math.PI / 2;
     let p = .55;
-    if (M.mode === 'llm' && M.current === 1) { const r = await askLLM(); if (r) { a = r.angle; p = r.power; } }
+    const seat = M.seats && M.seats[M.current];
+    if (seat && seat.type === 'llm') { const r = await askLLM(seat); if (r) { a = r.angle; p = r.power; } }
     else {
-      const diff = S.difficulty || 'normal';
+      const diff = (seat && seat.difficulty) || S.difficulty || 'normal';
       const err = diff === 'easy' ? .08 : diff === 'master' ? .015 : .035;
       a += (Math.random() * 2 - 1) * err;
       p = clamp(.45 + Math.hypot((t ? t.x : CIRCLE.x) - M.shooter.x, (t ? t.y : CIRCLE.y) - M.shooter.y) / 900, .4, .95);
@@ -216,12 +223,12 @@ function aiTurn() {
     setTimeout(() => { if (M && M.phase === 'aim' && M.current !== 0) fire(a, p, true); }, 450);
   }, 600);
 }
-async function askLLM() {
+async function askLLM(seat=null) {
   try {
     const profiles = Array.isArray(S.aiProfiles) ? S.aiProfiles : [];
-    const profile = profiles.find((x) => x.id === ($('#mProfile') && $('#mProfile').value)) || profiles[0];
+    const profile = (seat && seat.aiId && profiles.find((x) => x.id === seat.aiId)) || profiles.find((x) => x.id === ($('#mProfile') && $('#mProfile').value)) || profiles[0];
     if (!profile || !profile.baseUrl || !profile.model || !profile.apiKey) return null;
-    const thinkLevel = ($('#mThink') && $('#mThink').value) || S.marbleThink || 'low';
+    const thinkLevel = (seat && seat.thinkLevel) || ($('#mThink') && $('#mThink').value) || S.marbleThink || 'low';
     const body = { model: profile.model, messages: [{ role: 'system', content: '思考强度=' + thinkLevel + '。只返回 JSON: {"angle":角度,"power":0到1}' }, { role: 'user', content: JSON.stringify({ circle: [CIRCLE.x, CIRCLE.y, CIRCLE.r], shooter: [M.shooter.x, M.shooter.y], targets: M.targets.map((b) => [Math.round(b.x), Math.round(b.y)]) }) }], temperature: .3, max_tokens: 80 };
     const res = await fetch(profile.baseUrl.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + profile.apiKey }, body: JSON.stringify(body) });
     const data = await res.json(); const text = data.choices?.[0]?.message?.content || '';
@@ -418,6 +425,9 @@ function resize() {
   draw();
 }
 window.addEventListener('resize', resize);
+renderMSeats();
+$('#mPlayers').addEventListener('change',()=>{syncMSeats(); if(window.refreshSelectLabels) window.refreshSelectLabels();});
+[0,1,2,3].forEach(i=>{const el=$('#mSeat'+i); if(el) el.addEventListener('change',()=>{syncMSeats(); if(window.refreshSelectLabels) window.refreshSelectLabels();});});
 newGame('ai');
 resize();
 })();
