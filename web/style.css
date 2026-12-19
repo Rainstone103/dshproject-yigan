@@ -1077,3 +1077,15 @@ body{font-family:system-ui,"Noto Sans SC","Roboto",sans-serif;color:var(--md-on-
   .welcome-main-actions #startGame{grid-column:auto!important}
   .welcome-main-actions .primary,.welcome-main-actions .ghost{white-space:nowrap;padding:0 8px;font-size:11px}
 }
+.game-select-card{max-height:94vh;max-height:94dvh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+@media (max-height:480px){
+  .game-select-card{padding:11px 20px 9px;border-radius:20px}
+  .game-select-card h1{font-size:25px;margin:0 0 3px}
+  .game-select-card p{font-size:10px;margin-bottom:8px}
+  .game-cards{gap:6px}
+  .game-card{min-height:62px;padding:9px 10px;border-radius:14px}
+  .game-card b{font-size:17px}
+  .game-card small{font-size:8px}
+  .game-select-foot{margin-top:8px}
+  .game-select-foot .ghost{height:30px}
+}
