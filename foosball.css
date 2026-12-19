@@ -7,3 +7,9 @@
 .f-setup label{display:flex;flex-direction:column;gap:4px;font-size:10px;color:var(--md-on-surface-variant)}
 #fLobby .game-card{min-height:78px}
 @media (max-width:700px){#foosballApp .panel{width:170px}}
+.f-seats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 8px;text-align:left}
+.f-seat{display:flex;align-items:center;gap:8px;padding:9px 11px;border:1px solid rgba(227,193,115,.2);border-radius:10px;background:rgba(227,193,115,.04)}
+.f-seat span{font-size:9px;color:var(--muted);letter-spacing:.08em}
+.f-seat b{font-size:12px;color:var(--gold)}
+.f-seat .select-wrap{flex:1}
+.f-seat .custom-select-btn{height:29px;font-size:10px}
