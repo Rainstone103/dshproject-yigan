@@ -11,7 +11,7 @@ const S = loadSharedSettings();
 const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
 const canvas=$('#fTable'), ctx=canvas.getContext('2d');
 let view={scale:1,ox:0,oy:0,dpr:1};
-let M=null, raf=0, last=0, pointer=null;
+let M=null, raf=0, last=0; const pointers=new Map();
 const ROD_LAYOUT = [
   { team:0, y:75,  count:1 },
   { team:1, y:135, count:2 },
@@ -38,7 +38,7 @@ function newGame(mode){
   const m = mode || ($('#fMode') && $('#fMode').value) || 'ai';
   const diff = ($('#fDifficulty') && $('#fDifficulty').value) || S.foosballDifficulty || 'normal';
   S.foosballMode=m; S.foosballDifficulty=diff; saveSharedSettings();
-  M={ mode:m, difficulty:diff, score:[0,0], rods:makeRods(), ball:{x:500,y:275,vx:0,vy:0,r:R}, phase:'play', winner:null, log:[], activeRod:null, rounds:0, aiThink:0, aiRod:null, aiWindup:0 };
+  M={ mode:m, difficulty:diff, score:[0,0], rods:makeRods(), ball:{x:500,y:275,vx:0,vy:0,r:R}, phase:'play', winner:null, log:[], activeRod:null, rounds:0, aiThink:0, aiRod:null, aiWindup:0, stuck:0 };
   $('#fModeTag').textContent = (m==='pvp'?'2P':'1P')+' · FIRST TO 5';
   $('#fTeam0').textContent = m==='pvp' ? '红方' : 'AI';
   $('#fTeam1').textContent = m==='pvp' ? '蓝方' : '你';
@@ -115,6 +115,15 @@ function step(dt){
   const b=M.ball;
   b.x+=b.vx*dt; b.y+=b.vy*dt; b.vx*=Math.pow(.992,dt*60); b.vy*=Math.pow(.992,dt*60);
   if(Math.abs(b.vx)<3)b.vx=0; if(Math.abs(b.vy)<3)b.vy=0;
+  // anti-stuck: ball trapped in a corner / against a rod
+  const sp0=Math.hypot(b.vx,b.vy);
+  if(sp0<28) M.stuck=(M.stuck||0)+dt; else M.stuck=0;
+  if(M.stuck>1.0){
+    const cx=500-b.x, cy=275-b.y, n=Math.hypot(cx,cy)||1;
+    b.vx += (cx/n)*90 + (Math.random()-.5)*60; b.vy += (cy/n)*90 + (Math.random()-.5)*60; M.stuck=0;
+    if(Math.hypot(cx,cy)<30){ b.x=500; b.y=275; b.vx=(Math.random()-.5)*200; b.vy=220; }
+    addLog('球卡住，已弹开');
+  }
   // walls
   if(b.x<FIELD.x+14){b.x=FIELD.x+14;b.vx=Math.abs(b.vx)*.8;} if(b.x>FIELD.x+FIELD.w-14){b.x=FIELD.x+FIELD.w-14;b.vx=-Math.abs(b.vx)*.8;}
   if(b.y<FIELD.y+GOAL_D){ if(Math.abs(b.x-500)<GOAL_W/2){goal(1);return;} b.y=FIELD.y+GOAL_D;b.vy=Math.abs(b.vy)*.8; }
@@ -200,28 +209,30 @@ function bindInput(){
     if(!M || M.phase!=='play') return;
     const p=ptrPos(e); const rod=M.rods.find(r=>allowedTeams().includes(r.team) && Math.abs(r.y-p.y)<36);
     if(!rod) return;
-    M.activeRod=rod; pointer={id:e.pointerId, x:e.clientX, y:e.clientY, lastY:e.clientY, lastT:performance.now(), rod, moved:0, mode:null, rotDir:0, rotSpeed:0}; try{canvas.setPointerCapture(e.pointerId);}catch(err){}
+    M.activeRod=rod;
+    pointers.set(e.pointerId,{id:e.pointerId,x:e.clientX,y:e.clientY,lastT:performance.now(),rod,moved:0,mode:null,rotDir:0,rotSpeed:0});
+    try{canvas.setPointerCapture(e.pointerId);}catch(err){}
     e.preventDefault(); draw();
   });
   canvas.addEventListener('pointermove',(e)=>{
-    if(!pointer || e.pointerId!==pointer.id) return;
-    const now=performance.now(), dt=Math.max(8,now-pointer.lastT)/1000;
-    const dx=e.clientX-pointer.x, dy=e.clientY-pointer.y;
-    pointer.moved+=Math.abs(dx)+Math.abs(dy);
-    if(!pointer.mode && pointer.moved>8) pointer.mode = Math.abs(dy) > Math.abs(dx) ? 'rotate' : 'slide';
-    if(pointer.mode==='slide'){
-      pointer.rod.offset=clamp(pointer.rod.offset+dx/view.scale,-110,110); pointer.rod.vel=dx/view.scale*18;
-    } else if(pointer.mode==='rotate'){
-      pointer.rod.rot += dy * .018;
-      pointer.rod.rotVel = (dy/dt) * .012;
-      pointer.rotDir = dy < 0 ? -1 : 1;
-      pointer.rotSpeed = Math.abs(dy/dt);
+    const ptr=pointers.get(e.pointerId); if(!ptr) return;
+    const now=performance.now(), dt=Math.max(8,now-ptr.lastT)/1000;
+    const dx=e.clientX-ptr.x, dy=e.clientY-ptr.y;
+    ptr.moved+=Math.abs(dx)+Math.abs(dy);
+    if(!ptr.mode && ptr.moved>8) ptr.mode = Math.abs(dy) > Math.abs(dx) ? 'rotate' : 'slide';
+    if(ptr.mode==='slide'){
+      ptr.rod.offset=clamp(ptr.rod.offset+dx/view.scale,-110,110); ptr.rod.vel=dx/view.scale*18;
+    } else if(ptr.mode==='rotate'){
+      ptr.rod.rot += dy * .018;
+      ptr.rod.rotVel = (dy/dt) * .012;
+      ptr.rotDir = dy < 0 ? -1 : 1;
+      ptr.rotSpeed = Math.abs(dy/dt);
     }
-    pointer.x=e.clientX; pointer.y=e.clientY; pointer.lastY=e.clientY; pointer.lastT=now;
+    ptr.x=e.clientX; ptr.y=e.clientY; ptr.lastT=now;
     e.preventDefault();
   });
-  const up=(e)=>{ if(!pointer||e.pointerId!==pointer.id)return; const rod=pointer.rod, moved=pointer.moved, mode=pointer.mode, dir=pointer.rotDir, speed=pointer.rotSpeed; pointer=null; if(M&&M.phase==='play'&&moved>9&&mode==='rotate'){ kickRod(rod, clamp(speed/900,.18,1), dir); } draw(); };
-  canvas.addEventListener('pointerup',up); canvas.addEventListener('pointercancel',()=>{pointer=null;});
+  const up=(e)=>{ const ptr=pointers.get(e.pointerId); if(!ptr)return; pointers.delete(e.pointerId); if(M&&M.phase==='play'&&ptr.moved>9&&ptr.mode==='rotate'){ kickRod(ptr.rod, clamp(ptr.rotSpeed/900,.18,1), ptr.rotDir); } draw(); };
+  canvas.addEventListener('pointerup',up); canvas.addEventListener('pointercancel',e=>{ pointers.delete(e.pointerId); });
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
 }
 function resize(){
