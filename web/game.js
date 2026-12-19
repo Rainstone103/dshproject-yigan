@@ -2567,7 +2567,7 @@ function cnNumber(n) {
 }
 
 function simulateAdvancedSandbox(proposal, fromStep = null) {
-  const MAX_STEPS = 64;
+  const MAX_STEPS = 255;
   if (!G || !proposal) return null;
   const realG = G;
   const oldSB = SB;
@@ -6968,7 +6968,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.5.1';
+const APP_VERSION = '2.5.2';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
