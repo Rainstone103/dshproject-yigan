@@ -5,8 +5,10 @@ const W = 1000, H = 550;
 const FIELD = { x: 260, y: 25, w: 480, h: 500 };
 const GOAL_W = 170, GOAL_D = 18, R = 8, PR = 9;
 const TEAM = ['#e05a5a', '#5a9ae0'];
-function loadSharedSettings(){ let raw=''; try{ if(window.Android&&typeof window.Android.loadPrefs==='function') raw=window.Android.loadPrefs()||''; }catch(e){} if(!raw){try{raw=localStorage.getItem('yigan.settings.v1')||'';}catch(e){}} try{return raw?JSON.parse(raw):{};}catch(e){return {};} }
-function saveSharedSettings(){ const raw=JSON.stringify(S); try{localStorage.setItem('yigan.settings.v1',raw);}catch(e){} try{if(window.Android&&typeof window.Android.savePrefs==='function') window.Android.savePrefs(raw);}catch(e){} }
+function lsGet(k){ try{ if(window.Android&&typeof window.Android.storeGet==='function'){ const v=window.Android.storeGet(k); if(v){ try{localStorage.removeItem(k);}catch(e){} return String(v); } } }catch(e){} try{return localStorage.getItem(k)||'';}catch(e){return '';} }
+function lsSet(k,v){ const s=String(v); try{ if(window.Android&&typeof window.Android.storeSet==='function'){ window.Android.storeSet(k,s); try{localStorage.removeItem(k);}catch(e){} return; } }catch(e){} try{localStorage.setItem(k,s);}catch(e){} }
+function loadSharedSettings(){ let raw=''; try{ if(window.Android&&typeof window.Android.loadPrefs==='function') raw=window.Android.loadPrefs()||''; }catch(e){} if(!raw){try{raw=lsGet('yigan.settings.v1')||'';}catch(e){}} try{return raw?JSON.parse(raw):{};}catch(e){return {};} }
+function saveSharedSettings(){ const raw=JSON.stringify(S); try{lsSet('yigan.settings.v1',raw);}catch(e){} try{if(window.Android&&typeof window.Android.savePrefs==='function') window.Android.savePrefs(raw);}catch(e){} }
 const S = loadSharedSettings();
 const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
 const canvas=$('#fTable'), ctx=canvas.getContext('2d');
