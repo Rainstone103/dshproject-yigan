@@ -1,291 +1,48 @@
-# 清台冰壶 · HTML5 双游戏 APK
-
-基于 HTML5 Canvas 的双游戏：一杆清台（八球/九球/十球/轮转/斯诺克）和冰壶对决（4 局、双人/本地算法/LLM、沙箱、回放）。打包为 Android WebView APK。
-
-**v2.1.11**：
-- 性能：缓存球桌/球体/背景，去掉实时模糊；瞄准辅助不再反复枚举袋口。
-- 右侧球杆可见滑动行程放大到原来的 4 倍；不显示刻度，力度按 32 等分虚拟刻度吸附。
-- 8 球球体与号码尺寸还原到原大小，号码改用黑体加粗，保留 1.75 倍画布精度。
-- 修复：打进本组最后一颗球时被误判“应先碰黑八”；现在下一杆才要求先碰黑八。
-- 修复：球可能卡在袋口/库边外侧，甚至停在台外导致白球再也打不到；现在每个物理子步和每次击球前都会把球收回台内。
-- 洞口物理判定宽度：角袋 ×1.5、边袋 ×1.2；绘制仍使用老尺寸。
-- 辅助线与物理使用同一套洞口/碰撞半径。
-- 物理步长从 1/120 提到 1/240，降低高速球离散碰撞造成的方向误差。
-- 边缘洞口：球在 0.8 秒内能穿过洞口时不吸袋；慢球仍正常落袋，辅助线同步。
-- #root 可用 `set pocket <角袋倍率> <边袋倍率>` 调整洞口，默认 1.5 / 1.2。
-- 3 个 C++ AI 增加兼容解析、886ms 超时回退、WASM 128MiB 上限。
-- 内置 3 个 C++ AI：DeepSeek-C++ 1.0 / MiniMax-C++ 1.0 / Qwen-C++ 1.0（WASM，无需 API Key）；外部 `.so` 仅在已载入时显示。
-- 撤掉 AI-C++ 1.0 选项；保留 3 个 C++ 模型。
-- 主菜单模型分配改为内置 Material UI 分组面板：玩家 / 内置算法 / LLM 模型，不再弹安卓原生下拉框；所有内置界面按 MD3 深色风格重绘。
-- 新增九球、轮转追分两种玩法；支持本地 AI、大模型和局域网同步。
-- 新增开发者终端：设置 → 关于 → 连点版本号 7 次开启 `$shell`；`#root` 用 100 秒周期 TOTP 解锁，可修改物理参数。
-- `$shell` 新增 `player <0|1>`、`command <0|1>`、`ai <0|1>`，可分别设置两名玩家和 AI。
-- 大模型可直接返回角度+力度，并附带 `try`：`try=false` 直接执行，`try=true` 才进沙箱推演；沙箱次数**按每个 AI 的每一回合重置**：专家 5 次、标准 1 次、休闲 0 次；同一回合连续进球不重置，`#root` 可用 `set aiThink <0-10>` 改上限。
-- 省费用：局面数据压缩、每次回传本杆全部沙箱历史 sandboxHistory（含每次 used/limit、首碰、进球、犯规、下一位）、输出上限 1200 tokens（兼容推理模型）；不再把整局历史和全部球位重复发给模型。
-- 新增回放：完整对局、AI 每次决策/说明、每次沙箱操作；支持“对局”和“对局+沙箱”两种播放模式，可导出 JSON。
-- 记录每次 API 请求、响应、思考片段、输出和 token 用量；回放中如有模型思考，会先询问是否显示，英文可先翻译。
-- 回放自动存档到外部 `Android/data/com.dsh.billiards/files/reviews`，保留 30 天；导出时可勾选对局/沙箱/思考/API详情/逐帧。
-- 支持多个 API 配置（AI 1/2/3…），P1/P2 可分别选择玩家、本地算法或某个 AI；每个位置独立难度，每个 AI 独立思考等级（不思考/低/高/最高），默认“低”。
-- 联机为独立入口：服务器版 P1/P2 只能是人/在线玩家，不允许 AI 或算法；单机版 P2 不出现“在线玩家”。
-- 设置页新增“返回主页”。
-- 新增跨端联机：APK/网页通过 PeerJS 配对码 + WebRTC 点对点同步；网页版默认走这条通道。
-- HTML 版已上 GitHub Pages，可直接打开游玩。
-- 修复部分大模型因输出上限过小/回放记录异常导致的“调用失败”；错误提示现在会显示具体原因。
-- 大模型不返回 JSON 时自动用严格提示重试；支持从无花括号的 angle/power 文本中提取；仍失败才会本地接管。
-- 联机时 `$shell` 全部不生效；`#root` 只在本机是房主时生效。
-- 移除“目标球到袋口”的辅助线。
-- 新增白球撞击后的 3cm 偏转方向参考线。
-- 斯诺克给当前应打的红球/彩球加金色标记。
-- 新增局域网双人：开服、显示 IP:端口、输入地址加入；房主先手，实时同步击球与比分。
-
-## 网页版
-
-- GitHub Pages：`https://yamgchenghu.github.io/dshproject-yigan-web/`
-- 网页版和 APK v2.1.11+ 联机：局域网 → 勾选/默认“跨端联机” → 房主生成配对码 → 另一方输入配对码。
-- 网页版无法开原生 HTTP 服务器，因此不能直接加入 APK 的 HTTP 局域网地址；需要 APK 也切到“跨端联机”，或让 HTML 由 APK 本地服务器提供。
-- 跨端联机依赖 PeerJS 公共信令（`0.peerjs.com`）+ WebRTC；同一局域网优先直连，但需要能访问该信令服务。
-
-## 发布规则
-
-- 小版本号每 **5 个**发布一次正式 GitHub Release APK：`v1.4.5`、`v1.4.10`、`v1.4.15`、`v1.4.20`、`v1.4.25`、`v1.4.50`、`v2.1.11`、`v2.1.11`…
-- 其余小版本只提交源码和构建本地 APK，不新建 Release。
-- 当前 `v2.1.11` 发布正式 Release。
-
-## API 调用与回放思考
-
-- 每次 API 调用记录：请求体、响应原文、思考片段（reasoning/thinking/summary）、最终输出、usage、状态、耗时、错误。
-- 不记录 API Key。
-- 回放检测到思考片段时先弹小窗询问：显示 / 不显示 / 先翻译思考片段（英文时）。
-- 显示思考时，球台向右移动并缩小到右侧空白区，避免思考卡片遮挡球台。
-- 沙箱段只显示到当前沙箱的思考，不显示最终杆/下一轮的思考。
-- 回放播放沙箱、以及沙箱后下一轮的初始状态，会先停留 1 秒再开始动画；每个回合动画前 0.3 秒速度减半。
-- 回放沙箱兼容旧存档：即使旧 JSON 的 `shot` 被写成索引，也会从 `result.shot` 读取角度/力度，不再显示 undefined。
-- 回放增加顶部当前段落说明、沙箱“不是正式击球”提示、下一位/胜者、AI 决策的“要求试打/直接执行”说明和颜色图例。
-- 回放步进不再重建桌台缓存；思考布局固定预留，不再每步缩放。
-- 回放顶部有“辅助线”开关，按该杆角度显示虚线、假想球、目标球方向；首页也有“回放”入口。
-- 从首页进入回放时会隐藏首页，关闭回放后回到首页，不再出现首页背景盖住球台。
-- 模型输出中的控制字符、零宽字符、字符串内裸换行会先清洗/修复再解析。
-- 思考显示在回放桌台空白处，不进入底部信息栏；翻译使用当前 AI 配置，失败则保留原文。
-- 国外模型常只返回摘要或 redacted，能拿到多少显示多少。
-
-## 回放存档
-
-- APK 自动存档目录：`/storage/emulated/0/Android/data/com.dsh.billiards/files/reviews`
-- 不写 `/data/data`；卸载 App 会删除。
-- 保留 30 天，超出自动清理；内存最多保留最近 30 局。
-- 网页版用浏览器 localStorage 模拟同一机制。
-
-## API 失败重试
-
-- 每回合累计：**连接失败 3 次**或**返回失败 15 次**后，本回合剩余击球改用本地算法。
-- 连接失败：超时、网络/TLS/无法连接。
-- 返回失败：HTTP 错误、非 JSON、没有内容、多次无法给出合法杆。
-- 每次失败会记录，并在下一次请求中把失败类型/原因作为 `apiFailureLog` 提醒模型。
-- 同一回合未达上限可继续重试；换回合清零。
-- 自由球默认交给 API，可在设置里开启“自由球本地”。
-
-## 文件选择 / 加密存档
-
-- 导出 JSON、保存加密存档、导入存档都调用 Android 文件管理选择位置/文件，不再固定写 Download。
-- 加密存档是 `.yigan`：PBKDF2-SHA256 + AES-GCM，密码由用户设置；忘记密码无法恢复。
-- 加密存档完整保留球局、沙箱结果、模型思考、API 请求/响应、逐帧数据。
-- 导入支持加密 `.yigan` 和旧的明文 JSON；导入后自动进入本地 `reviews` 缓存。
-- 可选“紧凑加密存档”：只存关键帧，导入时插值还原，体积更小；默认关闭，旧的完整逐帧格式和自动存档仍完整保留。
-
-## 导出选项
-
-- 对局过程：必选。
-- 模型沙箱：沙箱推演和桌台片段。
-- 模型思考：reasoning/thinking 片段。
-- 模型调用详情：请求、响应、输出、usage；不含 Key。
-- 逐帧球位：关闭后文件更小，但不能逐帧播放。
-
-## 新模式
-
-- **十球**：1 → 10 顺序，10 号球入袋获胜。
-- **6 红球斯诺克**：6 颗红球短局，其余按现有斯诺克规则计分。
-- 两种新模式都支持 AI/API、双人、局域网、回放、API 思考记录和加密存档。
-
-## 源码
-
-- GitHub（私有）：`https://github.com/Yamgchenghu/dshproject-yigan`
-- 本仓库只含源码，不含 API Key、签名 keystore 和 `.github.key`。
-
-## 文件
-
-- `dist/一杆清台-v2.1.11.apk`：已签名安装包（minSdk 24 / targetSdk 34）
-- `web/`：全部游戏前端（HTML/CSS/JS，无外部依赖）
-- `android/`：WebView 外壳、图标、Manifest
-- `build.sh`：aapt2 + javac + d8 + apksigner 构建脚本
-- 手机下载目录：`/sdcard/Download/DSH-Go/一杆清台-v2.1.11.apk`
-
-## 安装
-
-1. 在手机文件管理里打开 `Download/DSH-Go/一杆清台-v2.1.11.apk`。
-2. 允许“安装未知应用”，安装后横屏进入。
-3. 首次启动停留欢迎页；选玩法和对手后开始。
-
-## 玩法
-
-- 在桌面上拖动瞄准，决定大致方向。
-- 屏幕右侧竖杆：**向下滑动蓄力，松手击球**，滑动越长力度越大。
-- 竖杆顶部圆形旋钮：**上下滑动微调方向**，`↺` 归零；方向看球台瞄准线。
-- 力度完全由下滑距离决定，不显示具体数字；原面板力度条/击球键已移除。
-- 犯规后获得自由球：拖动白球到合法位置；松手后仍可点白球继续拖动调整，直到击球。
-- 顶部按钮：音效、辅助线、菜单。
-- 支持双人同机；AI 对手可以选本地算法或大模型 API。
-
-### 经典八球
-
-开球后球桌开放，第一颗合法入袋的球决定组别（全色 1–7 / 花色 9–15）。清完本组后打进黑八获胜；提前黑八、打黑八时白球落袋、先碰错球等会判负或犯规。犯规对手获得自由球。
-
-### 九球
-
-按 1 到 9 的顺序，每杆必须先碰号码最小的球。任何球入袋都可以继续；9 号球在合法击球中入袋即获胜。犯规后对手获得自由球。
-
-### 轮转追分
-
-15 颗球，每杆必须先碰号码最小的球，但可以打进任意球，得到该球号码的分数。先到 61 分获胜；球全部打完还没到 61 分时，分高者胜。
-
-### 斯诺克（简化）
-
-红球 1 分，黄 2、绿 3、咖啡 4、蓝 5、粉 6、黑 7；红球与彩球交替，红球未清完时彩球入袋重摆；红球清完后按分值从低到高打彩球。犯规罚对手至少 4 分。简化点：自由球可放全台、未做“自由球（free ball）”判定、无单杆破百统计。
-
-## 开发者终端（游戏内，不是系统 root）
-
-1. 打开 **设置 → 关于**，连续点击版本号 **7 次**，开启开发者模式。
-2. 菜单或设置里出现“开发者终端”，默认是 `$shell`。
-3. 输入 `help` 查看命令。
-4. 输入 `#root`，再输入 6 位 TOTP 验证码，解锁 30 分钟 root 控制台。
-5. root 可改物理参数（摩擦、库边弹性、球弹性、袋口捕获半径、球半径），也可强制击球、施加速度、冻结球。
-6. 输入 `resetmods` 撤销本次打开终端后做的所有修改（球位、分数、球权、物理参数等），恢复到打开终端前的状态；`resetphysics` 单独恢复物理默认值，`reset` 直接开新局。
-
-TOTP 参数：**SHA1 / 6 位 / 100 秒周期**。游戏只验证，不显示或生成验证码。认证器必须支持自定义 100 秒周期（例如 Aegis、2FAS；部分只支持 30 秒的 App 会算出错误验证码）。
-
-- Secret：`W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS`
-- otpauth URI：
-  `otpauth://totp/%E4%B8%80%E6%9D%86%E6%B8%85%E5%8F%B0%3Aroot?secret=W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS&issuer=%E4%B8%80%E6%9D%86%E6%B8%85%E5%8F%B0&algorithm=SHA1&digits=6&period=100`
-- 二维码：`/sdcard/Download/DSH-Go/一杆清台-root-TOTP二维码.png`
-- 验证允许前后各一个 100 秒周期（设备时钟偏差）。
-
-### 常用命令
-
-- shell：`status`、`balls`、`aim 30`、`power 55`、`turn 1`、`score 0 20`、`player 0 name 电脑`、`player 0 group solid`、`player 0 ai on`、`player 0 level master`、`command 1 aim 30`、`ai 1 off`、`move cue 400 300`、`pocket 5`、`respot 5`、`mode 9ball`、`reset`、`resetmods`、`win 0`
-- root：`set friction 120`、`set cushion 0.95`、`set ballE 0.98`、`set capture 1.1`、`set aiThink 5`、`shoot 20 80`、`speed 5 400 0`、`freeze`、`radius 12`、`resetphysics`
-- 联机：`$shell` 命令全部拒绝执行（只保留 `help/status/balls` 等只读）；`#root` 只有房主能解锁和执行。
-
-联机规则：`$shell` 在联机中全部不生效（只保留 help/status/balls 等只读）；`#root` 只在本机是房主时生效，客机即使本地解锁也会被拒绝。
-
-说明：secret 内置在游戏 JS 中，这只是游戏内权限彩蛋，不是 Android 系统 root/shell；能改的是本局游戏状态和物理参数。
-
-## 回放
-
-每局自动录制，菜单 → **回放** 打开最近对局。
-
-- **对局**：播放完整台面过程，显示 1 完整对局 + 2 大模型每次决策和说明。
-- **对局+沙箱**：在上面基础上再加 3 大模型每次沙箱操作和结果。
-- 记录内容：初始球局、每杆角度/力度、逐帧球位、首碰、进球、犯规、比分、AI 决策、try、沙箱次数、沙箱结果、最终胜者。
-- 播放支持：上一杆 / 播放暂停 / 下一杆 / 进度条；台面按真实逐帧轨迹回放。
-- **导出 JSON**：保存到 `Download/DSH-Go/yigan-replay-*.json`；文件包含完整球局、逐帧、AI 决策和沙箱记录。浏览器里则直接下载。
-- 回放列表保留本次 App 运行内最近 8 局；导出后即可长期保存。
-
-## 大模型对手
-
-进入“设置 → 大模型”，选服务商、填 Base URL、模型、API Key，点“测试连接”，保存并开局。
-
-**多 AI 配置**：在大模型设置顶部选择 `AI 1/2/3…`，可新增/删除、改名，每个配置有独立的服务商、Base URL、模型和 Key。欢迎页的 P1/P2 可以分别选“玩家 / 本地算法 / AI 1 / AI 2…”。
-
-- **难度**：每个位置单独选休闲/标准/专家；本地算法直接按该难度计算，AI 用难度决定默认沙箱判断次数。
-- **沙箱次数**：只由该位置的难度决定，休闲 0 / 标准 1 / 专家 5；root `set aiThink` 仍可强制覆盖。
-- **思考深度**：仅 AI 位置显示，参考主流 harness 的“不思考 / 低 / 高 / 最高”，默认“低”，作为 API 参数传给模型，不影响沙箱次数。
-- 多个同名 AI 同场时自动加 A/B 编号：先按思考强度排序，再按难度，最后按座位顺序。
-- 回放思考翻译模型在 **设置 → 大模型 → 回放思考翻译模型** 中指定；设置里选一次，回放弹窗直接使用。
-- 自由球新增“摆白球”按钮，点一下即可重新拖动白球；房间地址/配对码固定在左下角。
-- 设置可开关沙箱并设置每回合上限（按难度/0/1/3/5/10）。
-- 联机物理改为固定 120Hz 步进，避免设备帧率不同导致同一杆结果不同；加入联机协议版本校验。
-- 客户端回合采用客户端最终状态：客户端本地模拟结束后把完整状态交给房主，房主应用后广播给所有设备。
-- 回合切换时房主端和客户端都会刷新回合提示/控制状态。
-  - DeepSeek：`reasoning_effort` = low/high/max；不思考时传 `thinking: {type:"disabled"}`。
-  - OpenAI：`reasoning_effort` = none/low/high/max（按模型支持）。
-  - Anthropic：`thinking: {type:"adaptive"}` + `output_config.effort`；不思考传 disabled。
-  - 其他 OpenAI 兼容：`reasoning_effort`，厂商不支持时自动去掉并重试。
-- **联机**：单机版 P2 没有“在线玩家”；服务器版从欢迎页“局域网”进入，P1/P2 固定为人/在线玩家，不能选 AI 或本地算法。
-
-点 **拉取模型** 会请求服务商的 `GET /models`（Anthropic 为 `/v1/models`），把当前 Key 能用的模型拉回来，写入模型缓存并显示在模型名/输入框下拉里；接口不支持时仍可用预设手动填写。
-
-大模型可以直接返回角度+力度，也可以返回候选 `id`。角度单位是度（0=向右，90=向下）。
-
-`try` 控制是否进沙箱：
-- `try=false`：直接执行，不消耗沙箱次数。
-- `try=true`：引擎在沙箱里复制整局数据（含开发者模式改过的物理参数、球半径、球位、分数等）执行这一杆，并把首碰、进球、白球落袋、犯规、下一回合、分数、球位返回给模型。
-- 沙箱次数**每回合重置**：专家 5 次、标准 1 次、休闲 0 次；同一回合连续进球不重置；次数用完后再请求 `try=true`，会收到 `limitReached` 提示“沙箱次数已到上限，不能再跑”，要求直接给最终杆 `try=false`。
-- root 可用 `set aiThink 0..10` 修改上限，并在本次 App 运行内跨新局保留；新局沙箱已用次数归零。
-- 为控制费用：每轮只发紧凑局面（活动球坐标、分数、物理参数、最近一次反馈），输出上限 1200 tokens（兼容推理模型）；能直接打时优先 `try=false`。
-
-内置服务商预设：
-
-| 服务商 | Base URL | 默认模型 |
-|---|---|---|
-| DeepSeek | `https://api.deepseek.com/v1` | `deepseek-v4.1-flash` |
-| 火山方舟 | `https://ark.cn-beijing.volces.com/api/v3` | `doubao-seed-2-0-lite-260428` |
-| 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` | `glm-5.3` |
-| 通义千问 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen3.8-flash` |
-| 月之暗面 Kimi | `https://api.moonshot.cn/v1` | `kimi-k3` |
-| 阶跃 StepFun | `https://api.stepfun.com/v1` | `step-5-preview` |
-| 哈基米 Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-3.8-flash` |
-| Claude | `https://api.anthropic.com/v1`（Anthropic 协议） | `claude-sonnet-5-5` |
-| OpenAI GPT | `https://api.openai.com/v1` | `gpt-5.2` |
-| 小米 MiMo | `https://api.xiaomimimo.com/v1`（以官方控制台为准，可改） | `mimo-v2.6-flash` |
-| 自定义 | 自填 | 自填 |
-
-预设只是 2026-11 的参考，最新可用模型请用“拉取模型”从你的 Key 实时读取。
-
-说明：
-
-- 本地引擎先枚举所有“目标球 × 袋口”候选，检查遮挡、切球角、距离和走位风险；模型可以直接给角度+力度，也可以从合法候选里选杆和力度；引擎会校验第一碰并做沙箱推演。
-- 模型输出可以是 `{"angle":32.5,"power":0.62,"try":true}` 或 `{"id":"A1","power":0.55,"try":false}`。调用失败、超时或返回非法内容时，自动重试/切回本地 AI，并写入对局日志。
-- 请求由 App 原生 `HttpURLConnection` 直连服务商，绕过浏览器 CORS。API Key 只保存在本机（WebView localStorage + Android SharedPreferences），不经过 DSH 或中转服务器；请自行注意密钥安全。
-- 火山方舟通常要在“模型”里填 `ep-...` 推理接入点；小米 MiMo 的入口如变化，直接改 Base URL 和模型即可。自定义服务商支持 OpenAI 兼容或 Anthropic 协议。
-
-## 局域网联机
-
-1. 欢迎页对手选“局域网”，或菜单里点“局域网联机”。
-2. 房主在“开服”页填端口（默认 8765），点“开启服务器”。屏幕上会显示本机 Wi-Fi 地址，例如 `192.168.1.10:8765`。
-3. 朋友连同一个 Wi-Fi，在“加入”页输入这个地址和名字，点“连接服务器”。
-4. 房主收到连接后自动开始，房主先手；之后双方轮流用右侧球杆击球，比分、球位和自由球状态实时同步。
-5. 房主可在联机面板“重新开局”；联机中“再来一局”由房主发起，客机等待。
-
-说明：局域网通信是明文 HTTP，仅在同一 Wi-Fi 内使用；没有账号系统，同一网络中知道地址的人可以尝试加入。房主 App 必须保持前台/亮屏。若开服失败，先换一个端口，或检查 Wi-Fi 是否隔离了设备互访。
-
-## 右侧球杆控制
-
-- 竖杆是独立触控区，不会和球桌拖动瞄准冲突：球桌负责方向，竖杆负责力度。
-- 从杆上任意位置向下拖 8px 以上才会击球，避免误触；滑动距离由短到长动态映射 10–100 力度，不显示数字。
-- 旋钮上下拖动可微调 ±20°，松开后保留；点击 `↺` 回到粗瞄方向。
-- AI 回合、球在滚动、自由球未摆放时，球杆区自动变暗禁用。
-
-## 本地 AI
-
-- 难度：休闲 / 标准 / 大师，角度与力度误差不同。
-- 枚举候选 → 计算假想球、切球角、路径遮挡、目标球进袋线、白球走位风险 → 排序。
-- 无进球机会时生成防守球；完全被遮挡时用一库解球采样寻找合法首碰。
-- AI 自由球时会给出带 cueX/cueY 的候选；模型可返回候选 ID 选择白球位置，也可以直接给角度。模型接口不可用时回落本地算法。
-- 开球有专用策略（八球冲球 / 斯诺克薄碰外侧红球）。
-
-## 构建
-
-环境：Linux/Android proot，Java 17，`/root/android` SDK（build-tools 14、android-34-ext12），系统 `aapt2`。
-
-```bash
-cd /root/workspace/billiards
-./build.sh
-```
-
-脚本会编译资源、链接 assets、编译 Java、d8 生成 dex、打包、签名并校验。签名密钥在 `tools/billiards.keystore`（口令 `yigan2026`），仅供本应用升级使用；正式发布请换成自己的密钥。
-
-## 技术
-
-- 物理：固定时间步 + 自适应子步，圆-圆弹性碰撞、库边反弹、滚动摩擦、袋口捕获。
-- 渲染：Canvas 2D，木纹库边、绒布纹理、球体高光、球杆、假想球/目标球方向/一库反射辅助线、进球袋口高亮。
-- 规则：八球分组/黑八/自由球；斯诺克红彩交替/彩球重摆/罚分/彩球阶段。
-- 无外部图片/字体/JS 依赖，APK 约 145 KB。
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>桌上足球 · 清台冰壶</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="foosball.css">
+</head>
+<body class="foosball-body">
+<div class="overlay show game-select" id="fLobby">
+  <div class="game-select-card"><div class="eyebrow">FOOSBALL</div><h1>桌上足球</h1><p>8 根球杆 · 左右移动 · 点击踢球 · 先到 5 球</p>
+    <div class="game-cards" style="grid-template-columns:1fr 1fr">
+      <button class="game-card" id="fStart"><b>开始对局</b><small>1P vs AI / 双人同机</small></button>
+      <button class="game-card" id="fLobbySettings"><b>设置</b><small>内置菜单</small></button>
+    </div>
+    <div class="f-setup"><label>对局<select id="fMode"><option value="ai">1P vs AI</option><option value="pvp">双人同机</option></select></label><label>AI 难度<select id="fDifficulty"><option value="easy">休闲</option><option value="normal" selected>标准</option><option value="master">大师</option></select></label></div>
+    <div class="game-select-foot"><button class="ghost" id="fBack">返回主菜单</button></div>
+  </div>
+</div>
+
+<div id="foosballApp" class="app">
+  <main class="stage" id="stage">
+    <canvas id="fTable" width="1000" height="550"></canvas>
+    <div class="stage-top"><div class="brand"><div class="logo-ball"><span>⚽</span></div><div class="brand-text"><h1>桌上足球</h1><span id="fModeTag">1P · FIRST TO 5</span></div></div>
+      <div class="top-actions"><button class="icon-btn" id="fLobbyBtn">←</button><button class="icon-btn" id="fReset">↻</button></div></div>
+  </main>
+  <aside class="panel">
+    <div class="panel-head"><span class="panel-kicker">FOOSBALL</span><span class="rule-tag" id="fRound">先到 5 球</span></div>
+    <div class="scoreboard">
+      <div class="pcard"><div class="pava" style="color:#e05a5a">红</div><div class="pmain"><div class="ptop"><b id="fTeam0">AI</b><span class="ptag solid">RED</span></div><div class="pballs"><span class="log-line">红队</span></div></div><div class="pnum"><b id="fScore0">0</b><small>球</small></div></div>
+      <div class="pcard"><div class="pava" style="color:#5a9ae0">蓝</div><div class="pmain"><div class="ptop"><b id="fTeam1">你</b><span class="ptag stripe">BLUE</span></div><div class="pballs"><span class="log-line">蓝队</span></div></div><div class="pnum"><b id="fScore1">0</b><small>球</small></div></div>
+    </div>
+    <div class="match-box"><div class="match-line" id="fMatchLine">准备开球</div></div>
+    <div class="log" id="fLog"></div>
+    <div class="panel-foot"><button id="fReplay"><span>↻</span>重开</button><button id="fSettingsBtn"><span>⚙</span>设置</button></div>
+  </aside>
+</div>
+
+<div class="overlay" id="fOverModal"><div class="modal over"><div class="over-emblem" id="fOverEmblem">🏆</div><div class="eyebrow">FOOSBALL · MATCH</div><h2 id="fOverTitle">VICTORY</h2><p id="fOverSub"></p><div class="over-score" id="fOverScore"></div><div class="modal-actions"><button class="ghost" id="fOverMenu">返回主菜单</button><button class="primary" id="fOverAgain">再来一局</button></div></div></div>
+
+<div class="overlay" id="fSettingsModal"><div class="modal protocol-modal"><div class="modal-head"><div><div class="eyebrow">FOOSBALL</div><h2>桌上足球设置</h2></div><button class="x" data-fclose="fSettingsModal">✕</button></div>
+<div class="settings-scroll"><div class="field-row"><label class="field"><span>对局</span><select id="fMode2"><option value="ai">1P vs AI</option><option value="pvp">双人同机</option></select></label><label class="field"><span>AI 难度</span><select id="fDifficulty2"><option value="easy">休闲</option><option value="normal" selected>标准</option><option value="master">大师</option></select></label></div><p class="fineprint">先到 5 球。1P 模式下你控制蓝队下方球杆，AI 控制红队上方球杆。</p></div>
+<div class="modal-actions"><button class="ghost" id="fSettingsHome">返回主菜单</button><button class="ghost" data-fclose="fSettingsModal">关闭</button><button class="primary" id="fApply">应用并重开</button></div></div></div>
+<script src="select-ui.js"></script>
+<script src="foosball.js"></script>
+</body>
+</html>
