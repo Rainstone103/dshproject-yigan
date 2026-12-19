@@ -6803,7 +6803,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.1.11';
+const APP_VERSION = '2.2.0';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -8497,6 +8497,7 @@ function bindEvents() {
   $('#pickBilliards').addEventListener('click', () => { $('#gameSelect').classList.remove('show'); $('#welcome').classList.add('show'); });
   $('#pickCurling').addEventListener('click', () => { location.href = 'curling.html'; });
   $('#pickMarbles').addEventListener('click', () => { location.href = 'marbles.html'; });
+  $('#pickFoosball').addEventListener('click', () => { location.href = 'foosball.html'; });
   $('#gameSelectSettings').addEventListener('click', () => openSettings());
   $('#seat0TypeBtn').addEventListener('click', () => openSeatTypePicker(0));
   $('#seat1TypeBtn').addEventListener('click', () => openSeatTypePicker(1));
