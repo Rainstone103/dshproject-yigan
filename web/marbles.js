@@ -17,15 +17,17 @@ const canvas = $('#mField'), ctx = canvas.getContext('2d');
 let view = { scale: 1, ox: 0, oy: 0, dpr: 1 };
 let M = null, power = .55, angle = -Math.PI / 2, fine = 0, replaying = false, last = 0;
 let net = { role: '', peer: null, conn: null, code: '', connected: false };
+function lsGet(k){ try{ if(window.Android&&typeof window.Android.storeGet==='function'){ const v=window.Android.storeGet(k); if(v){ try{localStorage.removeItem(k);}catch(e){} return String(v); } } }catch(e){} try{return localStorage.getItem(k)||'';}catch(e){return '';} }
+function lsSet(k,v){ const s=String(v); try{ if(window.Android&&typeof window.Android.storeSet==='function'){ window.Android.storeSet(k,s); try{localStorage.removeItem(k);}catch(e){} return; } }catch(e){} try{localStorage.setItem(k,s);}catch(e){} }
 function loadSharedSettings() {
   let raw = '';
   try { if (window.Android && typeof window.Android.loadPrefs === 'function') raw = window.Android.loadPrefs() || ''; } catch (e) {}
-  if (!raw) { try { raw = localStorage.getItem('yigan.settings.v1') || ''; } catch (e) {} }
+  if (!raw) { try { raw = lsGet('yigan.settings.v1') || ''; } catch (e) {} }
   try { return raw ? JSON.parse(raw) : {}; } catch (e) { return {}; }
 }
 function saveSharedSettings() {
   const raw = JSON.stringify(S);
-  try { localStorage.setItem('yigan.settings.v1', raw); } catch (e) {}
+  try { lsSet('yigan.settings.v1', raw); } catch (e) {}
   try { if (window.Android && typeof window.Android.savePrefs === 'function') window.Android.savePrefs(raw); } catch (e) {}
 }
 const S = loadSharedSettings();
