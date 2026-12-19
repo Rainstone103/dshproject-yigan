@@ -212,7 +212,7 @@ function loadSettings() {
   if (!PROVIDERS[s.provider]) s.provider = 'custom';
   if (!['8ball', '9ball', '10ball', 'rotation', 'snooker', 'snooker6', '3ball', '6ball'].includes(s.mode)) s.mode = '8ball';
   if (!['local', 'api', 'human', 'lan'].includes(s.opponent)) s.opponent = 'local';
-  if (!['easy', 'normal', 'master'].includes(s.difficulty)) s.difficulty = 'normal';
+  if (!['easy', 'normal', 'master', 'extreme', 'break', 'ultimate'].includes(s.difficulty)) s.difficulty = 'normal';
   if (!['openai', 'anthropic'].includes(s.protocol)) s.protocol = 'openai';
   if (!Array.isArray(s.aiProfiles) || !s.aiProfiles.length) {
     s.aiProfiles = [{
@@ -241,7 +241,7 @@ function loadSettings() {
     return {
       type: seat.type === 'lan' ? 'human' : type,
       aiId: seat.aiId && s.aiProfiles.some((p) => p.id === seat.aiId) ? seat.aiId : s.activeAiId,
-      difficulty: ['easy', 'normal', 'master'].includes(seat.difficulty) ? seat.difficulty : s.difficulty,
+      difficulty: ['easy', 'normal', 'master', 'extreme', 'break', 'ultimate'].includes(seat.difficulty) ? seat.difficulty : s.difficulty,
       thinkLevel: ['none', 'low', 'high', 'max'].includes(seat.thinkLevel) ? seat.thinkLevel : (seat.think !== null && seat.think !== undefined && seat.think !== '' && Number.isFinite(Number(seat.think)) ? (Number(seat.think) <= 0 ? 'none' : Number(seat.think) <= 1 ? 'low' : Number(seat.think) <= 3 ? 'high' : 'max') : (type === 'ai' ? 'low' : 'none')),
     };
   });
@@ -675,7 +675,7 @@ function thinkPriority(level) {
 }
 
 function difficultyPriority(level) {
-  return ({ master: 3, normal: 2, easy: 1 })[level] || 0;
+  return ({ ultimate: 6, break: 5, extreme: 4, master: 3, normal: 2, easy: 1 })[level] || 0;
 }
 
 function seatSuffix(n) {
@@ -810,6 +810,8 @@ function newGame(opts = {}) {
     aiThinkLimit: AI_THINK_OVERRIDE,
     aiShotThinkLimit: AI_SHOT_LIMIT_OVERRIDE,
     aiSandboxUsed: [0, 0],
+    aiAdvancedUsed: [0, 0],
+    aiAdvancedMarks: [[], []],
     playerSandboxUsed: [0, 0],
     playerSandboxShotUsed: [0, 0],
     apiConnFailures: [0, 0],
@@ -1761,6 +1763,10 @@ function endShot({ continueTurn = false, foul = false, ballInHand = false, banne
     // Sandbox budget is per turn: reset only when this player starts a new turn.
     if (Array.isArray(G.aiSandboxUsed)) G.aiSandboxUsed[opp] = 0;
     else G.aiSandboxUsed = 0;
+    if (Array.isArray(G.aiAdvancedUsed)) G.aiAdvancedUsed[opp] = 0;
+    else G.aiAdvancedUsed = [0, 0];
+    if (Array.isArray(G.aiAdvancedMarks)) G.aiAdvancedMarks[opp] = [];
+    else G.aiAdvancedMarks = [[], []];
     if (Array.isArray(G.playerSandboxUsed)) G.playerSandboxUsed[opp] = 0;
     else G.playerSandboxUsed = 0;
     if (Array.isArray(G.playerSandboxShotUsed)) G.playerSandboxShotUsed[opp] = 0;
@@ -2452,6 +2458,8 @@ function simulateShotInSandbox(angle, power) {
     return { error: '状态复制失败' };
   }
   clone.net = null;
+  clone.aiAdvancedMarks = [[], []];
+  clone.aiAdvancedUsed = [0, 0];
   clone.opponent = 'human';
   clone.phase = 'shooting';
   clone.ballInHand = false;
@@ -2467,6 +2475,8 @@ function simulateShotInSandbox(angle, power) {
   clone.overReason = '';
   SB = true;
   G = clone;
+  const legalBefore = legalTargets().filter((b) => b.active && b.id !== 0);
+  const targetBefore = legalBefore[0] || null;
   try {
     clampBallsToTable();
     const cue = cueBall();
@@ -2503,6 +2513,10 @@ function simulateShotInSandbox(angle, power) {
     clone.resolvePending = false;
     resolveShot();
     const foul = clone.lastFoul || '';
+    const targetPotted = !!(targetBefore && potted.some((b) => b.id === targetBefore.id));
+    const otherLegalPotted = potted.filter((b) => b.id !== 0 && (!targetBefore || b.id !== targetBefore.id) && legalBefore.some((t) => t.id === b.id));
+    const targetText = targetBefore ? `${targetBefore.num || targetBefore.type || '目标球'} 号目标球` : '目标球';
+    const advice = `${targetText}${targetPotted ? '已落袋' : '未落袋'}；其他合法球${otherLegalPotted.length ? '落袋 ' + otherLegalPotted.map((b) => b.num || b.type).join('、') : '未落袋'}；${foul ? '犯规：' + foul + '，请改正' : '未犯规'}。`;
     return {
       shot: { angleDeg: Math.round(angle * 1800 / Math.PI) / 10, power: Math.round(clamp(power, 0.1, 1) * 100) },
       first,
@@ -2510,6 +2524,11 @@ function simulateShotInSandbox(angle, power) {
       cuePotted,
       foul: !!foul,
       foulReason: foul,
+      targetBefore: targetBefore ? { id: targetBefore.id, num: targetBefore.num, type: targetBefore.type } : null,
+      targetPotted,
+      otherLegalPotted: otherLegalPotted.map((b) => ({ id: b.id, num: b.num, type: b.type })),
+      advice,
+      state: clone,
       winner: clone.winner,
       phase: clone.phase,
       nextPlayer: clone.current,
@@ -2543,9 +2562,70 @@ function simulateSandboxProposal(proposal) {
   finally { cue.x = old.x; cue.y = old.y; cue.vx = 0; cue.vy = 0; }
 }
 
+function cnNumber(n) {
+  return ({ 1: '一', 2: '二', 3: '三', 4: '四', 5: '五', 6: '六', 7: '七', 8: '八', 9: '九', 10: '十' })[n] || String(n);
+}
+
+function simulateAdvancedSandbox(proposal, fromStep = null) {
+  if (!G || !proposal) return null;
+  const realG = G;
+  const oldSB = SB;
+  const shooter = G.current;
+  let marks = Array.isArray(realG.aiAdvancedMarks && realG.aiAdvancedMarks[shooter]) ? [...realG.aiAdvancedMarks[shooter]] : [];
+  let startState = null;
+  if (fromStep && marks[fromStep - 1]) startState = marks[fromStep - 1];
+  let current = startState || JSON.parse(JSON.stringify(realG));
+  current.net = null;
+  current.aiThinking = false;
+  current.aiPlan = null;
+  const steps = [];
+  try {
+    for (let n = 0; n < 10; n++) {
+      G = current;
+      const cands = current.ballInHand ? buildBallInHandCandidates() : buildCandidates();
+      const p = n === 0 ? proposal : (cands.length ? chooseLocalShot(cands) : null);
+      if (!p) break;
+      const sim = simulateShotInSandbox(p.angle, p.power);
+      if (sim.error) { steps.push({ step: marks.length + 1, error: sim.error }); break; }
+      const next = sim.state || current;
+      marks.push(next);
+      const step = {
+        step: marks.length,
+        shot: sim.shot,
+        first: sim.first,
+        potted: sim.potted,
+        cuePotted: sim.cuePotted,
+        foul: sim.foul,
+        foulReason: sim.foulReason,
+        targetPotted: sim.targetPotted,
+        otherLegalPotted: sim.otherLegalPotted,
+        advice: sim.advice,
+        winner: sim.winner,
+        nextPlayer: sim.nextPlayer,
+        phase: sim.phase,
+      };
+      steps.push(step);
+      G = next;
+      if (sim.foul || sim.winner !== null && sim.winner !== undefined || sim.phase === 'over' || sim.nextPlayer !== shooter) break;
+      current = next;
+    }
+    const last = steps.length ? steps[steps.length - 1] : null;
+    return { steps, resumedFrom: fromStep || null, advice: last ? last.advice : '', finalState: current };
+  } catch (e) {
+    return { steps, error: String(e && e.message || e) };
+  } finally {
+    realG.aiAdvancedMarks = Array.isArray(realG.aiAdvancedMarks) ? realG.aiAdvancedMarks : [[], []];
+    realG.aiAdvancedMarks[shooter] = marks;
+    G = realG;
+    SB = oldSB;
+  }
+}
+
 async function askModelWithSandbox(cands, profile = null, thinkLevel = null, apiFailureLog = []) {
   const limit = aiThinkRounds();
   const shotLimit = Math.max(0, Math.min(aiSandboxPerShot(), limit));
+  const advancedLimit = aiAdvancedLimit();
+  let advancedUsed = aiAdvancedUsedFor(G.current);
   const feedback = [];
   let shotUsed = 0;
   let used = aiSandboxUsedFor(G.current);
@@ -2554,7 +2634,7 @@ async function askModelWithSandbox(cands, profile = null, thinkLevel = null, api
   let warned = false;
   const maxCalls = limit + 3;
   for (let call = 0; call < maxCalls; call++) {
-    const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) };
+    const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used), advancedUsed, advancedLimit, advancedRemaining: Math.max(0, advancedLimit - advancedUsed) };
     let res;
     try {
       res = await askModel(cands, feedback, call, limit, sandbox, profile, thinkLevel, used, apiFailureLog);
@@ -2588,6 +2668,22 @@ async function askModelWithSandbox(cands, profile = null, thinkLevel = null, api
     }
     best = proposal;
 
+    if (res.advanced) {
+      if (advancedUsed < advancedLimit && used < limit) {
+        const adv = simulateAdvancedSandbox(proposal, res.fromStep);
+        used++; advancedUsed++;
+        setAiSandboxUsedFor(used, G.current);
+        setAiAdvancedUsedFor(advancedUsed, G.current);
+        replayRecordSandbox({ call: call + 1, used, limit, advanced: true, fromStep: res.fromStep || null, advancedUsed, advancedLimit, steps: adv ? adv.steps : [] });
+        feedback.push({ call: call + 1, advanced: true, fromStep: res.fromStep || null, steps: adv ? adv.steps : [], advice: adv ? adv.advice : '', sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used), advancedUsed, advancedLimit, advancedRemaining: Math.max(0, advancedLimit - advancedUsed) } });
+        const firstStep = adv && adv.steps && adv.steps.length ? adv.steps[0].step : 1;
+        addLog(`高级沙箱（第${cnNumber(firstStep)}杆 ${used}/${limit}）：模拟 ${adv && adv.steps ? adv.steps.length : 0} 杆 · ${adv && adv.advice ? adv.advice : '无结果'}`, true);
+        continue;
+      }
+      feedback.push({ call: call + 1, limitReached: true, message: `高级沙箱不可用（本回合高级 ${advancedUsed}/${advancedLimit}，普通沙箱 ${used}/${limit}）。请改用普通沙箱或直接给最终击球。`, sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used), advancedUsed, advancedLimit, advancedRemaining: Math.max(0, advancedLimit - advancedUsed) } });
+      continue;
+    }
+
     if (!res.trySandbox) {
       return { chosen: proposal, simulations: feedback, reason, sandboxUsed: used };
     }
@@ -2610,10 +2706,11 @@ async function askModelWithSandbox(cands, profile = null, thinkLevel = null, api
           candidate: proposal.type === 'model' ? null : (proposal.note || ''),
         },
         simulation: sim,
+        advice: sim.advice || '',
         sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) },
       });
       const hit = sim.first ? (sim.first.num || sim.first.type) : '未碰球';
-      addLog(`大模型沙箱推演 ${used}/${limit}：首碰 ${hit}${sim.cuePotted ? ' · 白球落袋' : ''}`, true);
+      addLog(`大模型沙箱推演 ${used}/${limit}：首碰 ${hit}${sim.cuePotted ? ' · 白球落袋' : ''}${sim.advice ? ' · ' + sim.advice : ''}`, true);
       continue;
     }
 
@@ -2677,7 +2774,7 @@ async function askWasmBotWithSandbox(cands, kind) {
   const started = performance.now();
   const maxCalls = limit + 4;
   for (let call = 0; call < maxCalls; call++) {
-    const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) };
+    const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used), advancedUsed, advancedLimit, advancedRemaining: Math.max(0, advancedLimit - advancedUsed) };
     const state = stateForModel(cands, feedback, sandbox, []);
     state.algorithm = { format: 'yigan-wasm-cpp-v1', name: cfg.name, difficulty: seatDifficulty(G.current) };
     let raw;
@@ -2701,7 +2798,7 @@ async function askWasmBotWithSandbox(cands, kind) {
       const sim = simulateSandboxProposal(proposal);
       used++; shotUsed++; setAiSandboxUsedFor(used, G.current);
       replayRecordSandbox({ call: call + 1, used, limit, shotUsed, shotLimit, shot: { angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10, power: Math.round(proposal.power * 100) }, result: sim });
-      feedback.push({ call: call + 1, shot: { angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10, power: Math.round(proposal.power * 100), candidate: proposal.note || '' }, simulation: sim, sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) } });
+      feedback.push({ call: call + 1, shot: { angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10, power: Math.round(proposal.power * 100), candidate: proposal.note || '' }, simulation: sim, advice: sim.advice || '', sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) } });
       continue;
     }
     feedback.push({ call: call + 1, limitReached: true, message: `沙箱已到上限：本回合 ${used}/${limit}，本杆 ${shotUsed}/${shotLimit}，请直接给最终击球`, sandbox: { used, limit, shotUsed, shotLimit, remaining: 0 } });
@@ -2721,7 +2818,7 @@ async function askCustomAlgoWithSandbox(cands) {
   const started = performance.now();
   const maxCalls = limit + 4;
   for (let call = 0; call < maxCalls; call++) {
-    const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) };
+    const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used), advancedUsed, advancedLimit, advancedRemaining: Math.max(0, advancedLimit - advancedUsed) };
     const state = stateForModel(cands, feedback, sandbox, []);
     state.algorithm = { format: 'yigan-custom-so-v1', name: S.customAlgoName || 'C++ 算法', difficulty: seatDifficulty(G.current) };
     let raw;
@@ -2743,7 +2840,7 @@ async function askCustomAlgoWithSandbox(cands) {
       const sim = simulateSandboxProposal(proposal);
       used++; shotUsed++; setAiSandboxUsedFor(used, G.current);
       replayRecordSandbox({ call: call + 1, used, limit, shotUsed, shotLimit, shot: { angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10, power: Math.round(proposal.power * 100) }, result: sim });
-      feedback.push({ call: call + 1, shot: { angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10, power: Math.round(proposal.power * 100), candidate: proposal.note || '' }, simulation: sim, sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) } });
+      feedback.push({ call: call + 1, shot: { angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10, power: Math.round(proposal.power * 100), candidate: proposal.note || '' }, simulation: sim, advice: sim.advice || '', sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) } });
       continue;
     }
     feedback.push({ call: call + 1, limitReached: true, message: `沙箱已到上限：本回合 ${used}/${limit}，本杆 ${shotUsed}/${shotLimit}，请直接给最终击球`, sandbox: { used, limit, shotUsed, shotLimit, remaining: 0 } });
@@ -3251,7 +3348,11 @@ function parseModelChoice(text) {
     if (!id && !hasAngle) throw new Error('模型返回的内容里没有 angle/id');
     const tryRaw = obj.try ?? obj.sandbox ?? obj.simulate;
     const trySandbox = tryRaw === true || tryRaw === 1 || String(tryRaw).toLowerCase() === 'true' || String(tryRaw) === '1';
-    return { id: id ? String(id).trim() : null, angle: hasAngle ? angle : null, power: Number.isFinite(power) ? power : null, trySandbox, reason };
+    const advRaw = obj.advanced ?? obj.advancedSandbox ?? obj.fullTurn;
+    const advanced = advRaw === true || advRaw === 1 || String(advRaw).toLowerCase() === 'true' || String(advRaw) === '1';
+    const fromRaw = Number(obj.fromStep ?? obj.from ?? obj.resumeStep ?? obj.resume);
+    const fromStep = Number.isFinite(fromRaw) && fromRaw > 0 ? Math.floor(fromRaw) : null;
+    return { id: id ? String(id).trim() : null, angle: hasAngle ? angle : null, power: Number.isFinite(power) ? power : null, trySandbox, advanced, fromStep, reason };
   };
 
   const tryObject = (str) => {
@@ -3304,16 +3405,32 @@ function isLanGame() {
   return !!(G && (G.opponent === 'lan' || G.net));
 }
 
+const AI_SANDBOX_BY_DIFFICULTY = { easy: 0, normal: 1, master: 5, extreme: 8, break: 12, ultimate: 20 };
+const AI_ADVANCED_BY_DIFFICULTY = { extreme: 1, break: 2, ultimate: 5 };
 function aiThinkRounds() {
   if (!G) return 0;
   if (G.aiThinkLimit !== null && Number.isFinite(G.aiThinkLimit)) {
-    return clamp(Math.floor(G.aiThinkLimit), 0, 10);
+    return clamp(Math.floor(G.aiThinkLimit), 0, 20);
   }
   if (isLanGame()) {
-    return LAN.sandboxEnabled === false ? 0 : clamp(LAN.sandboxPerTurn, 0, 5);
+    return LAN.sandboxEnabled === false ? 0 : clamp(LAN.sandboxPerTurn, 0, 20);
   }
   if (S.sandboxEnabled === false) return 0;
-  return 5;
+  return AI_SANDBOX_BY_DIFFICULTY[seatDifficulty()] ?? 5;
+}
+function aiAdvancedLimit() {
+  if (!G) return 0;
+  if (G.aiAdvancedLimit !== null && Number.isFinite(G.aiAdvancedLimit)) return clamp(Math.floor(G.aiAdvancedLimit), 0, 20);
+  if (isLanGame()) return 0;
+  return AI_ADVANCED_BY_DIFFICULTY[seatDifficulty()] || 0;
+}
+function aiAdvancedUsedFor(player = G.current) {
+  return G && Array.isArray(G.aiAdvancedUsed) ? (G.aiAdvancedUsed[player] || 0) : 0;
+}
+function setAiAdvancedUsedFor(n, player = G.current) {
+  if (!G) return;
+  if (!Array.isArray(G.aiAdvancedUsed)) G.aiAdvancedUsed = [0, 0];
+  G.aiAdvancedUsed[player] = n;
 }
 
 function aiSandboxPerShot() {
@@ -3385,6 +3502,15 @@ function compactFeedback(entry) {
   if (!entry) return null;
   if (entry.limitReached) return { limitReached: true, message: entry.message, sandbox: entry.sandbox || null };
   if (entry.error) return { error: entry.error, mustJson: !!entry.mustJson, sandbox: entry.sandbox || null };
+  if (entry.advanced) {
+    return {
+      advanced: true,
+      fromStep: entry.fromStep || null,
+      steps: entry.steps || [],
+      advice: entry.advice || '',
+      sandbox: entry.sandbox || null,
+    };
+  }
   const sim = entry.simulation;
   if (!sim) return null;
   return {
@@ -3394,6 +3520,9 @@ function compactFeedback(entry) {
     cuePotted: !!sim.cuePotted,
     foul: !!sim.foul,
     foulReason: sim.foulReason || '',
+    targetPotted: !!sim.targetPotted,
+    otherLegalPotted: sim.otherLegalPotted || [],
+    advice: sim.advice || '',
     winner: sim.winner,
     next: sim.nextPlayer,
     inHand: !!sim.ballInHand,
@@ -3446,6 +3575,9 @@ function stateForModel(cands, feedback = [], sandbox = null, apiFailureLog = [])
       sandboxMax: aiThinkRounds(),
       sandboxUsed: aiSandboxUsedFor(G.current),
       sandboxLeft: Math.max(0, aiThinkRounds() - aiSandboxUsedFor(G.current)),
+      advancedUsed: aiAdvancedUsedFor(G.current),
+      advancedLimit: aiAdvancedLimit(),
+      advancedLeft: Math.max(0, aiAdvancedLimit() - aiAdvancedUsedFor(G.current)),
       shellAI: G.shellAI,
       levels: G.aiLevel,
       developerMode: devEnabled(),
@@ -3485,10 +3617,11 @@ async function askModel(cands, simulations = [], round = 0, limit = 0, sandbox =
   }
   const lastFb = simulations.length ? simulations[simulations.length - 1] : null;
   if (lastFb && lastFb.mustJson) user += '上一次回复不是合法 JSON。这次必须只输出一个 JSON 对象，第一个字符必须是 {，最后一个字符是 }，不要解释。\n';
-  user += `这是第 ${round + 1} 次判断。本回合沙箱 ${sandbox ? sandbox.used : 0}/${limit}，本杆 ${sandbox ? sandbox.shotUsed : 0}/${sandbox ? sandbox.shotLimit : 0}，回合剩余 ${sandbox ? sandbox.remaining : limit} 次。\n`;
+  user += `这是第 ${round + 1} 次判断。本回合普通沙箱 ${sandbox ? sandbox.used : 0}/${limit}，本杆 ${sandbox ? sandbox.shotUsed : 0}/${sandbox ? sandbox.shotLimit : 0}，普通剩余 ${sandbox ? sandbox.remaining : limit} 次；高级沙箱 ${sandbox ? sandbox.advancedUsed : 0}/${sandbox ? sandbox.advancedLimit : 0}。\n`;
+  user += '沙箱用法：try=true 请求普通单杆沙箱；advanced=true 请求高级沙箱——模拟一整回合连续出杆直到犯规或换人，消耗 1 次高级额度和 1 次普通额度；fromStep=N 可在本回合第二次及以后从之前的第 N 步继续。高级沙箱仅 AI 可用。\n';
   if (apiFailureLog && apiFailureLog.length) user += `本回合 API 连接失败 ${apiConnCount(G.current)}/3 次、返回失败 ${apiRespCount(G.current)}/15 次：${apiFailureLog.map((x) => (x.type === 'connection' ? '连接：' : '返回：') + x.error).join('；')}。这是重试，请根据失败原因修正，不要重复同样的错误。\n`;
   if (G.freeBallPlaced || G.ballInHand) user += '这是自由球：白球位置由候选 cueX/cueY 给出；请优先返回候选 id，不要返回坐标，也不要要求再次移动白球。\n';
-  user += `请返回 {"angle":角度,"power":力度,"try":true|false} 或 {"id":"候选号","power":力度,"try":true|false}。try=false 直接执行，try=true 请求沙箱推演。只输出 JSON。`;
+  user += `请返回 {"angle":角度,"power":力度,"try":true|false} 或 {"id":"候选号","power":力度,"try":true|false}。try=false 直接执行，try=true 请求普通沙箱推演；高级沙箱加 "advanced":true，需要续跑时加 "fromStep":N。只输出 JSON。`;
   const traceMeta = {
     player: G ? G.current : null,
     seat: G ? seatDisplayName(G.current) : null,
@@ -6833,7 +6966,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.4.3';
+const APP_VERSION = '2.5.0';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -7089,7 +7222,7 @@ function consoleHelp() {
     termLine('  status / balls / aim <度> / power <10-100> / turn <0|1>');
     termLine('  score <0|1> <分> / ballinhand <0|1>');
     termLine('  player <0|1> name|score|group|ai|level ...');
-    termLine('  command <0|1> <命令> / ai <0|1> <on|off|easy|normal|master>');
+    termLine('  command <0|1> <命令> / ai <0|1> <on|off|easy|normal|master|extreme|break|ultimate>');
     termLine('  move <cue|号码|#id> <x> <y> / pocket <球> / respot <球>');
     termLine('  mode <8ball|9ball|10ball|3ball|6ball|rotation|snooker|snooker6> / reset / resetmods');
     termLine('  win <0|1> / clear / exit');
@@ -7340,7 +7473,7 @@ function runTerminalCommand(raw) {
       return;
     } else if (action === 'level') {
       const lvl = value.toLowerCase();
-      if (!['easy', 'normal', 'master'].includes(lvl)) { termLine('用法：player <0|1> level easy|normal|master', 'err'); return; }
+      if (!['easy', 'normal', 'master', 'extreme', 'break', 'ultimate'].includes(lvl)) { termLine('用法：player <0|1> level easy|normal|master|extreme|break|ultimate', 'err'); return; }
       G.aiLevel[p] = lvl;
       if (G.seats && G.seats[p]) G.seats[p].difficulty = lvl;
       updateHUD();
@@ -7387,16 +7520,16 @@ function runTerminalCommand(raw) {
         termLine(`玩家 ${p} AI ${action === 'on' ? '开启' : '关闭'}`, 'ok');
         return;
       }
-      if (['easy', 'normal', 'master'].includes(action)) {
+      if (['easy', 'normal', 'master', 'extreme', 'break', 'ultimate'].includes(action)) {
         setShellAi(p, true, action);
         termLine(`玩家 ${p} AI 开启 · 等级 ${action}`, 'ok');
         return;
       }
-      termLine('用法：ai <0|1> on|off|easy|normal|master', 'err');
+      termLine('用法：ai <0|1> on|off|easy|normal|master|extreme|break|ultimate', 'err');
       return;
     }
     const d = args[0];
-    if (!['easy', 'normal', 'master'].includes(d)) { termLine('用法：ai <0|1> <on|off|easy|normal|master> 或 ai <easy|normal|master>', 'err'); return; }
+    if (!['easy', 'normal', 'master', 'extreme', 'break', 'ultimate'].includes(d)) { termLine('用法：ai <0|1> <on|off|easy|normal|master|extreme|break|ultimate> 或 ai <easy|normal|master|extreme|break|ultimate>', 'err'); return; }
     G.difficulty = d; S.difficulty = d; G.aiLevel[0] = d; G.aiLevel[1] = d; if (G.seats) G.seats.forEach((seat) => seat.difficulty = d); saveSettings();
     updateHUD();
     termLine(`AI 难度 ${d}`, 'ok');
@@ -8048,7 +8181,7 @@ function updateSeatNote() {
 }
 
 function difficultyName(d) {
-  return d === 'easy' ? '休闲' : d === 'master' ? '专家' : '标准';
+  return ({ easy: '休闲', normal: '标准', master: '专家', extreme: '极限', break: '破限', ultimate: '究极' })[d] || '标准';
 }
 
 function syncCustomAlgoOptions() {
