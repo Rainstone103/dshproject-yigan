@@ -93,7 +93,7 @@ tools/
 产物：
 
 ```text
-dist/一杆清台-v2.5.0.apk
+dist/一杆清台-v2.5.1.apk
 ```
 
 脚本默认使用：
