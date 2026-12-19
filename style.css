@@ -1089,3 +1089,10 @@ body{font-family:system-ui,"Noto Sans SC","Roboto",sans-serif;color:var(--md-on-
   .game-select-foot{margin-top:8px}
   .game-select-foot .ghost{height:30px}
 }
+.mode-seg{grid-template-columns:repeat(8,1fr);gap:4px}
+@media (max-width:620px){
+  .mode-seg{grid-template-columns:repeat(8,1fr);gap:3px}
+  .mode-seg button{padding:5px 3px}
+  .mode-seg button b{font-size:9.5px}
+  .mode-seg button small{display:none}
+}
