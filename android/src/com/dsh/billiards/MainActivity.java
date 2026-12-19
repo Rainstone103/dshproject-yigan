@@ -819,37 +819,23 @@ public class MainActivity extends Activity {
         }
 
         private final String STORE_FILE = "清台冰壶-data.json";
-        private final String STORE_REL = Environment.DIRECTORY_DOWNLOADS + "/DSH-Go/";
 
-        private Uri findStoreUri() {
-            try {
-                if (Build.VERSION.SDK_INT < 29) return null;
-                String[] projection = { MediaStore.MediaColumns._ID };
-                String selection = MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " + MediaStore.MediaColumns.RELATIVE_PATH + "=?";
-                try (Cursor c = getContentResolver().query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, selection,
-                        new String[]{ STORE_FILE, STORE_REL }, null)) {
-                    if (c != null && c.moveToFirst()) {
-                        return ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0));
-                    }
-                }
-            } catch (Exception ignored) {}
-            return null;
+        private File storeFile() {
+            File dir = getExternalFilesDir(null);
+            if (dir == null) {
+                dir = new File(Environment.getExternalStorageDirectory(), "Android/data/" + getPackageName() + "/files");
+            }
+            if (!dir.exists()) dir.mkdirs();
+            return new File(dir, STORE_FILE);
         }
 
-        private String readStoreText() {
+        private File legacyStoreFile() {
+            return new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "DSH-Go"), STORE_FILE);
+        }
+
+        private String readFileText(File f) {
             try {
-                if (Build.VERSION.SDK_INT >= 29) {
-                    Uri uri = findStoreUri();
-                    if (uri == null) return "";
-                    try (InputStream in = getContentResolver().openInputStream(uri); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-                        if (in == null) return "";
-                        byte[] buf = new byte[4096]; int n;
-                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                        return new String(out.toByteArray(), StandardCharsets.UTF_8);
-                    }
-                }
-                File f = new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "DSH-Go"), STORE_FILE);
-                if (!f.exists()) return "";
+                if (f == null || !f.exists()) return "";
                 try (InputStream in = new FileInputStream(f); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
                     byte[] buf = new byte[4096]; int n;
                     while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
@@ -858,31 +844,37 @@ public class MainActivity extends Activity {
             } catch (Exception e) { return ""; }
         }
 
+        private String readStoreText() {
+            try {
+                File f = storeFile();
+                String t = readFileText(f);
+                if (!t.isEmpty()) return t;
+                // 迁移旧的公开下载目录存档；迁移后不再写 Download
+                File legacy = legacyStoreFile();
+                t = readFileText(legacy);
+                if (!t.isEmpty()) {
+                    if (writeStoreText(t)) legacy.delete();
+                    return t;
+                }
+                return "";
+            } catch (Exception e) { return ""; }
+        }
+
         private boolean writeStoreText(String text) {
             try {
-                if (Build.VERSION.SDK_INT >= 29) {
-                    Uri uri = findStoreUri();
-                    if (uri == null) {
-                        ContentValues cv = new ContentValues();
-                        cv.put(MediaStore.MediaColumns.DISPLAY_NAME, STORE_FILE);
-                        cv.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
-                        cv.put(MediaStore.MediaColumns.RELATIVE_PATH, STORE_REL);
-                        uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
-                    }
-                    if (uri == null) return false;
-                    try (OutputStream os = getContentResolver().openOutputStream(uri, "wt")) {
-                        if (os == null) return false;
-                        os.write(text.getBytes(StandardCharsets.UTF_8));
-                        return true;
-                    }
-                }
-                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "DSH-Go");
-                if (!dir.exists() && !dir.mkdirs()) return false;
-                File f = new File(dir, STORE_FILE);
-                try (OutputStream os = new FileOutputStream(f)) {
+                File f = storeFile();
+                File tmp = new File(f.getParentFile(), f.getName() + ".tmp");
+                try (OutputStream os = new FileOutputStream(tmp)) {
                     os.write(text.getBytes(StandardCharsets.UTF_8));
-                    return true;
                 }
+                if (f.exists() && !f.delete()) return false;
+                if (!tmp.renameTo(f)) {
+                    try (OutputStream os = new FileOutputStream(f)) {
+                        os.write(text.getBytes(StandardCharsets.UTF_8));
+                    }
+                    tmp.delete();
+                }
+                return true;
             } catch (Exception e) { return false; }
         }
 
