@@ -208,7 +208,7 @@ function loadSettings() {
     try { Object.assign(s, JSON.parse(raw)); } catch (e) { /* ignore */ }
   }
   if (!PROVIDERS[s.provider]) s.provider = 'custom';
-  if (!['8ball', '9ball', '10ball', 'rotation', 'snooker', 'snooker6'].includes(s.mode)) s.mode = '8ball';
+  if (!['8ball', '9ball', '10ball', 'rotation', 'snooker', 'snooker6', '3ball', '6ball'].includes(s.mode)) s.mode = '8ball';
   if (!['local', 'api', 'human', 'lan'].includes(s.opponent)) s.opponent = 'local';
   if (!['easy', 'normal', 'master'].includes(s.difficulty)) s.difficulty = 'normal';
   if (!['openai', 'anthropic'].includes(s.protocol)) s.protocol = 'openai';
@@ -441,13 +441,13 @@ function activeBalls() { return G ? G.balls.filter((b) => b.active) : []; }
 function groupName(g) { return g === 'solid' ? '全色 1–7' : g === 'stripe' ? '花色 9–15' : '未分组'; }
 function shortGroup(g) { return g === 'solid' ? '全色' : g === 'stripe' ? '花色' : '开放'; }
 function modeName(mode = G && (G.replayMode || G.mode)) {
-  return ({ '8ball': '经典八球', '9ball': '九球', '10ball': '十球', rotation: '轮转追分', snooker: '斯诺克', snooker6: '6 红球斯诺克' })[mode] || '经典八球';
+  return ({ '8ball': '经典八球', '9ball': '九球', '10ball': '十球', rotation: '轮转追分', snooker: '斯诺克', snooker6: '6 红球斯诺克', '3ball': '三球', '6ball': '六球' })[mode] || '经典八球';
 }
 function modeTag(mode = G && (G.replayMode || G.mode)) {
-  return ({ '8ball': '经典八球 · 8-BALL', '9ball': '九球 · 9-BALL', '10ball': '十球 · 10-BALL', rotation: '轮转追分 · ROTATION', snooker: '斯诺克 · SNOOKER', snooker6: '6 红球斯诺克 · 6-RED' })[mode] || '经典八球 · 8-BALL';
+  return ({ '8ball': '经典八球 · 8-BALL', '9ball': '九球 · 9-BALL', '10ball': '十球 · 10-BALL', rotation: '轮转追分 · ROTATION', snooker: '斯诺克 · SNOOKER', snooker6: '6 红球斯诺克 · 6-RED', '3ball': '三球 · 3-BALL', '6ball': '六球 · 6-BALL' })[mode] || '经典八球 · 8-BALL';
 }
 function modeShortTag(mode = G && (G.replayMode || G.mode)) {
-  return ({ '8ball': '8-BALL', '9ball': '9-BALL', '10ball': '10-BALL', rotation: 'ROTATION', snooker: 'SNOOKER', snooker6: '6-RED SNOOKER' })[mode] || '8-BALL';
+  return ({ '8ball': '8-BALL', '9ball': '9-BALL', '10ball': '10-BALL', rotation: 'ROTATION', snooker: 'SNOOKER', snooker6: '6-RED SNOOKER', '3ball': '3-BALL', '6ball': '6-BALL' })[mode] || '8-BALL';
 }
 function lowestActiveBall() {
   if (!G) return null;
@@ -509,6 +509,30 @@ function rackEightBall(R) {
     }
   }
   balls.rackApexId = 1; // 1..15 ids follow rack slots; slot 0 is apex
+  return balls;
+}
+
+function rackSmall(R, count) {
+  const balls = [];
+  const cy = TABLE.y + TABLE.h / 2;
+  const cueX = TABLE.x + TABLE.w * 0.22;
+  balls.push(makeBall(0, 0, 'cue', cueX, cy));
+  const apexX = TABLE.x + TABLE.w * 0.75;
+  const dx = 2 * R * 0.866 + 0.35;
+  const dy = 2 * R + 0.45;
+  const rows = count === 3 ? [1, 2] : [1, 2, 3];
+  const rest = shuffle(Array.from({ length: count - 1 }, (_, i) => i + 2));
+  let nums;
+  if (count === 3) nums = [1, 3, 2];
+  else { nums = [1, ...rest]; const pos = nums.indexOf(6); if (pos >= 0) nums.splice(pos, 1); nums.splice(4, 0, 6); }
+  let idx = 0;
+  for (let row = 0; row < rows.length; row++) {
+    for (let j = 0; j < rows[row]; j++) {
+      const num = nums[idx++];
+      balls.push(makeBall(num, num, num === 8 ? 'eight' : num < 8 ? 'solid' : 'stripe', apexX + row * dx, cy + (j - (rows[row] - 1) / 2) * dy));
+    }
+  }
+  balls.rackApexId = nums[0];
   return balls;
 }
 
@@ -731,6 +755,8 @@ function newGame(opts = {}) {
   const R = mode === 'snooker' ? 9.4 : 11.2;
   const balls = requestedMode === 'snooker6' ? rackSnooker(R, 6)
     : mode === 'snooker' ? rackSnooker(R)
+    : mode === '3ball' ? rackSmall(R, 3)
+    : mode === '6ball' ? rackSmall(R, 6)
     : mode === '10ball' ? rackTenBall(R)
     : mode === '9ball' ? rackNineBall(R)
     : mode === 'rotation' ? rackRotation(R)
@@ -864,7 +890,7 @@ function ballOnLabel() {
     if (c) return `${cnColor(c.colorName)}（${c.value} 分）`;
     return '彩球';
   }
-  if (G.mode === '9ball' || G.mode === '10ball' || G.mode === 'rotation') {
+  if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball' || G.mode === 'rotation') {
     const low = lowestActiveBall();
     return low ? `${low.num} 号球` : '—';
   }
@@ -1047,8 +1073,8 @@ function updateHUD() {
       chips = `<span class="mini" style="background:${SNOOKER_COLORS.red};color:#fff">${reds}</span><span class="log-line" style="font-size:7.5px;color:#7f9489">红球剩余</span>`;
       big = String(p.score);
       small = '分';
-    } else if (G.mode === '9ball' || G.mode === '10ball') {
-      tag = `<span class="ptag">${G.mode === '10ball' ? '10 球' : '9 球'}</span>`;
+    } else if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball') {
+      tag = `<span class="ptag">${G.mode === '10ball' ? '10 球' : G.mode === '9ball' ? '9 球' : G.mode === '6ball' ? '6 球' : '3 球'}</span>`;
       const remain = G.balls.filter((b) => b.active && b.id !== 0).sort((a, b) => a.num - b.num);
       chips = remain.map((b) => ballChip(b)).join('');
       big = String(remain.length);
@@ -1097,7 +1123,7 @@ function updateHUD() {
       const c = G.balls.find((b) => b.type === 'color' && b.value === on);
       dot = c ? SNOOKER_COLORS[c.colorName] : '#ddd';
     } else dot = '#d9c08a';
-  } else if (G.mode === '9ball' || G.mode === '10ball' || G.mode === 'rotation') {
+  } else if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball' || G.mode === 'rotation') {
     const low = lowestActiveBall();
     dot = low ? colorForBall(low) : '#d9c08a';
   } else if (G.players[G.current].group === 'solid') dot = '#f0c84b';
@@ -1502,7 +1528,7 @@ function resolveShot() {
   const cuePotted = potted.some((b) => b.id === 0);
   const replayFirst = G.firstContact;
   if (G.mode === 'snooker') resolveSnooker(potted, cuePotted);
-  else if (G.mode === '9ball' || G.mode === '10ball') resolveNineBall(potted, cuePotted);
+  else if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball') resolveNineBall(potted, cuePotted);
   else if (G.mode === 'rotation') resolveRotation(potted, cuePotted);
   else resolveEightBall(potted, cuePotted);
   if (!SB) {
@@ -1527,7 +1553,7 @@ function resolveNineBall(potted, cuePotted) {
   const first = G.firstContact;
   const objectPotted = potted.filter((b) => b.id !== 0);
   const lowBefore = numberedBeforeShot(objectPotted);
-  const targetNum = G.mode === '10ball' ? 10 : 9;
+  const targetNum = G.mode === '10ball' ? 10 : G.mode === '6ball' ? 6 : G.mode === '3ball' ? 3 : 9;
   const keyBall = objectPotted.find((b) => b.num === targetNum);
   let foul = false;
   const reasons = [];
@@ -2027,9 +2053,9 @@ function showOver() {
     sub = '轮转追分 · ROTATION';
     score = `${a} : ${b}`;
     emblem = draw ? '🤝' : win ? '🏆' : '🎱';
-  } else if (G.mode === '9ball' || G.mode === '10ball') {
+  } else if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball') {
     title = win ? '你赢了' : G.players[G.winner].name + ' 获胜';
-    sub = G.mode === '10ball' ? '十球 · 10 号球入袋' : '九球 · 9 号球入袋';
+    sub = G.mode === '10ball' ? '十球 · 10 号球入袋' : G.mode === '6ball' ? '六球 · 6 号球入袋' : G.mode === '3ball' ? '三球 · 3 号球入袋' : '九球 · 9 号球入袋';
     score = win ? 'VICTORY' : 'DEFEAT';
     emblem = win ? '🏆' : '🎱';
   } else {
@@ -2051,7 +2077,7 @@ function showOver() {
 function legalTargets() {
   if (!G) return [];
   const balls = activeBalls().filter((b) => b.id !== 0);
-  if (G.mode === '9ball' || G.mode === '10ball' || G.mode === 'rotation') {
+  if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball' || G.mode === 'rotation') {
     const low = lowestActiveBall();
     return low ? [low] : [];
   }
@@ -4113,7 +4139,7 @@ function drawBallInHand(now) {
 
 function drawTargetMarkers(now) {
   if (!G || G.phase === 'over' || G.phase === 'shooting') return;
-  if (G.mode !== 'snooker' && G.mode !== '9ball' && G.mode !== '10ball' && G.mode !== 'rotation') return;
+  if (G.mode !== 'snooker' && G.mode !== '9ball' && G.mode !== '10ball' && G.mode !== '3ball' && G.mode !== '6ball' && G.mode !== 'rotation') return;
   const targets = legalTargets();
   if (!targets.length) return;
   const pulse = 0.5 + 0.5 * Math.sin(now / 300);
@@ -6803,7 +6829,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.3.4';
+const APP_VERSION = '2.4.0';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -7061,7 +7087,7 @@ function consoleHelp() {
     termLine('  player <0|1> name|score|group|ai|level ...');
     termLine('  command <0|1> <命令> / ai <0|1> <on|off|easy|normal|master>');
     termLine('  move <cue|号码|#id> <x> <y> / pocket <球> / respot <球>');
-    termLine('  mode <8ball|9ball|10ball|rotation|snooker|snooker6> / reset / resetmods');
+    termLine('  mode <8ball|9ball|10ball|3ball|6ball|rotation|snooker|snooker6> / reset / resetmods');
     termLine('  win <0|1> / clear / exit');
   }
   if (rootAllowed()) {
@@ -7269,7 +7295,7 @@ function runTerminalCommand(raw) {
   }
   if (name === 'mode') {
     const mode = (args[0] || '').toLowerCase();
-    if (!['8ball', '9ball', '10ball', 'rotation', 'snooker', 'snooker6'].includes(mode)) { termLine('用法：mode <8ball|9ball|10ball|rotation|snooker|snooker6>', 'err'); return; }
+    if (!['8ball', '9ball', '10ball', '3ball', '6ball', 'rotation', 'snooker', 'snooker6'].includes(mode)) { termLine('用法：mode <8ball|9ball|10ball|3ball|6ball|rotation|snooker|snooker6>', 'err'); return; }
     if (G.net) { termLine('联机中不能切换模式', 'err'); return; }
     newGame({ mode, seats: G.seats });
     termLine(`新一局：${modeName()}`, 'ok');
