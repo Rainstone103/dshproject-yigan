@@ -38,7 +38,7 @@ function newGame(mode){
   const m = mode || ($('#fMode') && $('#fMode').value) || 'ai';
   const diff = ($('#fDifficulty') && $('#fDifficulty').value) || S.foosballDifficulty || 'normal';
   S.foosballMode=m; S.foosballDifficulty=diff; saveSharedSettings();
-  M={ mode:m, difficulty:diff, score:[0,0], rods:makeRods(), ball:{x:500,y:275,vx:0,vy:0,r:R}, phase:'play', winner:null, log:[], activeRod:null, rounds:0 };
+  M={ mode:m, difficulty:diff, score:[0,0], rods:makeRods(), ball:{x:500,y:275,vx:0,vy:0,r:R}, phase:'play', winner:null, log:[], activeRod:null, rounds:0, aiThink:0, aiRod:null, aiWindup:0 };
   $('#fModeTag').textContent = (m==='pvp'?'2P':'1P')+' · FIRST TO 5';
   $('#fTeam0').textContent = m==='pvp' ? '红方' : 'AI';
   $('#fTeam1').textContent = m==='pvp' ? '蓝方' : '你';
@@ -93,12 +93,12 @@ function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w
 function kickRod(rod, strength=1, rotDir=null){
   if(!rod) return;
   rod.kick=0.22; rod.cooldown=0.16;
-  rod.rotVel = (rotDir === null ? (rod.team === 0 ? 10 : -10) : rotDir * 10);
+  rod.rotVel = (rotDir === null ? (rod.team === 0 ? 1 : -1) : rotDir) * (4 + strength * 7);
   const dir = rod.team===0 ? 1 : -1;
   for(const x of figureXs(rod)){
     const dx=M.ball.x-x, dy=M.ball.y-rod.y;
     if(Math.hypot(dx,dy)<38){
-      M.ball.vy = dir * (300 + 120*strength);
+      M.ball.vy = dir * (180 + 200*strength);
       M.ball.vx += (Math.random()-.5)*90;
       addLog(rod.team===0?'红方踢球':'蓝方踢球');
       break;
@@ -134,6 +134,11 @@ function step(dt){
         const vn=rvx*nx+rvy*ny;
         if(vn<0){ b.vx-=1.35*vn*nx; b.vy-=1.35*vn*ny; }
         b.vx += rod.vel*.45;
+        if(Math.abs(rod.rotVel) > 1){
+          const dir=rod.team===0?1:-1;
+          b.vy += dir * Math.min(260, Math.abs(rod.rotVel) * 26);
+          b.vx += (Math.random()-.5) * Math.min(80, Math.abs(rod.rotVel)*8);
+        }
         if(rod.kick>0){
           const dir=rod.team===0?1:-1;
           b.vy = dir*Math.max(260,Math.abs(b.vy)+110);
@@ -143,19 +148,28 @@ function step(dt){
       }
     }
   }
-  // AI
+  // AI with reaction time + slow rods
   if(M.mode==='ai'){
     const ai = M.rods.filter(r=>r.team===0);
-    let best=ai[0], bd=1e9;
-    for(const r of ai){ const d=Math.abs(r.y-b.y); if(d<bd){bd=d;best=r;} }
-    const speed = M.difficulty==='easy'?140:M.difficulty==='master'?330:230;
-    let target = clamp(b.x-500, -110, 110);
-    // choose offset so one figure lines up with ball
-    const n=best.count-1; target = clamp(b.x-500 - (Math.round((b.x-500)/68)*0), -110, 110);
-    best.offset += clamp(target-best.offset, -speed*dt, speed*dt);
-    if(best.cooldown<=0 && Math.abs(best.y-b.y)<32){
-      const near=figureXs(best).some(x=>Math.abs(x-b.x)<34);
-      if(near) kickRod(best, .8);
+    M.aiThink -= dt;
+    if(M.aiThink <= 0){
+      let best=ai[0], bd=1e9;
+      for(const r of ai){ const d=Math.abs(r.y-b.y); if(d<bd){bd=d;best=r;} }
+      M.aiRod=best;
+      const delay = M.difficulty==='easy'?0.85:M.difficulty==='master'?0.36:0.58;
+      M.aiThink = delay * (0.85 + Math.random()*0.3);
+    }
+    const rod=M.aiRod || ai[0];
+    if(rod){
+      const speed = M.difficulty==='easy'?70:M.difficulty==='master'?155:105;
+      const target = clamp(b.x-500, -110, 110);
+      rod.offset += clamp(target-rod.offset, -speed*dt, speed*dt);
+      const near = Math.abs(rod.y-b.y)<30 && figureXs(rod).some(x=>Math.abs(x-b.x)<32);
+      if(near){
+        M.aiWindup += dt;
+        const windup = M.difficulty==='easy'?0.42:M.difficulty==='master'?0.18:0.30;
+        if(M.aiWindup >= windup && rod.cooldown<=0){ kickRod(rod, M.difficulty==='master'?.75:.55, 1); M.aiWindup=0; }
+      } else M.aiWindup=0;
     }
   }
   // keep rods in range
@@ -186,26 +200,27 @@ function bindInput(){
     if(!M || M.phase!=='play') return;
     const p=ptrPos(e); const rod=M.rods.find(r=>allowedTeams().includes(r.team) && Math.abs(r.y-p.y)<36);
     if(!rod) return;
-    M.activeRod=rod; pointer={id:e.pointerId, x:e.clientX, y:e.clientY, rod, moved:0, mode:null, rotDir:0, tapX:p.x}; try{canvas.setPointerCapture(e.pointerId);}catch(err){}
+    M.activeRod=rod; pointer={id:e.pointerId, x:e.clientX, y:e.clientY, lastY:e.clientY, lastT:performance.now(), rod, moved:0, mode:null, rotDir:0, rotSpeed:0}; try{canvas.setPointerCapture(e.pointerId);}catch(err){}
     e.preventDefault(); draw();
   });
   canvas.addEventListener('pointermove',(e)=>{
     if(!pointer || e.pointerId!==pointer.id) return;
+    const now=performance.now(), dt=Math.max(8,now-pointer.lastT)/1000;
     const dx=e.clientX-pointer.x, dy=e.clientY-pointer.y;
     pointer.moved+=Math.abs(dx)+Math.abs(dy);
     if(!pointer.mode && pointer.moved>8) pointer.mode = Math.abs(dy) > Math.abs(dx) ? 'rotate' : 'slide';
     if(pointer.mode==='slide'){
       pointer.rod.offset=clamp(pointer.rod.offset+dx/view.scale,-110,110); pointer.rod.vel=dx/view.scale*18;
-      pointer.x=e.clientX; pointer.y=e.clientY;
     } else if(pointer.mode==='rotate'){
+      pointer.rod.rot += dy * .018;
+      pointer.rod.rotVel = (dy/dt) * .012;
       pointer.rotDir = dy < 0 ? -1 : 1;
-      pointer.rod.rotVel = pointer.rotDir * 10; pointer.rod.kick=0.22; pointer.rod.cooldown=0.16;
-      pointer.x=e.clientX; pointer.y=e.clientY;
-      if(!pointer.kicked){ pointer.kicked=true; kickRod(pointer.rod,1,pointer.rotDir); }
+      pointer.rotSpeed = Math.abs(dy/dt);
     }
+    pointer.x=e.clientX; pointer.y=e.clientY; pointer.lastY=e.clientY; pointer.lastT=now;
     e.preventDefault();
   });
-  const up=(e)=>{ if(!pointer||e.pointerId!==pointer.id)return; const rod=pointer.rod, moved=pointer.moved, dir=pointer.rotDir, tapX=pointer.tapX; pointer=null; if(M&&M.phase==='play'){ if(moved<9) kickRod(rod,1,tapX<500?-1:1); else if(moved>=9 && dir) kickRod(rod,1,dir); } draw(); };
+  const up=(e)=>{ if(!pointer||e.pointerId!==pointer.id)return; const rod=pointer.rod, moved=pointer.moved, mode=pointer.mode, dir=pointer.rotDir, speed=pointer.rotSpeed; pointer=null; if(M&&M.phase==='play'&&moved>9&&mode==='rotate'){ kickRod(rod, clamp(speed/900,.18,1), dir); } draw(); };
   canvas.addEventListener('pointerup',up); canvas.addEventListener('pointercancel',()=>{pointer=null;});
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
 }
