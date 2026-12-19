@@ -1096,3 +1096,11 @@ body{font-family:system-ui,"Noto Sans SC","Roboto",sans-serif;color:var(--md-on-
   .mode-seg button b{font-size:9.5px}
   .mode-seg button small{display:none}
 }
+.price-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 6px}
+.price-head button{margin-left:6px}
+.price-rows{display:flex;flex-direction:column;gap:6px}
+.price-row{display:grid;grid-template-columns:1.4fr .65fr .7fr .7fr .7fr auto;gap:4px;align-items:center}
+.price-row input{min-width:0;padding:6px 8px;font-size:11px}
+.price-row button{padding:5px 7px;font-size:11px}
+.token-usage-summary{font-size:11px;line-height:1.5;color:var(--muted);word-break:break-word}
+@media (max-width:620px){.price-row{grid-template-columns:1fr 1fr}}
