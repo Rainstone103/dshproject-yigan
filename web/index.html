@@ -274,12 +274,22 @@
             <span id="apiStatus">Key 仅保存在本机</span>
           </div>
         </div>
+        <h3>Token 计费 <span>tokenizer / API usage</span></h3>
+        <div class="field-row">
+          <label class="field"><span>官方价目币种</span>
+            <select id="setPriceCurrency"><option value="CNY">CNY</option><option value="USD">USD</option></select>
+          </label>
+          <div class="field"><span>累计用量</span><div id="tokenUsageSummary" class="token-usage-summary">暂无</div></div>
+        </div>
+        <div class="price-head"><b>自定义价目表</b><span><button type="button" id="addPriceRow">添加一行</button><button type="button" id="resetTokenUsage">清零统计</button></span></div>
+        <div id="priceRows" class="price-rows"></div>
+        <p class="fineprint">单位：每百万 Token。自定义模型匹配优先于官方预设；币种可填 CNY、USD 或任意单位（如 JPY、EUR、积分）。官方预设价目为参考价，可在自定义表覆盖。</p>
       </section>
       <section class="about">
         <h3>关于</h3>
         <div class="about-row">
           <span>一杆清台</span>
-          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v2.5.2</button>
+          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v2.6.0</button>
           <span id="devState">开发者模式未开启</span>
         </div>
         <button type="button" id="devOpenTerm" class="ghost dev-open" hidden>打开 $shell</button>
