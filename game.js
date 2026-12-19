@@ -1046,6 +1046,8 @@ function cancelPlayerSandbox() {
 
 function updateHUD() {
   if (!G || SB) return;
+  const logo = document.querySelector('.logo-ball span');
+  if (logo) logo.textContent = ({ '8ball': '8', '9ball': '9', '10ball': '10', '3ball': '3', '6ball': '6', 'snooker': G.replayMode === 'snooker6' ? '6' : 'S', 'rotation': 'R' })[G.mode] || '8';
   $('#modeTag').textContent = modeTag();
   $('#ruleTag').textContent = modeShortTag();
   const board = $('#scoreboard');
@@ -6831,7 +6833,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.4.2';
+const APP_VERSION = '2.4.3';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -8087,6 +8089,8 @@ function updateWelcome() {
 }
 
 function startGame() {
+  const activeMode = document.querySelector('.mode-seg button.active');
+  if (activeMode && activeMode.dataset.mode) S.mode = activeMode.dataset.mode;
   S.seats = readSeatsFromUI().map((seat) => seat.type === 'lan' ? { ...seat, type: 'human' } : seat);
   if (S.seats.some((seat) => seat.type === 'custom') && !S.customAlgoLoaded) { showToast('请先在设置中载入 C++ .so', true); return; }
   S.opponent = seatsOpponent(S.seats);
@@ -8490,6 +8494,7 @@ function bindEvents() {
 
   $$('.mode-seg button').forEach((b) => b.addEventListener('click', () => {
     S.mode = b.dataset.mode;
+    saveSettings();
     updateWelcome();
   }));
   $$('.opp-seg button').forEach((b) => b.addEventListener('click', () => {
