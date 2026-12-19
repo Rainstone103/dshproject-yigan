@@ -23,9 +23,9 @@
   </select></label></div>
   <div class="c-seats">
     <div class="c-seat-card"><b id="cSeatLabel0">红队</b><select id="cSeat0"><option value="human">玩家</option><option value="local">本地算法</option><option value="llm">LLM</option></select>
-      <div class="c-seat-extra"><select id="cSeat0Diff"><option value="easy">休闲</option><option value="normal" selected>标准</option><option value="master">大师</option></select><select id="cSeat0Think"><option value="none">思考·无</option><option value="low" selected>思考·低</option><option value="high">思考·高</option><option value="max">思考·最高</option></select></div></div>
+      <div class="c-seat-extra"><select id="cSeat0Diff"><option value="easy">休闲</option><option value="normal" selected>标准</option><option value="master">大师</option><option value="extreme">极限</option><option value="break">破限</option><option value="ultimate">究极</option></select><select id="cSeat0Think"><option value="none">思考·无</option><option value="low" selected>思考·低</option><option value="high">思考·高</option><option value="max">思考·最高</option></select></div></div>
     <div class="c-seat-card"><b id="cSeatLabel1">蓝队</b><select id="cSeat1"><option value="human">玩家</option><option value="local" selected>本地算法</option><option value="llm">LLM</option></select>
-      <div class="c-seat-extra"><select id="cSeat1Diff"><option value="easy">休闲</option><option value="normal" selected>标准</option><option value="master">大师</option></select><select id="cSeat1Think"><option value="none">思考·无</option><option value="low" selected>思考·低</option><option value="high">思考·高</option><option value="max">思考·最高</option></select></div></div>
+      <div class="c-seat-extra"><select id="cSeat1Diff"><option value="easy">休闲</option><option value="normal" selected>标准</option><option value="master">大师</option><option value="extreme">极限</option><option value="break">破限</option><option value="ultimate">究极</option></select><select id="cSeat1Think"><option value="none">思考·无</option><option value="low" selected>思考·低</option><option value="high">思考·高</option><option value="max">思考·最高</option></select></div></div>
   </div>
   <div class="game-select-foot"><button class="ghost" id="cLobbySettings">设置</button><button class="ghost" id="cLobbyBack">返回主菜单</button><button class="ghost" id="cLobbyReplay">回放</button></div></div>
 </div>
@@ -76,7 +76,7 @@
     <div class="modal-head"><div><div class="eyebrow">CURLING</div><h2>冰壶设置</h2></div><button class="x" data-cclose="cSettingsModal">✕</button></div>
     <div class="settings-scroll">
       <div class="field-row"><label class="field"><span>对局</span><select id="cMode"><option value="ai">单人 + 本地算法</option><option value="llm">单人 + LLM</option><option value="pvp">双人同机</option></select></label>
-      <label class="field"><span>难度</span><select id="cDifficulty"><option value="easy">休闲</option><option value="normal">标准</option><option value="master">大师</option></select></label></div>
+      <label class="field"><span>难度</span><select id="cDifficulty"><option value="easy">休闲</option><option value="normal">标准</option><option value="master">大师</option><option value="extreme">极限</option><option value="break">破限</option><option value="ultimate">究极</option></select></label></div>
       <div class="field-row"><label class="field"><span>LLM 配置</span><span class="profile-pick"><select id="cProfile"></select><img class="model-avatar" id="cProfileAvatar" alt=""></span></label></div>
       <p class="fineprint">4 局，每队 8 壶，2 壶一轮。共享台球设置中的模型 API；没有 Key 时使用本地算法。</p>
     </div>
