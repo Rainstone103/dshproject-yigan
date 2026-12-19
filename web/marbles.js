@@ -117,6 +117,10 @@ function draw() {
     ctx.beginPath(); ctx.arc(CIRCLE.x, CIRCLE.y, CIRCLE.r, 0, Math.PI * 2);
     ctx.strokeStyle = 'rgba(250,250,235,.82)'; ctx.lineWidth = 3; ctx.setLineDash([10, 8]); ctx.stroke(); ctx.setLineDash([]);
   }
+  if (M.holeFlash && performance.now() < M.holeFlash.until) {
+    const f = M.holeFlash; ctx.beginPath(); ctx.arc(f.x, f.y, 20 + (800 - (f.until - performance.now())) * .04, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(255,220,130,.9)`; ctx.lineWidth = 4; ctx.stroke();
+  }
   // start line
   ctx.strokeStyle = 'rgba(250,250,235,.55)'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(FIELD.x + 30, START.y); ctx.lineTo(FIELD.x + FIELD.w - 30, START.y); ctx.stroke();
@@ -156,9 +160,28 @@ function step(dt) {
     else if (b.y > FIELD.y + FIELD.h - R) { b.y = FIELD.y + FIELD.h - R; b.vy = -Math.abs(b.vy) * .72; }
   }
   if (M.rule === 'hole' && (M.phase === 'play' || M.phase === 'sliding')) {
-    for (let i = 0; i < M.holes.length; i++) {
-      const h = M.holes[i];
-      if (Math.hypot(M.shooter.x - h.x, M.shooter.y - h.y) < h.r * .72) { sinkHole(i); return; }
+    const list = [M.shooter, ...M.targets].filter(Boolean);
+    for (const b of list) {
+      for (let i = 0; i < M.holes.length; i++) {
+        const h = M.holes[i];
+        const d = Math.hypot(b.x - h.x, b.y - h.y);
+        if (h.death && d < h.r + R + 8) {
+          const f = Math.pow(.68, dt * 60); b.vx *= f; b.vy *= f;
+        } else if (d < h.r + R) {
+          const f = Math.pow(.94, dt * 60); b.vx *= f; b.vy *= f;
+        }
+        const cap = h.death ? h.r + 14 : h.r + 12;
+        const slowDeath = h.death && d < h.r + R * 1.6 && Math.hypot(b.vx, b.vy) < 80;
+        if (d < cap || slowDeath) {
+          if (b === M.shooter) { sinkHole(i); return; }
+          const idx = M.targets.indexOf(b);
+          if (idx >= 0) M.targets.splice(idx, 1);
+          M.scores[M.current] += h.death ? -1 : 1;
+          M.scores[M.current] = Math.max(0, M.scores[M.current]);
+          addLog(`${h.death ? '目标弹珠掉死洞' : '目标弹珠进 ' + h.label + ' 号洞'} ${h.death ? '-1' : '+1'}`);
+          if (M.scores[M.current] >= 5) { M.winner = M.current; M.phase = 'over'; updateHud(); draw(); showMarblesOver(); if (net.role === 'host') sendNetState(); return; }
+        }
+      }
     }
   }
   for (let i = 0; i < M.targets.length; i++) {
@@ -210,11 +233,12 @@ function showMarblesOver() {
 }
 
 function sinkHole(i) {
-  if (!M || M.phase !== 'play' || M.rule !== 'hole') return;
+  if (!M || (M.phase !== 'play' && M.phase !== 'sliding') || M.rule !== 'hole') return;
   const h = M.holes[i], sh = M.shooter;
   sh.vx = 0; sh.vy = 0; sh.moving = false;
   if (h.death) { M.scores[M.current] = Math.max(0, M.scores[M.current] - 1); M.holeKeep = false; addLog(`P${M.current + 1} 掉进死洞，扣 1 分`); }
   else { M.scores[M.current]++; M.holeKeep = true; addLog(`P${M.current + 1} 进 ${h.label} 号洞 +1`); }
+  M.holeFlash = { x: h.x, y: h.y, team: M.current, until: performance.now() + 800 };
   M.phase = 'goal'; updateHud(); draw();
   if (M.scores[M.current] >= 5) { M.winner = M.current; M.phase = 'over'; updateHud(); draw(); showMarblesOver(); if (net.role === 'host') sendNetState(); return; }
   setTimeout(() => {
@@ -230,8 +254,10 @@ function finishShot(before, frames) {
   const sh = M.shooter;
   if (M.rule === 'hole') {
     if (M.phase === 'goal' || M.phase === 'over' || M.phase === 'waiting') return;
-    M.end++; addLog('未进洞，换人');
-    M.current = (M.current + 1) % M.players; resetShooter(); M.phase = 'aim'; updateHud(); draw();
+    M.end++; addLog('未进洞，保留弹珠，换人');
+    if (sh) M.targets.push({ x: sh.x, y: sh.y, vx: 0, vy: 0, team: M.current, moving: false });
+    M.current = (M.current + 1) % M.players;
+    resetShooter(); M.phase = 'aim'; updateHud(); draw();
     if (net.role === 'host') sendNetState();
     if (M.seats && M.seats[M.current] && M.seats[M.current].type !== 'human') aiTurn();
     return;
@@ -278,7 +304,13 @@ function aiTurn() {
       const diff = (seat && seat.difficulty) || S.difficulty || 'normal';
       const err = diff === 'easy' ? .08 : diff === 'master' ? .015 : .035;
       a += (Math.random() * 2 - 1) * err;
-      p = clamp(.45 + Math.hypot((t ? t.x : CIRCLE.x) - M.shooter.x, (t ? t.y : CIRCLE.y) - M.shooter.y) / 900, .4, .95);
+      if (M.rule === 'hole' && t) {
+        const d = Math.hypot(t.x - M.shooter.x, t.y - M.shooter.y);
+        const v = Math.sqrt(2 * 360 * Math.max(40, d)) * 1.16;
+        p = clamp((v - 260) / 720, .14, .94);
+      } else {
+        p = clamp(.45 + Math.hypot((t ? t.x : CIRCLE.x) - M.shooter.x, (t ? t.y : CIRCLE.y) - M.shooter.y) / 900, .4, .95);
+      }
       a = Math.atan2(t.y - M.shooter.y, t.x - M.shooter.x) + (Math.random() * 2 - 1) * err;
     }
     M.log = M.log || []; M.log.push(`${M.current === 0 ? '你' : 'AI ' + M.current}：角度 ${(a * 180 / Math.PI).toFixed(1)}° · 力度 ${Math.round(p * 100)}%`); if (M.log.length > 20) M.log.shift();
