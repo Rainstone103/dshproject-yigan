@@ -184,7 +184,7 @@ function finishShot(before, frames) {
   M.scores[M.current] += outside.length;
   M.history.push({ team: M.current, angle, power, before, frames, knocked: outside.length });
   const inside = Math.hypot(sh.x - CIRCLE.x, sh.y - CIRCLE.y) <= CIRCLE.r;
-  const keepTurn = inside && outside.length > 0 && (M.players === 2 || M.current === 0);
+  const keepTurn = inside && outside.length > 0 && M.players === 2;
   M.end++;
   M.log = M.log || [];
   M.log.push(`${M.current === 0 ? '你' : 'AI ' + M.current}：打出 ${outside.length} 颗${keepTurn ? '，继续' : '，换人'}`);
