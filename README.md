@@ -1,48 +1,128 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>桌上足球 · 清台冰壶</title>
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="foosball.css">
-</head>
-<body class="foosball-body">
-<div class="overlay show game-select" id="fLobby">
-  <div class="game-select-card"><div class="eyebrow">FOOSBALL</div><h1>桌上足球</h1><p>8 根球杆 · 左右移动 · 点击踢球 · 先到 5 球</p>
-    <div class="game-cards" style="grid-template-columns:1fr 1fr">
-      <button class="game-card" id="fStart"><b>开始对局</b><small>1P vs AI / 双人同机</small></button>
-      <button class="game-card" id="fLobbySettings"><b>设置</b><small>内置菜单</small></button>
-    </div>
-    <div class="f-setup"><label>对局<select id="fMode"><option value="ai">1P vs AI</option><option value="pvp">双人同机</option></select></label><label>AI 难度<select id="fDifficulty"><option value="easy">休闲</option><option value="normal" selected>标准</option><option value="master">大师</option></select></label></div>
-    <div class="game-select-foot"><button class="ghost" id="fBack">返回主菜单</button></div>
-  </div>
-</div>
+# 清台冰壶
 
-<div id="foosballApp" class="app">
-  <main class="stage" id="stage">
-    <canvas id="fTable" width="1000" height="550"></canvas>
-    <div class="stage-top"><div class="brand"><div class="logo-ball"><span>⚽</span></div><div class="brand-text"><h1>桌上足球</h1><span id="fModeTag">1P · FIRST TO 5</span></div></div>
-      <div class="top-actions"><button class="icon-btn" id="fLobbyBtn">←</button><button class="icon-btn" id="fReset">↻</button></div></div>
-  </main>
-  <aside class="panel">
-    <div class="panel-head"><span class="panel-kicker">FOOSBALL</span><span class="rule-tag" id="fRound">先到 5 球</span></div>
-    <div class="scoreboard">
-      <div class="pcard"><div class="pava" style="color:#e05a5a">红</div><div class="pmain"><div class="ptop"><b id="fTeam0">AI</b><span class="ptag solid">RED</span></div><div class="pballs"><span class="log-line">红队</span></div></div><div class="pnum"><b id="fScore0">0</b><small>球</small></div></div>
-      <div class="pcard"><div class="pava" style="color:#5a9ae0">蓝</div><div class="pmain"><div class="ptop"><b id="fTeam1">你</b><span class="ptag stripe">BLUE</span></div><div class="pballs"><span class="log-line">蓝队</span></div></div><div class="pnum"><b id="fScore1">0</b><small>球</small></div></div>
-    </div>
-    <div class="match-box"><div class="match-line" id="fMatchLine">准备开球</div></div>
-    <div class="log" id="fLog"></div>
-    <div class="panel-foot"><button id="fReplay"><span>↻</span>重开</button><button id="fSettingsBtn"><span>⚙</span>设置</button></div>
-  </aside>
-</div>
+一个基于 Android WebView + HTML5 Canvas 的 2D 物理游戏合集。  
+应用包名：`com.dsh.billiards`  
+当前版本：**2.4.2**（versionCode 131）  
+Android：minSdk 24 / targetSdk 34
 
-<div class="overlay" id="fOverModal"><div class="modal over"><div class="over-emblem" id="fOverEmblem">🏆</div><div class="eyebrow">FOOSBALL · MATCH</div><h2 id="fOverTitle">VICTORY</h2><p id="fOverSub"></p><div class="over-score" id="fOverScore"></div><div class="modal-actions"><button class="ghost" id="fOverMenu">返回主菜单</button><button class="primary" id="fOverAgain">再来一局</button></div></div></div>
+## 游戏
 
-<div class="overlay" id="fSettingsModal"><div class="modal protocol-modal"><div class="modal-head"><div><div class="eyebrow">FOOSBALL</div><h2>桌上足球设置</h2></div><button class="x" data-fclose="fSettingsModal">✕</button></div>
-<div class="settings-scroll"><div class="field-row"><label class="field"><span>对局</span><select id="fMode2"><option value="ai">1P vs AI</option><option value="pvp">双人同机</option></select></label><label class="field"><span>AI 难度</span><select id="fDifficulty2"><option value="easy">休闲</option><option value="normal" selected>标准</option><option value="master">大师</option></select></label></div><p class="fineprint">先到 5 球。1P 模式下你控制蓝队下方球杆，AI 控制红队上方球杆。</p></div>
-<div class="modal-actions"><button class="ghost" id="fSettingsHome">返回主菜单</button><button class="ghost" data-fclose="fSettingsModal">关闭</button><button class="primary" id="fApply">应用并重开</button></div></div></div>
-<script src="select-ui.js"></script>
-<script src="foosball.js"></script>
-</body>
-</html>
+| 游戏 | 内容 |
+|---|---|
+| **一杆清台** | 经典八球、九球、十球、三球、六球、轮转追分、斯诺克、6 红球斯诺克 |
+| **冰壶对决** | 4 局；双球 8 壶、单球 8 壶、双球 32 壶、单球 32 壶、单球 64 壶；按离圆心距离计分 |
+| **打弹子** | 出圈、五洞进洞；2~4 人；每局 9 颗；保留弹珠可被撞击 |
+| **桌上足球** | 8 根红蓝交错球杆；多指触控；上下滑动松手踢球；先到 5 球 |
+
+## 主要功能
+
+- **桌球**
+  - 真实碰撞物理、瞄准辅助线、力度控制、微调旋钮。
+  - 单机 / 本地算法 / LLM / 联机。
+  - 模型头像、难度对应沙箱次数、思考强度参数。
+  - 回放、导出、导入、沙箱、内置 Shell。
+- **冰壶**
+  - 桌球同款界面、拉杆、微调、计分板、日志。
+  - 模型座位、难度、思考强度、沙箱日志。
+  - PeerJS / 蓝牙 / 同 WiFi / 安卓热点。
+- **打弹子**
+  - PeerJS / WiFi 联机。
+  - P1~P4 座位、LLM 模型、难度、思考强度。
+- **桌上足球**
+  - 1P vs AI / 双人同机。
+  - 多指同时控制多根球杆。
+  - 上下滑动蓄力，松手按滑动速度踢球；球杆和小人带惯性。
+- **通用**
+  - 所有 `com.dsh.*` 应用使用统一签名密钥。
+  - 内建选择菜单，不使用原生下拉弹窗。
+  - 4 个游戏都有座位选择。
+  - 支持横屏与竖屏。
+
+## 存档位置
+
+台球的业务存档全部写到应用专属外置目录：
+
+```text
+/sdcard/Android/data/com.dsh.billiards/files/清台冰壶-data.json
+```
+
+回放目录：
+
+```text
+/sdcard/Android/data/com.dsh.billiards/files/reviews/
+```
+
+旧版本存档会自动迁移：
+
+- `/sdcard/Download/DSH-Go/清台冰壶-data.json`
+- `/data/data/com.dsh.billiards` 内的 SharedPreferences / WebView localStorage
+
+迁移完成后清空旧的业务数据。WebView 引擎自身的缓存仍由 Android 系统管理。
+
+## 项目结构
+
+```text
+web/
+  index.html        桌球主界面
+  game.js           桌球规则、AI、联机、设置
+  curling.*         冰壶
+  marbles.*         打弹子
+  foosball.*        桌上足球
+  select-ui.js      内置选择菜单
+  avatars/          模型头像
+android/
+  AndroidManifest.xml
+  src/com/dsh/billiards/MainActivity.java
+build.sh            APK 构建与签名脚本
+tools/
+  dsh-unified.keystore  统一签名私钥（已按项目要求公开）
+  DSH-UNIFIED-SIGNING.md
+```
+
+## 构建
+
+依赖 Android SDK、`aapt2`、`javac`、`d8`、`apksigner`：
+
+```bash
+./build.sh
+```
+
+产物：
+
+```text
+dist/一杆清台-v2.4.2.apk
+```
+
+脚本默认使用：
+
+```text
+tools/dsh-unified.keystore
+alias: dsh
+password: dsh2026
+```
+
+统一证书 SHA-256：
+
+```text
+9e86959a0847f1a2ae9f6a3e4ffe8f3cde08d5c6ea1a83923c163f167565bfa3
+```
+
+## 网页版
+
+HTML 分支：`html_version`  
+仓库：<https://github.com/Rainstone103/dshproject-yigan>  
+GitHub Pages：<https://rainstone103.github.io/dshproject-yigan/>
+
+## 升级说明
+
+由于所有 `com.dsh.*` 应用已经统一签名，之后更新只需：
+
+```bash
+adb install -r -d <新版本.apk>
+```
+
+如果从旧签名版本升级，需要先 `pm uninstall -k <包名>` 再安装。`-k` 会尽量保留数据，实际是否保留取决于 Android 版本。
+
+## License
+
+本项目为个人项目，未单独声明开源许可证。
