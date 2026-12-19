@@ -2567,6 +2567,7 @@ function cnNumber(n) {
 }
 
 function simulateAdvancedSandbox(proposal, fromStep = null) {
+  const MAX_STEPS = 64;
   if (!G || !proposal) return null;
   const realG = G;
   const oldSB = SB;
@@ -2580,7 +2581,7 @@ function simulateAdvancedSandbox(proposal, fromStep = null) {
   current.aiPlan = null;
   const steps = [];
   try {
-    for (let n = 0; n < 10; n++) {
+    for (let n = 0; n < MAX_STEPS; n++) {
       G = current;
       const cands = current.ballInHand ? buildBallInHandCandidates() : buildCandidates();
       const p = n === 0 ? proposal : (cands.length ? chooseLocalShot(cands) : null);
@@ -2671,7 +2672,8 @@ async function askModelWithSandbox(cands, profile = null, thinkLevel = null, api
     if (res.advanced) {
       if (advancedUsed < advancedLimit && used < limit) {
         const adv = simulateAdvancedSandbox(proposal, res.fromStep);
-        used++; advancedUsed++;
+        // 一次高级沙箱调用只扣 1 次普通额度；内部模拟多少杆都不再扣。
+        used += 1; advancedUsed += 1;
         setAiSandboxUsedFor(used, G.current);
         setAiAdvancedUsedFor(advancedUsed, G.current);
         replayRecordSandbox({ call: call + 1, used, limit, advanced: true, fromStep: res.fromStep || null, advancedUsed, advancedLimit, steps: adv ? adv.steps : [] });
@@ -3618,7 +3620,7 @@ async function askModel(cands, simulations = [], round = 0, limit = 0, sandbox =
   const lastFb = simulations.length ? simulations[simulations.length - 1] : null;
   if (lastFb && lastFb.mustJson) user += '上一次回复不是合法 JSON。这次必须只输出一个 JSON 对象，第一个字符必须是 {，最后一个字符是 }，不要解释。\n';
   user += `这是第 ${round + 1} 次判断。本回合普通沙箱 ${sandbox ? sandbox.used : 0}/${limit}，本杆 ${sandbox ? sandbox.shotUsed : 0}/${sandbox ? sandbox.shotLimit : 0}，普通剩余 ${sandbox ? sandbox.remaining : limit} 次；高级沙箱 ${sandbox ? sandbox.advancedUsed : 0}/${sandbox ? sandbox.advancedLimit : 0}。\n`;
-  user += '沙箱用法：try=true 请求普通单杆沙箱；advanced=true 请求高级沙箱——模拟一整回合连续出杆直到犯规或换人，消耗 1 次高级额度和 1 次普通额度；fromStep=N 可在本回合第二次及以后从之前的第 N 步继续。高级沙箱仅 AI 可用。\n';
+  user += '沙箱用法：try=true 请求普通单杆沙箱，每杆消耗 1 次普通额度；advanced=true 请求高级沙箱——模拟一整回合连续出杆直到犯规或换人，无论模拟多少杆（即使打完整个斯诺克），一次高级调用只消耗 1 次高级额度和 1 次普通额度；fromStep=N 可在本回合第二次及以后从之前的第 N 步继续。高级沙箱仅 AI 可用。\n';
   if (apiFailureLog && apiFailureLog.length) user += `本回合 API 连接失败 ${apiConnCount(G.current)}/3 次、返回失败 ${apiRespCount(G.current)}/15 次：${apiFailureLog.map((x) => (x.type === 'connection' ? '连接：' : '返回：') + x.error).join('；')}。这是重试，请根据失败原因修正，不要重复同样的错误。\n`;
   if (G.freeBallPlaced || G.ballInHand) user += '这是自由球：白球位置由候选 cueX/cueY 给出；请优先返回候选 id，不要返回坐标，也不要要求再次移动白球。\n';
   user += `请返回 {"angle":角度,"power":力度,"try":true|false} 或 {"id":"候选号","power":力度,"try":true|false}。try=false 直接执行，try=true 请求普通沙箱推演；高级沙箱加 "advanced":true，需要续跑时加 "fromStep":N。只输出 JSON。`;
@@ -6966,7 +6968,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.5.1';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
