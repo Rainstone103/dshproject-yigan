@@ -170,6 +170,7 @@ function updateHud() {
 
 function drawRod() {
   const a = angle + fine, cx = START.x, cy = START.y;
+  ctx.save(); ctx.beginPath(); ctx.rect(SHEET.x, SHEET.y, SHEET.w, SHEET.h); ctx.clip();
   const len = 30 + power * 60;
   const x1 = cx - Math.cos(a) * (R + 10), y1 = cy - Math.sin(a) * (R + 10);
   const x2 = cx - Math.cos(a) * (R + 10 + len), y2 = cy - Math.sin(a) * (R + 10 + len);
@@ -182,7 +183,7 @@ function drawRod() {
 }
 
 function draw() {
-  ctx.clearRect(0, 0, W, H);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.restore();
   ctx.fillStyle = '#0b0e0b'; ctx.fillRect(0, 0, W, H);
   const g = ctx.createLinearGradient(0, SHEET.y, 0, SHEET.y + SHEET.h);
   g.addColorStop(0, '#d9edf5'); g.addColorStop(.5, '#c8e2ee'); g.addColorStop(1, '#b7d5e4');
