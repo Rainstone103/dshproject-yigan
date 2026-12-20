@@ -3471,11 +3471,12 @@ function costDisplayInfo(costs, preferred = 'CNY') {
     if (cny > 0.1) cls = 'danger';
     else if (cny > 0.06) cls = 'warn';
   }
+  const symbol = norm === 'CNY' ? '￥' : norm === 'USD' ? '$' : cur;
   return {
     currency: cur,
     value: v,
     cls,
-    text: `本局${cur}${tiny ? '<' : ''}${tiny ? minPrecision.toFixed(digits) : v.toFixed(digits)}`,
+    text: `本局${symbol}${tiny ? '<' : ''}${tiny ? minPrecision.toFixed(digits) : v.toFixed(digits)}`,
     title: Object.entries(costs).filter(([, x]) => x > 0).map(([c, x]) => moneyText(c, x)).join(' · '),
   };
 }
@@ -3504,12 +3505,15 @@ function updateReplayCosts(seg) {
   const replay = REPLAY_STATE.replay;
   const players = (replay && Array.isArray(replay.players)) ? replay.players : [];
   const preferred = (replay && replay.priceCurrency === 'USD') ? 'USD' : (replay && replay.priceCurrency === 'CNY') ? 'CNY' : (S.priceCurrency === 'USD' ? 'USD' : 'CNY');
+  const current = seg
+    ? Number(seg.shot && seg.shot.player != null ? seg.shot.player : 0)
+    : (replay && replay.shots && replay.shots[0] && replay.shots[0].player != null ? Number(replay.shots[0].player) : 0);
   el.innerHTML = [0, 1].map((p) => {
-    const name = players[p] ? (players[p].name || ('P' + (p + 1))) : ('P' + (p + 1));
-    if (!seg || !replaySegmentCalls(replay, seg, p).length) return '';
-    const costs = replayCumulativeCost(replay, seg, p);
-    const info = costDisplayInfo(costs, preferred);
-    return `<div class="replay-cost-line${info.cls ? ' ' + info.cls : ''}"><span class="rc-name">${p === 0 ? 'A座' : 'B座'} · ${esc(name)}</span><b>${esc(info.text)}</b></div>`;
+    const calls = seg ? replaySegmentCalls(replay, seg, p) : [];
+    const info = calls.length ? costDisplayInfo(replayCumulativeCost(replay, seg, p), preferred) : null;
+    const seat = p === 0 ? 'A座' : 'B座';
+    const arrow = p === current ? '>' : ' ';
+    return `<div class="replay-cost-line${info && info.cls ? ' ' + info.cls : ''}"><span class="rc-arrow">${arrow}</span><span class="rc-seat">${seat}</span>${info ? `<span class="rc-cost">${esc(info.text)}</span>` : ''}</div>`;
   }).join('');
 }
 
@@ -7430,7 +7434,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.6.9';
+const APP_VERSION = '2.7.0';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
