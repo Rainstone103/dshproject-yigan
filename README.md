@@ -142,9 +142,11 @@ adb install -r -d <新版本.apk>
 - OpenAI：<https://openai.com/zh-Hans-CN/api-fast-mode/>（标准价）
 - Anthropic：<https://platform.claude.com/docs/zh-CN/about-claude/pricing>
 - Google Gemini：<https://cloud.google.com/model-garden/pricing>、<https://blog.google/innovation-and-ai/models-and-research/gemini-models/3-8-flash-and-3-8-flash-cyber/>
-- 智谱：<https://open.bigmodel.cn/pricing>、<https://docs.bigmodel.cn/cn/guide/start/pricing>
+- 智谱：<https://open.bigmodel.cn/pricing>、<https://docs.bigmodel.cn/cn/guide/start/pricing>、<https://docs.z.ai/guides/overview/pricing>
 - 阿里云百炼：<https://help.aliyun.com/zh/model-studio/qwen3-8-flash>、<https://help.aliyun.com/zh/model-studio/qwen3-8-max>
 - 火山方舟：<https://docs.volcengine.com/docs/82379/1544106>
-- Kimi：<https://www.kimi.com/resources/kimi-k3-pricing>
-- StepFun / MiMo 等：参考 <https://models.dev/api.json>，并对照各自模型页
+- Kimi：<https://www.kimi.com/resources/kimi-k3-pricing>、<https://www.kimi.com/membership/pricing?tab=api>
+- StepFun：<https://platform.stepfun.com/docs/zh/guides/pricing/details>
+- MiMo：<https://mimo.mi.com/models/zh-CN/mimo-v2.6-flash>
+- 其他对照：<https://models.dev/api.json>
 - DSH 计价插件参考：<https://github.com/vitas/dsh-model-pricing>
