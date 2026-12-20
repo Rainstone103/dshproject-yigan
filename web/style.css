@@ -1104,3 +1104,8 @@ body{font-family:system-ui,"Noto Sans SC","Roboto",sans-serif;color:var(--md-on-
 .price-row button{padding:5px 7px;font-size:11px}
 .token-usage-summary{font-size:11px;line-height:1.5;color:var(--muted);word-break:break-word}
 @media (max-width:620px){.price-row{grid-template-columns:1fr 1fr}}
+.match-cost{align-self:flex-end;margin-top:-3px;padding:1px 7px;border-radius:6px;font:600 10px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.01em;color:#79e08e;background:rgba(121,224,142,.08);border:1px solid rgba(121,224,142,.22);white-space:nowrap;font-variant-numeric:tabular-nums}
+.match-cost.warn{color:#ffae42;border-color:rgba(255,174,66,.34);background:rgba(255,174,66,.1)}
+.match-cost.danger{color:#ff6262;border-color:rgba(255,98,98,.4);background:rgba(255,98,98,.12)}
+.match-cost.cold{color:#7fd8ff;border-color:rgba(127,216,255,.32);background:rgba(127,216,255,.08)}
+@media (max-width:620px){.match-cost{font-size:9px;padding:0 5px}}
