@@ -4,10 +4,10 @@ namespace Yigan;
 public static class Program
 {
     /// <summary>APK 版本号：联机握手/版本校验都用它，必须与上�?web/game.js �?APP_VERSION 一致�?/summary>
-    public const string AppVersion = "2.1.11";
+    public const string AppVersion = "2.7.0";
 
     /// <summary>EXE 完整版本号：{APK 版本}.{EXE 修改次数}，用于窗口标题、关于页与安装包文件名�?/summary>
-    public const string ExeVersion = "2.1.11.1";
+    public const string ExeVersion = "2.7.0.1";
 
     /// <summary>联机协议版本，必须与 APK 保持一致�?/summary>
     // 联机协议版本：必须与 web/game.js 的 LAN_NET_VERSION 完全一致。

@@ -13,15 +13,17 @@ let view = { scale: 1, ox: 0, oy: 0, dpr: 1 };
 let C = null, raf = 0, last = 0, power = 0.55, angle = 0, fine = 0, spin = 1;
 let replaying = false;
 let net = { role: '', peer: null, conn: null, code: '', connected: false, guestName: '加入者' };
+function lsGet(k){ try{ if(window.Android&&typeof window.Android.storeGet==='function'){ const v=window.Android.storeGet(k); if(v){ try{localStorage.removeItem(k);}catch(e){} return String(v); } } }catch(e){} try{return localStorage.getItem(k)||'';}catch(e){return '';} }
+function lsSet(k,v){ const s=String(v); try{ if(window.Android&&typeof window.Android.storeSet==='function'){ window.Android.storeSet(k,s); try{localStorage.removeItem(k);}catch(e){} return; } }catch(e){} try{localStorage.setItem(k,s);}catch(e){} }
 function loadSharedSettings() {
   let raw = '';
   try { if (window.Android && typeof window.Android.loadPrefs === 'function') raw = window.Android.loadPrefs() || ''; } catch (e) {}
-  if (!raw) { try { raw = localStorage.getItem('yigan.settings.v1') || ''; } catch (e) {} }
+  if (!raw) { try { raw = lsGet('yigan.settings.v1') || ''; } catch (e) {} }
   try { return raw ? JSON.parse(raw) : {}; } catch (e) { return {}; }
 }
 function saveSharedSettings() {
   const raw = JSON.stringify(S);
-  try { localStorage.setItem('yigan.settings.v1', raw); } catch (e) {}
+  try { lsSet('yigan.settings.v1', raw); } catch (e) {}
   try { if (window.Android && typeof window.Android.savePrefs === 'function') window.Android.savePrefs(raw); } catch (e) {}
 }
 const S = loadSharedSettings();
@@ -170,6 +172,7 @@ function updateHud() {
 
 function drawRod() {
   const a = angle + fine, cx = START.x, cy = START.y;
+  ctx.save(); ctx.beginPath(); ctx.rect(SHEET.x, SHEET.y, SHEET.w, SHEET.h); ctx.clip();
   const len = 30 + power * 60;
   const x1 = cx - Math.cos(a) * (R + 10), y1 = cy - Math.sin(a) * (R + 10);
   const x2 = cx - Math.cos(a) * (R + 10 + len), y2 = cy - Math.sin(a) * (R + 10 + len);
@@ -182,7 +185,7 @@ function drawRod() {
 }
 
 function draw() {
-  ctx.clearRect(0, 0, W, H);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.restore();
   ctx.fillStyle = '#0b0e0b'; ctx.fillRect(0, 0, W, H);
   const g = ctx.createLinearGradient(0, SHEET.y, 0, SHEET.y + SHEET.h);
   g.addColorStop(0, '#d9edf5'); g.addColorStop(.5, '#c8e2ee'); g.addColorStop(1, '#b7d5e4');

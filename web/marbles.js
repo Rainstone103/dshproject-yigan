@@ -5,20 +5,29 @@ const W = 1000, H = 550;
 const FIELD = { x: 250, y: 25, w: 500, h: 500 };
 const CIRCLE = { x: 500, y: 275, r: 97.75 };
 const START = { x: 500, y: 505 };
+const HOLES = [
+  { x: 385, y: 150, r: 14, death: false, label: '1' },
+  { x: 615, y: 150, r: 14, death: false, label: '2' },
+  { x: 385, y: 400, r: 14, death: false, label: '3' },
+  { x: 615, y: 400, r: 14, death: false, label: '4' },
+  { x: 500, y: 275, r: 27, death: true, label: '死' },
+];
 const R = 9;
 const canvas = $('#mField'), ctx = canvas.getContext('2d');
 let view = { scale: 1, ox: 0, oy: 0, dpr: 1 };
 let M = null, power = .55, angle = -Math.PI / 2, fine = 0, replaying = false, last = 0;
 let net = { role: '', peer: null, conn: null, code: '', connected: false };
+function lsGet(k){ try{ if(window.Android&&typeof window.Android.storeGet==='function'){ const v=window.Android.storeGet(k); if(v){ try{localStorage.removeItem(k);}catch(e){} return String(v); } } }catch(e){} try{return localStorage.getItem(k)||'';}catch(e){return '';} }
+function lsSet(k,v){ const s=String(v); try{ if(window.Android&&typeof window.Android.storeSet==='function'){ window.Android.storeSet(k,s); try{localStorage.removeItem(k);}catch(e){} return; } }catch(e){} try{localStorage.setItem(k,s);}catch(e){} }
 function loadSharedSettings() {
   let raw = '';
   try { if (window.Android && typeof window.Android.loadPrefs === 'function') raw = window.Android.loadPrefs() || ''; } catch (e) {}
-  if (!raw) { try { raw = localStorage.getItem('yigan.settings.v1') || ''; } catch (e) {} }
+  if (!raw) { try { raw = lsGet('yigan.settings.v1') || ''; } catch (e) {} }
   try { return raw ? JSON.parse(raw) : {}; } catch (e) { return {}; }
 }
 function saveSharedSettings() {
   const raw = JSON.stringify(S);
-  try { localStorage.setItem('yigan.settings.v1', raw); } catch (e) {}
+  try { lsSet('yigan.settings.v1', raw); } catch (e) {}
   try { if (window.Android && typeof window.Android.savePrefs === 'function') window.Android.savePrefs(raw); } catch (e) {}
 }
 const S = loadSharedSettings();
@@ -30,19 +39,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const MODEL_AVATARS = {deepseek:'avatars/deepseek.png',openai:'avatars/gpt.png',claude:'avatars/claude.png',gemini:'avatars/gemini.png',zhipu:'avatars/glm.png',qwen:'avatars/qwen.png',moonshot:'avatars/kimi.png'};
 function avatarForProfile(p){ if(!p) return ''; const k=String(p.provider||'').toLowerCase(); if(MODEL_AVATARS[k]) return MODEL_AVATARS[k]; const t=(String(p.model||'')+' '+String(p.name||'')).toLowerCase(); for(const [x,v] of Object.entries(MODEL_AVATARS)){ if(t.includes(x)||(x==='openai'&&t.includes('gpt'))||(x==='zhipu'&&t.includes('glm'))||(x==='moonshot'&&t.includes('kimi'))) return v; } if(t.includes('grok')) return 'avatars/grok.png'; return ''; }
+const M_SEAT_TYPES = (value) => { const v=String(value||'human'); if(v.startsWith('llm:')) return {type:'llm', aiId:v.slice(4)}; return {type:v}; };
+function renderMSeats(){ const profiles=Array.isArray(S.aiProfiles)?S.aiProfiles:[]; for(let i=0;i<4;i++){ const el=$('#mSeat'+i); if(!el) continue; const old=el.value; el.innerHTML='<option value="human">玩家</option><option value="local">本地算法</option>'+profiles.map(p=>`<option value="llm:${p.id}">LLM · ${p.name||p.id}</option>`).join(''); if([...el.options].some(o=>o.value===old)) el.value=old; else el.value=i===0?'human':'local'; } syncMSeats(); if(window.refreshSelectLabels) window.refreshSelectLabels(); }
+function syncMSeats(){ const n=clamp(parseInt(($('#mPlayers')&&$('#mPlayers').value)||S.marblePlayers||'2',10)||2,2,4); for(let i=0;i<4;i++){ const card=document.querySelector('.m-seat-card[data-mi="'+i+'"]'); if(card) card.hidden=i>=n; const type=$('#mSeat'+i)&&$('#mSeat'+i).value; const diff=$('#mSeat'+i+'Diff'), think=$('#mSeat'+i+'Think'); const isAi=String(type||'').startsWith('llm:')||type==='local'; if(diff) diff.disabled=!isAi; if(think) think.disabled=!String(type||'').startsWith('llm:'); } }
+function readMSeats(n){ const out=[]; for(let i=0;i<n;i++){ const v=($('#mSeat'+i)&&$('#mSeat'+i).value)||(i===0?'human':'local'); const s=M_SEAT_TYPES(v); s.difficulty=($('#mSeat'+i+'Diff')&&$('#mSeat'+i+'Diff').value)||'normal'; s.thinkLevel=($('#mSeat'+i+'Think')&&$('#mSeat'+i+'Think').value)||'low'; out.push(s); } return out; }
 function newGame(mode) {
   const m = mode || ($('#mMode') ? $('#mMode').value : 'ai');
   const n = clamp(parseInt(($('#mPlayers') && $('#mPlayers').value) || S.marblePlayers || '2', 10) || 2, 2, 4);
   S.marblePlayers = n;
-  M = { mode: m, players: n, scores: Array(n).fill(0), current: 0, targets: [], shooter: null, phase: 'aim', history: [], winner: null, end: 0, log: [] };
-  for (let t = 0; t < 9; t++) {
+  const rule = ($('#mRule') && $('#mRule').value) || S.marbleRule || 'ring';
+  S.marbleRule = rule;
+  const seats = readMSeats(n);
+  if (m === 'lan-host') seats[1] = { type: 'human', difficulty: 'normal', thinkLevel: 'none' };
+  M = { mode: m, rule, players: n, seats, scores: Array(n).fill(0), current: 0, targets: [], holes: rule === 'hole' ? HOLES.map(h => ({...h})) : [], shooter: null, phase: 'aim', history: [], winner: null, end: 0, log: [], holeKeep: false };
+  if (rule !== 'hole') for (let t = 0; t < 9; t++) {
     const a = Math.random() * Math.PI * 2, rr = Math.random() * (CIRCLE.r - 22);
     M.targets.push({ x: CIRCLE.x + Math.cos(a) * rr, y: CIRCLE.y + Math.sin(a) * rr, vx: 0, vy: 0, team: t % n, moving: false });
   }
   resetShooter();
   $('#mSettingsModal').classList.remove('show'); $('#mReplayModal').classList.remove('show');
   updateHud(); draw();
-  if (M.mode === 'ai' || M.mode === 'llm') aiTurn();
+  if (M.seats && M.seats[0] && M.seats[0].type !== 'human') aiTurn();
 }
 function resetShooter() {
   const off = (M.current - (M.players - 1) / 2) * 48;
@@ -52,37 +69,60 @@ function humanTurn() {
   if (!M || M.winner || replaying) return false;
   if (M.mode === 'lan-host') return M.current === 0 && net.connected;
   if (M.mode === 'lan-guest') return M.current === 1 && net.connected;
-  return M.mode === 'pvp' || M.current === 0;
+  return !!(M.seats && M.seats[M.current] && M.seats[M.current].type === 'human');
 }
 function updateHud() {
   $('#mScore').innerHTML = M.scores.map((s, i) => `<div class="pcard ${M.current === i ? 'active' : ''}"><div class="pava" style="color:${TEAM[i]}">${i === 0 ? '你' : 'AI'}</div><div class="pmain"><div class="ptop"><b>${MARBLE_NAMES[i]}</b><span class="ptag">${i === 0 ? 'YOU' : 'AI'}</span></div><div class="pballs"><span class="log-line">弹珠</span></div></div><div class="pnum"><b>${s}</b><small>分</small></div></div>`).join('');
   let who = M.mode === 'pvp' ? `P${M.current + 1}` : (M.current === 0 ? '你' : `AI ${M.current}`);
   const mt = $('#mMatchLine'); if (mt) mt.textContent = `${who} 回合`;
-  $('#mModeTag2').textContent = `${M.players}P`;
+  const tl = $('#mTargetLine'); if (tl) tl.textContent = M.rule === 'hole' ? '打进 1~4 号洞 · 避开中间死洞' : '把圈内弹珠打出圈';
+  $('#mModeTag2').textContent = `${M.players}P` + (M.rule === 'hole' ? '·洞' : '');
   $('#mStatus').textContent = (M.winner !== null && M.winner !== undefined) ? (M.winner === -1 ? '平局' : `${M.winner === 0 ? '你' : MARBLE_NAMES[M.winner]}获胜`) : `${who}：拖拽瞄准，拉动弹珠松手`;
   const fill = $('#mCueFill'); if (fill) fill.style.height = (power * 100) + '%';
   const stick = $('#mCueStick'); if (stick) stick.style.transform = `translateY(${power * 46}px)`;
   const lg = $('#mLog'); if (lg) lg.innerHTML = (M.log || []).slice(-4).map((t) => `<div class="log-line">${t}</div>`).join('');
 }
+function addLog(t) {
+  if (!M) return;
+  M.log = M.log || []; M.log.push(String(t)); if (M.log.length > 20) M.log.shift();
+  updateHud();
+}
 function drawRod() {
   const a = angle + fine, cx = M.shooter.x, cy = M.shooter.y;
+  ctx.save(); ctx.beginPath(); ctx.rect(FIELD.x, FIELD.y, FIELD.w, FIELD.h); ctx.clip();
   const len = 40 + power * 90;
   const x1 = cx - Math.cos(a) * (R + 9), y1 = cy - Math.sin(a) * (R + 9);
   const x2 = cx - Math.cos(a) * (R + 9 + len), y2 = cy - Math.sin(a) * (R + 9 + len);
   ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = '#3a2417'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-  ctx.strokeStyle = '#c8a05c'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.fillStyle = '#e3c173'; ctx.beginPath(); ctx.arc(x2, y2, 4, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  ctx.strokeStyle = '#c8a05c'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.fillStyle = '#e3c173'; ctx.beginPath(); ctx.arc(x2, y2, 4, 0, Math.PI * 2); ctx.fill(); ctx.restore(); ctx.restore();
 }
 
 function draw() {
-  ctx.clearRect(0, 0, W, H); ctx.fillStyle = '#0b0e0b'; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.restore();
+  ctx.fillStyle = '#0b0e0b'; ctx.fillRect(0, 0, W, H);
   // ground
   const g = ctx.createLinearGradient(0, FIELD.y, 0, FIELD.y + FIELD.h);
   g.addColorStop(0, '#b8a98c'); g.addColorStop(1, '#8f8168');
   ctx.fillStyle = g; ctx.fillRect(FIELD.x, FIELD.y, FIELD.w, FIELD.h);
   ctx.strokeStyle = 'rgba(40,35,25,.65)'; ctx.lineWidth = 4; ctx.strokeRect(FIELD.x, FIELD.y, FIELD.w, FIELD.h);
-  // chalk circle
-  ctx.beginPath(); ctx.arc(CIRCLE.x, CIRCLE.y, CIRCLE.r, 0, Math.PI * 2);
-  ctx.strokeStyle = 'rgba(250,250,235,.82)'; ctx.lineWidth = 3; ctx.setLineDash([10, 8]); ctx.stroke(); ctx.setLineDash([]);
+  // ring in ring-mode; holes in hole-mode
+  if (M.rule === 'hole') {
+    for (const h of M.holes) {
+      const hg = ctx.createRadialGradient(h.x, h.y, 2, h.x, h.y, h.r);
+      hg.addColorStop(0, '#050505'); hg.addColorStop(.72, '#17120b'); hg.addColorStop(1, '#4a3a22');
+      ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fillStyle = hg; ctx.fill();
+      ctx.strokeStyle = h.death ? 'rgba(255,120,90,.85)' : 'rgba(250,225,160,.8)'; ctx.lineWidth = h.death ? 3 : 2; ctx.stroke();
+      ctx.fillStyle = h.death ? 'rgba(255,160,130,.9)' : 'rgba(250,240,205,.85)'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(h.label, h.x, h.y + 1);
+    }
+    ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+  } else {
+    ctx.beginPath(); ctx.arc(CIRCLE.x, CIRCLE.y, CIRCLE.r, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(250,250,235,.82)'; ctx.lineWidth = 3; ctx.setLineDash([10, 8]); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (M.holeFlash && performance.now() < M.holeFlash.until) {
+    const f = M.holeFlash; ctx.beginPath(); ctx.arc(f.x, f.y, 20 + (800 - (f.until - performance.now())) * .04, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(255,220,130,.9)`; ctx.lineWidth = 4; ctx.stroke();
+  }
   // start line
   ctx.strokeStyle = 'rgba(250,250,235,.55)'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(FIELD.x + 30, START.y); ctx.lineTo(FIELD.x + FIELD.w - 30, START.y); ctx.stroke();
@@ -106,7 +146,7 @@ function drawMarble(b, shooter) {
 }
 function step(dt) {
   const all = [...M.targets, M.shooter].filter(Boolean);
-  const dec = 140 * dt;
+  const dec = 360 * dt;
   for (const b of all) {
     if (!b.moving) continue;
     const sp = Math.hypot(b.vx, b.vy);
@@ -120,6 +160,36 @@ function step(dt) {
     else if (b.x > FIELD.x + FIELD.w - R) { b.x = FIELD.x + FIELD.w - R; b.vx = -Math.abs(b.vx) * .72; }
     if (b.y < FIELD.y + R) { b.y = FIELD.y + R; b.vy = Math.abs(b.vy) * .72; }
     else if (b.y > FIELD.y + FIELD.h - R) { b.y = FIELD.y + FIELD.h - R; b.vy = -Math.abs(b.vy) * .72; }
+  }
+  if (M.rule === 'hole' && (M.phase === 'play' || M.phase === 'sliding')) {
+    const list = [M.shooter, ...M.targets].filter(Boolean);
+    for (const b of list) {
+      let sink = -1;
+      for (let i = 0; i < M.holes.length; i++) {
+        const h = M.holes[i];
+        const d = Math.hypot(b.x - h.x, b.y - h.y);
+        // 普通洞总摩擦 1.4 倍；死洞 1.8 倍
+        if (d < h.r + R) {
+          const sp = Math.hypot(b.vx, b.vy);
+          if (sp > 0) {
+            const ns = Math.max(0, sp - (h.death ? 288 : 144) * dt);
+            if (ns <= 0) { b.vx = 0; b.vy = 0; b.moving = false; }
+            else { const k = ns / sp; b.vx *= k; b.vy *= k; }
+          }
+        }
+        // 只有在洞里停下才算进洞；高速路过不吸进去
+        if (!b.moving && d < h.r + R * .5) { sink = i; break; }
+      }
+      if (sink >= 0) {
+        if (b === M.shooter) { sinkHole(sink); return; }
+        const idx = M.targets.indexOf(b);
+        if (idx >= 0) M.targets.splice(idx, 1);
+        const h = M.holes[sink];
+        M.scores[M.current] = Math.max(0, M.scores[M.current] + (h.death ? -1 : 1));
+        addLog(`${h.death ? '目标弹珠掉死洞' : '目标弹珠进 ' + h.label + ' 号洞'} ${h.death ? '-1' : '+1'}`);
+        if (M.scores[M.current] >= 5) { M.winner = M.current; M.phase = 'over'; updateHud(); draw(); showMarblesOver(); if (net.role === 'host') sendNetState(); return; }
+      }
+    }
   }
   for (let i = 0; i < M.targets.length; i++) {
     const a = M.targets[i];
@@ -169,14 +239,42 @@ function showMarblesOver() {
   $('#mOverModal').classList.add('show');
 }
 
+function sinkHole(i) {
+  if (!M || (M.phase !== 'play' && M.phase !== 'sliding') || M.rule !== 'hole') return;
+  const h = M.holes[i], sh = M.shooter;
+  sh.vx = 0; sh.vy = 0; sh.moving = false;
+  if (h.death) { M.scores[M.current] = Math.max(0, M.scores[M.current] - 1); M.holeKeep = false; addLog(`P${M.current + 1} 掉进死洞，扣 1 分`); }
+  else { M.scores[M.current]++; M.holeKeep = true; addLog(`P${M.current + 1} 进 ${h.label} 号洞 +1`); }
+  M.holeFlash = { x: h.x, y: h.y, team: M.current, until: performance.now() + 800 };
+  M.phase = 'goal'; updateHud(); draw();
+  if (M.scores[M.current] >= 5) { M.winner = M.current; M.phase = 'over'; updateHud(); draw(); showMarblesOver(); if (net.role === 'host') sendNetState(); return; }
+  setTimeout(() => {
+    if (!M || M.phase !== 'goal') return;
+    if (!M.holeKeep) M.current = (M.current + 1) % M.players;
+    M.phase = 'aim'; resetShooter(); updateHud(); draw();
+    if (net.role === 'host') sendNetState();
+    if (M.seats && M.seats[M.current] && M.seats[M.current].type !== 'human') aiTurn();
+  }, 900);
+}
+
 function finishShot(before, frames) {
   const sh = M.shooter;
+  if (M.rule === 'hole') {
+    if (M.phase === 'goal' || M.phase === 'over' || M.phase === 'waiting') return;
+    M.end++; addLog('未进洞，保留弹珠，换人');
+    if (sh) M.targets.push({ x: sh.x, y: sh.y, vx: 0, vy: 0, team: M.current, moving: false });
+    M.current = (M.current + 1) % M.players;
+    resetShooter(); M.phase = 'aim'; updateHud(); draw();
+    if (net.role === 'host') sendNetState();
+    if (M.seats && M.seats[M.current] && M.seats[M.current].type !== 'human') aiTurn();
+    return;
+  }
   const outside = M.targets.filter((b) => Math.hypot(b.x - CIRCLE.x, b.y - CIRCLE.y) > CIRCLE.r);
   M.targets = M.targets.filter((b) => !outside.includes(b));
   M.scores[M.current] += outside.length;
   M.history.push({ team: M.current, angle, power, before, frames, knocked: outside.length });
   const inside = Math.hypot(sh.x - CIRCLE.x, sh.y - CIRCLE.y) <= CIRCLE.r;
-  const keepTurn = inside && outside.length > 0 && (M.players === 2 || M.current === 0);
+  const keepTurn = inside && outside.length > 0 && M.players === 2;
   M.end++;
   M.log = M.log || [];
   M.log.push(`${M.current === 0 ? '你' : 'AI ' + M.current}：打出 ${outside.length} 颗${keepTurn ? '，继续' : '，换人'}`);
@@ -194,21 +292,32 @@ function finishShot(before, frames) {
   resetShooter();
   M.phase = 'aim'; updateHud(); draw();
   if (net.role === 'host') sendNetState();
-  if ((M.mode === 'ai' || M.mode === 'llm' || M.mode === 'lan-host') && M.current !== 0) aiTurn();
+  if (M.seats && M.seats[M.current] && M.seats[M.current].type !== 'human') aiTurn();
 }
 function aiTurn() {
-  if (!M || M.winner || M.phase !== 'aim' || M.current === 0 || M.mode === 'lan-guest') return;
+  if (!M || M.winner || M.phase !== 'aim' || M.mode === 'lan-guest' || humanTurn()) return;
   setTimeout(async () => {
-    if (!M || M.winner || M.phase !== 'aim' || M.current === 0 || M.mode === 'lan-guest') return;
-    const t = M.targets.filter((b) => Math.hypot(b.x - CIRCLE.x, b.y - CIRCLE.y) < CIRCLE.r)[0] || M.targets[0];
+    if (!M || M.winner || M.phase !== 'aim' || M.mode === 'lan-guest' || humanTurn()) return;
+    let t;
+    if (M.rule === 'hole') {
+      const hs = M.holes.filter(h => !h.death);
+      t = hs.sort((a,b)=>Math.hypot(a.x-M.shooter.x,a.y-M.shooter.y)-Math.hypot(b.x-M.shooter.x,b.y-M.shooter.y))[0];
+    } else t = M.targets.filter((b) => Math.hypot(b.x - CIRCLE.x, b.y - CIRCLE.y) < CIRCLE.r)[0] || M.targets[0];
     let a = t ? Math.atan2(t.y - M.shooter.y, t.x - M.shooter.x) : -Math.PI / 2;
     let p = .55;
-    if (M.mode === 'llm' && M.current === 1) { const r = await askLLM(); if (r) { a = r.angle; p = r.power; } }
+    const seat = M.seats && M.seats[M.current];
+    if (seat && seat.type === 'llm') { const r = await askLLM(seat); if (r) { a = r.angle; p = r.power; } }
     else {
-      const diff = S.difficulty || 'normal';
+      const diff = (seat && seat.difficulty) || S.difficulty || 'normal';
       const err = diff === 'easy' ? .08 : diff === 'master' ? .015 : .035;
       a += (Math.random() * 2 - 1) * err;
-      p = clamp(.45 + Math.hypot((t ? t.x : CIRCLE.x) - M.shooter.x, (t ? t.y : CIRCLE.y) - M.shooter.y) / 900, .4, .95);
+      if (M.rule === 'hole' && t) {
+        const d = Math.hypot(t.x - M.shooter.x, t.y - M.shooter.y);
+        const v = Math.sqrt(2 * 360 * Math.max(40, d)) * 1.16;
+        p = clamp((v - 260) / 720, .14, .94);
+      } else {
+        p = clamp(.45 + Math.hypot((t ? t.x : CIRCLE.x) - M.shooter.x, (t ? t.y : CIRCLE.y) - M.shooter.y) / 900, .4, .95);
+      }
       a = Math.atan2(t.y - M.shooter.y, t.x - M.shooter.x) + (Math.random() * 2 - 1) * err;
     }
     M.log = M.log || []; M.log.push(`${M.current === 0 ? '你' : 'AI ' + M.current}：角度 ${(a * 180 / Math.PI).toFixed(1)}° · 力度 ${Math.round(p * 100)}%`); if (M.log.length > 20) M.log.shift();
@@ -216,13 +325,13 @@ function aiTurn() {
     setTimeout(() => { if (M && M.phase === 'aim' && M.current !== 0) fire(a, p, true); }, 450);
   }, 600);
 }
-async function askLLM() {
+async function askLLM(seat=null) {
   try {
     const profiles = Array.isArray(S.aiProfiles) ? S.aiProfiles : [];
-    const profile = profiles.find((x) => x.id === ($('#mProfile') && $('#mProfile').value)) || profiles[0];
+    const profile = (seat && seat.aiId && profiles.find((x) => x.id === seat.aiId)) || profiles.find((x) => x.id === ($('#mProfile') && $('#mProfile').value)) || profiles[0];
     if (!profile || !profile.baseUrl || !profile.model || !profile.apiKey) return null;
-    const thinkLevel = ($('#mThink') && $('#mThink').value) || S.marbleThink || 'low';
-    const body = { model: profile.model, messages: [{ role: 'system', content: '思考强度=' + thinkLevel + '。只返回 JSON: {"angle":角度,"power":0到1}' }, { role: 'user', content: JSON.stringify({ circle: [CIRCLE.x, CIRCLE.y, CIRCLE.r], shooter: [M.shooter.x, M.shooter.y], targets: M.targets.map((b) => [Math.round(b.x), Math.round(b.y)]) }) }], temperature: .3, max_tokens: 80 };
+    const thinkLevel = (seat && seat.thinkLevel) || ($('#mThink') && $('#mThink').value) || S.marbleThink || 'low';
+    const body = { model: profile.model, messages: [{ role: 'system', content: '思考强度=' + thinkLevel + '。只返回 JSON: {"angle":角度,"power":0到1}' }, { role: 'user', content: JSON.stringify({ circle: [CIRCLE.x, CIRCLE.y, CIRCLE.r], shooter: [M.shooter.x, M.shooter.y], targets: M.targets.map((b) => [Math.round(b.x), Math.round(b.y)]), holes: (M.holes||[]).map((h) => [Math.round(h.x), Math.round(h.y), h.death?1:0]) }) }], temperature: .3, max_tokens: 80 };
     const res = await fetch(profile.baseUrl.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + profile.apiKey }, body: JSON.stringify(body) });
     const data = await res.json(); const text = data.choices?.[0]?.message?.content || '';
     const m = text.match(/\{[\s\S]*\}/); if (!m) return null; const o = JSON.parse(m[0]);
@@ -341,12 +450,13 @@ function openSettings() {
   if (S.marbleMode) $('#mMode').value = S.marbleMode;
   const _ps=Array.isArray(S.aiProfiles)?S.aiProfiles:[]; const _p=_ps[0]; const _av=$('#mProfileAvatar'); if(_av) _av.src=avatarForProfile(_p);
   if (S.marblePlayers) $('#mPlayers').value = String(S.marblePlayers);
+  if (S.marbleRule) { $('#mRule2').value = S.marbleRule; $('#mRule').value = S.marbleRule; }
   if (S.marbleThink) $('#mThink').value = S.marbleThink;
   if (S.difficulty) $('#mDifficulty').value = S.difficulty;
   if (window.refreshSelectLabels) window.refreshSelectLabels();
   $('#mSettingsModal').classList.add('show');
 }
-function applySettings() { S.marbleMode = $('#mMode').value; S.marblePlayers = parseInt($('#mPlayers').value, 10) || 2; S.difficulty = $('#mDifficulty').value; S.marbleThink = $('#mThink').value; saveSharedSettings(); newGame(S.marbleMode); }
+function applySettings() { S.marbleMode = $('#mMode').value; S.marbleRule = $('#mRule2').value; $('#mRule').value = S.marbleRule; S.marblePlayers = parseInt($('#mPlayers').value, 10) || 2; S.difficulty = $('#mDifficulty').value; S.marbleThink = $('#mThink').value; saveSharedSettings(); newGame(S.marbleMode); }
 function openReplay() {
   $('#mReplayList').innerHTML = M.history.map((h, i) => `<div class="m-replay-item"><span>#${i + 1} P${h.team + 1}</span><b>${Math.round(h.power * 100)}% · 出圈 ${h.knocked}</b></div>`).join('') || '<div class="m-replay-item">还没有投弹记录</div>';
   $('#mReplayModal').classList.add('show');
@@ -418,6 +528,10 @@ function resize() {
   draw();
 }
 window.addEventListener('resize', resize);
+if (S.marbleRule) { $('#mRule').value = S.marbleRule; $('#mRule2').value = S.marbleRule; }
+renderMSeats();
+$('#mPlayers').addEventListener('change',()=>{syncMSeats(); if(window.refreshSelectLabels) window.refreshSelectLabels();});
+[0,1,2,3].forEach(i=>{const el=$('#mSeat'+i); if(el) el.addEventListener('change',()=>{syncMSeats(); if(window.refreshSelectLabels) window.refreshSelectLabels();});});
 newGame('ai');
 resize();
 })();

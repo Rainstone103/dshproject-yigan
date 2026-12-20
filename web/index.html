@@ -73,7 +73,6 @@
       <span class="panel-kicker">MATCH</span>
       <span class="rule-tag" id="ruleTag">8-BALL</span>
     </div>
-
     <div class="scoreboard" id="scoreboard"></div>
 
     <div class="match-box">
@@ -103,11 +102,12 @@
   <div class="game-select-card">
     <div class="eyebrow">DSH GAMES</div>
     <h1>清台冰壶</h1>
-    <p>两个 2D 物理游戏，共用模型、认证和设置。</p>
+    <p>2D 物理游戏合集，共用模型、认证和设置。</p>
     <div class="game-cards">
       <button class="game-card" id="pickBilliards"><b>一杆清台</b><small>8/9/10 球 · 斯诺克 · 联机</small></button>
       <button class="game-card" id="pickCurling"><b>冰壶对决</b><small>4 局 · 双人/算法/LLM</small></button>
       <button class="game-card" id="pickMarbles"><b>打弹子</b><small>画圈 · 彩头 · 弹珠</small></button>
+      <button class="game-card" id="pickFoosball"><b>桌上足球</b><small>8 根球杆 · 独立旋转 · 先到 5 球</small></button>
     </div>
     <div class="game-select-foot"><button class="ghost" id="gameSelectSettings">通用设置</button></div>
   </div>
@@ -124,9 +124,11 @@
     <div class="welcome-block">
       <label>玩法</label>
       <div class="segment mode-seg">
-        <button data-mode="8ball" class="active"><b>经典八球</b><small>全色 / 花色 / 黑八</small></button>
+        <button data-mode="8ball" class="active"><b>八球</b><small>全色 / 花色 / 黑八</small></button>
         <button data-mode="9ball"><b>九球</b><small>1 → 9 顺序</small></button>
         <button data-mode="10ball"><b>十球</b><small>1 → 10 顺序</small></button>
+        <button data-mode="3ball"><b>三球</b><small>1 → 3 顺序</small></button>
+        <button data-mode="6ball"><b>六球</b><small>1 → 6 顺序</small></button>
         <button data-mode="rotation"><b>轮转</b><small>最低球先碰</small></button>
         <button data-mode="snooker"><b>斯诺克</b><small>红球 / 彩球 / 计分</small></button>
         <button data-mode="snooker6"><b>6 红球</b><small>短局斯诺克</small></button>
@@ -141,7 +143,7 @@
           <button type="button" class="seat-type-btn" id="seat0TypeBtn" aria-label="玩家1类型">玩家</button>
           <select id="seat0Type" class="seat-native" aria-label="玩家1类型" hidden></select>
           <select id="seat0Difficulty" class="seat-diff" aria-label="玩家1难度">
-            <option value="easy">休闲</option><option value="normal">标准</option><option value="master">专家</option>
+            <option value="easy">休闲</option><option value="normal">标准</option><option value="master">专家</option><option value="extreme">极限</option><option value="break">破限</option><option value="ultimate">究极</option>
           </select>
           <select id="seat0Think" class="seat-think" aria-label="玩家1思考深度（API参数）" title="思考深度（API参数）"></select>
         </div>
@@ -150,12 +152,12 @@
           <button type="button" class="seat-type-btn" id="seat1TypeBtn" aria-label="玩家2类型">本地算法</button>
           <select id="seat1Type" class="seat-native" aria-label="玩家2类型" hidden></select>
           <select id="seat1Difficulty" class="seat-diff" aria-label="玩家2难度">
-            <option value="easy">休闲</option><option value="normal">标准</option><option value="master">专家</option>
+            <option value="easy">休闲</option><option value="normal">标准</option><option value="master">专家</option><option value="extreme">极限</option><option value="break">破限</option><option value="ultimate">究极</option>
           </select>
           <select id="seat1Think" class="seat-think" aria-label="玩家2思考深度（API参数）" title="思考深度（API参数）"></select>
         </div>
       </div>
-      <div class="api-note" id="welcomeApiNote">沙箱次数由难度决定（休闲 0 / 标准 1 / 专家 5）；思考深度作为 API 参数。</div>
+      <div class="api-note" id="welcomeApiNote">沙箱次数由难度决定（休闲 0 / 标准 1 / 专家 5 / 极限 8 / 破限 12 / 究极 20）；高级沙箱每回合：极限 1 / 破限 2 / 究极 5（每次额外消耗 1 次普通沙箱）。</div>
     </div>
 
 
@@ -224,7 +226,7 @@
         <h3>对局</h3>
         <div class="field-row">
           <label class="field"><span>AI 难度</span>
-            <select id="setDifficulty"><option value="easy">休闲</option><option value="normal">标准</option><option value="master">大师</option></select>
+            <select id="setDifficulty"><option value="easy">休闲</option><option value="normal">标准</option><option value="master">大师</option><option value="extreme">极限</option><option value="break">破限</option><option value="ultimate">究极</option></select>
           </label>
           <div class="field switches">
             <span>辅助</span>
@@ -271,12 +273,22 @@
             <span id="apiStatus">Key 仅保存在本机</span>
           </div>
         </div>
+        <h3>Token 计费 <span>Token 计数 / API usage</span></h3>
+        <div class="field-row">
+          <label class="field"><span>计价方案（CNY/USD）</span>
+            <select id="setPriceCurrency"><option value="CNY">CNY · 人民币</option><option value="USD">USD · 美元</option></select>
+          </label>
+          <div class="field"><span>累计用量</span><div id="tokenUsageSummary" class="token-usage-summary">暂无</div></div>
+        </div>
+        <div class="price-head"><b>自定义价目表</b><span><button type="button" id="addPriceRow">添加一行</button><button type="button" id="resetTokenUsage">清零统计</button></span></div>
+        <div id="priceRows" class="price-rows"></div>
+        <p class="fineprint">单位：每百万 Token。自定义模型匹配优先于官方预设；币种可填 CNY、USD 或任意单位（如 JPY、EUR、积分）。官方预设价目为参考价（2026-12 校准；有官方 CNY 标价时优先用官方 CNY，其余 USD 按 7:1 折算；DeepSeek 按北京时间峰谷计价），可在自定义表覆盖。</p>
       </section>
       <section class="about">
         <h3>关于</h3>
         <div class="about-row">
           <span>一杆清台</span>
-          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v2.1.11</button>
+          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v2.7.0</button>
           <span id="devState">开发者模式未开启</span>
         </div>
         <button type="button" id="devOpenTerm" class="ghost dev-open" hidden>打开 $shell</button>
@@ -554,6 +566,7 @@
       <div class="replay-info" id="replayInfo"></div>
       <div class="replay-trace" id="replayTrace"></div>
     </div>
+    <div class="replay-costs" id="replayCosts"></div>
   </div>
 </div>
 
@@ -562,6 +575,7 @@
 <script src="bots/deepseek.js"></script>
 <script src="bots/minimax.js"></script>
 <script src="bots/qwen.js"></script>
+<script src="select-ui.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

@@ -97,6 +97,88 @@ const PROVIDERS = {
   custom: { name: '自定义', short: 'API', protocol: 'openai', base: '', models: [] },
 };
 
+function priceTier(v) {
+  return { input: v[0], output: v[1], cacheRead: v[2] === undefined ? v[0] : v[2], cacheWrite: v[3] === undefined ? v[0] : v[3] };
+}
+
+function pricePair(cny, usd) {
+  return { cny: priceTier(cny), usd: priceTier(usd) };
+}
+
+function deepseekPricePair(peakCny, offCny, peakUsd, offUsd) {
+  return {
+    cny: { peak: priceTier(peakCny), offPeak: priceTier(offCny) },
+    usd: { peak: priceTier(peakUsd), offPeak: priceTier(offUsd) },
+  };
+}
+
+// 官方/目录价目快照（2026-12-20 校准，每百万 Token）。
+// 来源：厂商官方定价页；OpenAI/Anthropic/Google/Kimi/StepFun/MiMo 等同时对照 models.dev。
+// CNY 与 USD 各自为官方价或按 7:1 汇率折算的参考价；实际扣费以官方账单为准。
+// DeepSeek 官方分高峰/空闲时段：北京时间工作日 9:00-12:00、14:00-18:00 为高峰，其余为空闲（半价）。
+const OFFICIAL_PRICES = {
+  deepseek: {
+    'deepseek-v4.1-flash': deepseekPricePair([2, 8, 0.04], [1, 4, 0.02], [0.30, 1.20, 0.006], [0.15, 0.60, 0.003]),
+    'deepseek-v4-pro': deepseekPricePair([9, 27, 0.30], [4.5, 13.5, 0.15], [1.32, 3.96, 0.044], [0.66, 1.98, 0.022]),
+    'deepseek-v4-flash': deepseekPricePair([2, 8, 0.04], [1, 4, 0.02], [0.30, 1.20, 0.006], [0.15, 0.60, 0.003]),
+    'deepseek-chat': deepseekPricePair([2, 8, 0.04], [1, 4, 0.02], [0.30, 1.20, 0.006], [0.15, 0.60, 0.003]),
+  },
+  openai: {
+    'gpt-5.2': pricePair([12.25, 98, 1.225], [1.75, 14, 0.175]),
+    'gpt-5.1': pricePair([8.75, 70, 0.875], [1.25, 10, 0.125]),
+    'gpt-5': pricePair([8.75, 70, 0.875], [1.25, 10, 0.125]),
+    'gpt-5-mini': pricePair([1.75, 14, 0.175], [0.25, 2, 0.025]),
+    'gpt-5-nano': pricePair([0.35, 2.8, 0.035], [0.05, 0.4, 0.005]),
+    'o3': pricePair([14, 56, 3.5], [2, 8, 0.5]),
+  },
+  claude: {
+    'claude-opus-5-5': pricePair([28, 140, 1.4, 35], [4, 20, 0.2, 5]),
+    'claude-sonnet-5-5': pricePair([14, 70, 0.7, 17.5], [2, 10, 0.1, 2.5]),
+    'claude-haiku-5-5': pricePair([0.7, 3.5, 0.07, 0.875], [0.1, 0.5, 0.01, 0.125]),
+    'claude-fable-5-2': pricePair([56, 280, 1.4, 70], [8, 40, 0.2, 10]),
+  },
+  gemini: {
+    'gemini-3.8-flash': pricePair([10.5, 52.5, 1.05], [1.5, 7.5, 0.15]),
+    'gemini-3.1-pro-preview': pricePair([14, 84, 1.4], [2, 12, 0.2]),
+    'gemini-3.7-flash': pricePair([10.5, 52.5, 1.05], [1.5, 7.5, 0.15]),
+    'gemini-2.5-flash': pricePair([2.1, 17.5, 0.21], [0.3, 2.5, 0.03]),
+  },
+  zhipu: {
+    'glm-5.3': pricePair([8, 28, 2], [1.4, 4.4, 0.26]),
+    'glm-5.1': pricePair([6, 24, 1.3], [0.89637, 3.58548, 0.19421]),
+    'glm-4.7': pricePair([2, 8, 0.4], [0.44819, 2.09153, 0.08964]),
+    'glm-4.5': pricePair([4, 16, 0.8], [0.6, 2.2, 0.11]),
+  },
+  qwen: {
+    'qwen3.8-flash': pricePair([0.8, 2.7, 0.1], [1.094, 3.427, 0.117]),
+    'qwen3.8-max': pricePair([12, 36, 1.5], [1.65, 4.951, 0.206]),
+    'qwen3.7-plus': pricePair([2, 8, 0.2], [0.276, 1.101, 0.056]),
+    'qwen3.5-plus': pricePair([0.8, 4.8, 0.08], [0.115, 0.688, 0.012]),
+    'qwen-long': pricePair([0.5, 2, 0.5], [0.072, 0.287, 0.07]),
+  },
+  volc: {
+    'doubao-seed-2-0-lite-260428': pricePair([0.6, 3.6, 0.12], [0.085714, 0.514286, 0.017143]),
+    'doubao-seed-2-0-pro-260215': pricePair([3.2, 16, 0.64], [0.457143, 2.285714, 0.091429]),
+    'doubao-seed-1-6-250615': pricePair([0.8, 2, 0.16], [0.114286, 0.285714, 0.022857]),
+  },
+  moonshot: {
+    'kimi-k3': pricePair([20, 100, 2, 20], [3, 15, 0.3, 3]),
+    'kimi-k2.7-code': pricePair([6.65, 28, 1.33], [0.95, 4, 0.19]),
+    'kimi-k2.6': pricePair([6.65, 28, 1.12], [0.95, 4, 0.16]),
+    'kimi-k2.5': pricePair([4.018, 21.077, 0.8036], [0.574, 3.011, 0.1148]),
+  },
+  step: {
+    'step-5-preview': pricePair([7, 20, 0.7], [1, 2.7, 0.1]),
+    'step-3.7-flash': pricePair([1.4, 8.05, 0.28], [0.2, 1.15, 0.04]),
+    'step-3.5-flash': pricePair([0.7, 2.1, 0.14], [0.1, 0.3, 0.02]),
+    'step-2-16k': pricePair([0.7, 2.1, 0.14], [0.1, 0.3, 0.02]),
+  },
+  mimo: {
+    'mimo-v2.6-pro': pricePair([3.045, 6.09, 0.0252], [0.435, 0.87, 0.0036]),
+    'mimo-v2.6-flash': pricePair([1, 2, 0.02], [0.14, 0.28, 0.0028]),
+    'mimo-v2.6-pro-ultraspeed': pricePair([30.45, 60.9, 0.252], [4.35, 8.7, 0.036]),
+  },
+};
 
 const AVATAR_BY_PROVIDER = {
   deepseek: 'avatars/deepseek.png',
@@ -188,6 +270,9 @@ const DEFAULT_SETTINGS = {
   customAlgoName: '',
   customAlgoLoaded: false,
   developer: false,
+  priceCurrency: 'CNY',
+  priceTable: [],
+  tokenUsage: { calls: 0, input: 0, output: 0, cached: 0, cacheWrite: 0, estimated: 0, cost: {} },
   modelCache: {},
   aiProfiles: [],
   activeAiId: 'ai1',
@@ -195,6 +280,8 @@ const DEFAULT_SETTINGS = {
   seats: null,
 };
 
+function lsGet(k){ try{ if(window.Android&&typeof window.Android.storeGet==='function'){ const v=window.Android.storeGet(k); if(v){ try{localStorage.removeItem(k);}catch(e){} return String(v); } } }catch(e){} try{return localStorage.getItem(k)||'';}catch(e){return '';} }
+function lsSet(k,v){ const s=String(v); try{ if(window.Android&&typeof window.Android.storeSet==='function'){ window.Android.storeSet(k,s); try{localStorage.removeItem(k);}catch(e){} return; } }catch(e){} try{localStorage.setItem(k,s);}catch(e){} }
 function loadSettings() {
   const s = { ...DEFAULT_SETTINGS };
   let raw = '';
@@ -202,15 +289,19 @@ function loadSettings() {
     if (window.Android && typeof window.Android.loadPrefs === 'function') raw = window.Android.loadPrefs() || '';
   } catch (e) { /* ignore */ }
   if (!raw) {
-    try { raw = localStorage.getItem('yigan.settings.v1') || ''; } catch (e) { /* ignore */ }
+    try { raw = lsGet('yigan.settings.v1') || ''; } catch (e) { /* ignore */ }
   }
   if (raw) {
     try { Object.assign(s, JSON.parse(raw)); } catch (e) { /* ignore */ }
   }
   if (!PROVIDERS[s.provider]) s.provider = 'custom';
-  if (!['8ball', '9ball', '10ball', 'rotation', 'snooker', 'snooker6'].includes(s.mode)) s.mode = '8ball';
+  if (!['8ball', '9ball', '10ball', 'rotation', 'snooker', 'snooker6', '3ball', '6ball'].includes(s.mode)) s.mode = '8ball';
   if (!['local', 'api', 'human', 'lan'].includes(s.opponent)) s.opponent = 'local';
-  if (!['easy', 'normal', 'master'].includes(s.difficulty)) s.difficulty = 'normal';
+  if (!['easy', 'normal', 'master', 'extreme', 'break', 'ultimate'].includes(s.difficulty)) s.difficulty = 'normal';
+  if (!['CNY', 'USD'].includes(s.priceCurrency)) s.priceCurrency = 'CNY';
+  if (!Array.isArray(s.priceTable)) s.priceTable = [];
+  if (!s.tokenUsage || typeof s.tokenUsage !== 'object') s.tokenUsage = { calls: 0, input: 0, output: 0, cached: 0, cacheWrite: 0, estimated: 0, cost: {} };
+  if (!s.tokenUsage.cost || typeof s.tokenUsage.cost !== 'object') s.tokenUsage.cost = {};
   if (!['openai', 'anthropic'].includes(s.protocol)) s.protocol = 'openai';
   if (!Array.isArray(s.aiProfiles) || !s.aiProfiles.length) {
     s.aiProfiles = [{
@@ -239,7 +330,7 @@ function loadSettings() {
     return {
       type: seat.type === 'lan' ? 'human' : type,
       aiId: seat.aiId && s.aiProfiles.some((p) => p.id === seat.aiId) ? seat.aiId : s.activeAiId,
-      difficulty: ['easy', 'normal', 'master'].includes(seat.difficulty) ? seat.difficulty : s.difficulty,
+      difficulty: ['easy', 'normal', 'master', 'extreme', 'break', 'ultimate'].includes(seat.difficulty) ? seat.difficulty : s.difficulty,
       thinkLevel: ['none', 'low', 'high', 'max'].includes(seat.thinkLevel) ? seat.thinkLevel : (seat.think !== null && seat.think !== undefined && seat.think !== '' && Number.isFinite(Number(seat.think)) ? (Number(seat.think) <= 0 ? 'none' : Number(seat.think) <= 1 ? 'low' : Number(seat.think) <= 3 ? 'high' : 'max') : (type === 'ai' ? 'low' : 'none')),
     };
   });
@@ -267,7 +358,7 @@ let MODEL_CACHE = (S.modelCache && typeof S.modelCache === 'object') ? S.modelCa
 S.modelCache = MODEL_CACHE;
 function saveSettings() {
   const raw = JSON.stringify(S);
-  try { localStorage.setItem('yigan.settings.v1', raw); } catch (e) { /* ignore */ }
+  try { lsSet('yigan.settings.v1', raw); } catch (e) { /* ignore */ }
   try { if (window.Android && typeof window.Android.savePrefs === 'function') window.Android.savePrefs(raw); } catch (e) { /* ignore */ }
 }
 
@@ -441,13 +532,13 @@ function activeBalls() { return G ? G.balls.filter((b) => b.active) : []; }
 function groupName(g) { return g === 'solid' ? '全色 1–7' : g === 'stripe' ? '花色 9–15' : '未分组'; }
 function shortGroup(g) { return g === 'solid' ? '全色' : g === 'stripe' ? '花色' : '开放'; }
 function modeName(mode = G && (G.replayMode || G.mode)) {
-  return ({ '8ball': '经典八球', '9ball': '九球', '10ball': '十球', rotation: '轮转追分', snooker: '斯诺克', snooker6: '6 红球斯诺克' })[mode] || '经典八球';
+  return ({ '8ball': '经典八球', '9ball': '九球', '10ball': '十球', rotation: '轮转追分', snooker: '斯诺克', snooker6: '6 红球斯诺克', '3ball': '三球', '6ball': '六球' })[mode] || '经典八球';
 }
 function modeTag(mode = G && (G.replayMode || G.mode)) {
-  return ({ '8ball': '经典八球 · 8-BALL', '9ball': '九球 · 9-BALL', '10ball': '十球 · 10-BALL', rotation: '轮转追分 · ROTATION', snooker: '斯诺克 · SNOOKER', snooker6: '6 红球斯诺克 · 6-RED' })[mode] || '经典八球 · 8-BALL';
+  return ({ '8ball': '经典八球 · 8-BALL', '9ball': '九球 · 9-BALL', '10ball': '十球 · 10-BALL', rotation: '轮转追分 · ROTATION', snooker: '斯诺克 · SNOOKER', snooker6: '6 红球斯诺克 · 6-RED', '3ball': '三球 · 3-BALL', '6ball': '六球 · 6-BALL' })[mode] || '经典八球 · 8-BALL';
 }
 function modeShortTag(mode = G && (G.replayMode || G.mode)) {
-  return ({ '8ball': '8-BALL', '9ball': '9-BALL', '10ball': '10-BALL', rotation: 'ROTATION', snooker: 'SNOOKER', snooker6: '6-RED SNOOKER' })[mode] || '8-BALL';
+  return ({ '8ball': '8-BALL', '9ball': '9-BALL', '10ball': '10-BALL', rotation: 'ROTATION', snooker: 'SNOOKER', snooker6: '6-RED SNOOKER', '3ball': '3-BALL', '6ball': '6-BALL' })[mode] || '8-BALL';
 }
 function lowestActiveBall() {
   if (!G) return null;
@@ -509,6 +600,30 @@ function rackEightBall(R) {
     }
   }
   balls.rackApexId = 1; // 1..15 ids follow rack slots; slot 0 is apex
+  return balls;
+}
+
+function rackSmall(R, count) {
+  const balls = [];
+  const cy = TABLE.y + TABLE.h / 2;
+  const cueX = TABLE.x + TABLE.w * 0.22;
+  balls.push(makeBall(0, 0, 'cue', cueX, cy));
+  const apexX = TABLE.x + TABLE.w * 0.75;
+  const dx = 2 * R * 0.866 + 0.35;
+  const dy = 2 * R + 0.45;
+  const rows = count === 3 ? [1, 2] : [1, 2, 3];
+  const rest = shuffle(Array.from({ length: count - 1 }, (_, i) => i + 2));
+  let nums;
+  if (count === 3) nums = [1, 3, 2];
+  else { nums = [1, ...rest]; const pos = nums.indexOf(6); if (pos >= 0) nums.splice(pos, 1); nums.splice(4, 0, 6); }
+  let idx = 0;
+  for (let row = 0; row < rows.length; row++) {
+    for (let j = 0; j < rows[row]; j++) {
+      const num = nums[idx++];
+      balls.push(makeBall(num, num, num === 8 ? 'eight' : num < 8 ? 'solid' : 'stripe', apexX + row * dx, cy + (j - (rows[row] - 1) / 2) * dy));
+    }
+  }
+  balls.rackApexId = nums[0];
   return balls;
 }
 
@@ -649,7 +764,7 @@ function thinkPriority(level) {
 }
 
 function difficultyPriority(level) {
-  return ({ master: 3, normal: 2, easy: 1 })[level] || 0;
+  return ({ ultimate: 6, break: 5, extreme: 4, master: 3, normal: 2, easy: 1 })[level] || 0;
 }
 
 function seatSuffix(n) {
@@ -731,6 +846,8 @@ function newGame(opts = {}) {
   const R = mode === 'snooker' ? 9.4 : 11.2;
   const balls = requestedMode === 'snooker6' ? rackSnooker(R, 6)
     : mode === 'snooker' ? rackSnooker(R)
+    : mode === '3ball' ? rackSmall(R, 3)
+    : mode === '6ball' ? rackSmall(R, 6)
     : mode === '10ball' ? rackTenBall(R)
     : mode === '9ball' ? rackNineBall(R)
     : mode === 'rotation' ? rackRotation(R)
@@ -740,6 +857,8 @@ function newGame(opts = {}) {
   const p1Name = seatNames[1];
   G = {
     mode, replayMode: requestedMode, opponent, difficulty: seats[1].difficulty || S.difficulty, R,
+    costStart: !opts.preview && !REPLAY_ACTIVE ? { ...(S.tokenUsage && S.tokenUsage.cost || {}) } : null,
+    playerCosts: [{ calls: 0, cost: {} }, { calls: 0, cost: {} }],
     balls,
     seats,
     seatNames,
@@ -782,6 +901,8 @@ function newGame(opts = {}) {
     aiThinkLimit: AI_THINK_OVERRIDE,
     aiShotThinkLimit: AI_SHOT_LIMIT_OVERRIDE,
     aiSandboxUsed: [0, 0],
+    aiAdvancedUsed: [0, 0],
+    aiAdvancedMarks: [[], []],
     playerSandboxUsed: [0, 0],
     playerSandboxShotUsed: [0, 0],
     apiConnFailures: [0, 0],
@@ -864,7 +985,7 @@ function ballOnLabel() {
     if (c) return `${cnColor(c.colorName)}（${c.value} 分）`;
     return '彩球';
   }
-  if (G.mode === '9ball' || G.mode === '10ball' || G.mode === 'rotation') {
+  if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball' || G.mode === 'rotation') {
     const low = lowestActiveBall();
     return low ? `${low.num} 号球` : '—';
   }
@@ -1018,6 +1139,8 @@ function cancelPlayerSandbox() {
 
 function updateHUD() {
   if (!G || SB) return;
+  const logo = document.querySelector('.logo-ball span');
+  if (logo) logo.textContent = ({ '8ball': '8', '9ball': '9', '10ball': '10', '3ball': '3', '6ball': '6', 'snooker': G.replayMode === 'snooker6' ? '6' : 'S', 'rotation': 'R' })[G.mode] || '8';
   $('#modeTag').textContent = modeTag();
   $('#ruleTag').textContent = modeShortTag();
   const board = $('#scoreboard');
@@ -1047,8 +1170,8 @@ function updateHUD() {
       chips = `<span class="mini" style="background:${SNOOKER_COLORS.red};color:#fff">${reds}</span><span class="log-line" style="font-size:7.5px;color:#7f9489">红球剩余</span>`;
       big = String(p.score);
       small = '分';
-    } else if (G.mode === '9ball' || G.mode === '10ball') {
-      tag = `<span class="ptag">${G.mode === '10ball' ? '10 球' : '9 球'}</span>`;
+    } else if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball') {
+      tag = `<span class="ptag">${G.mode === '10ball' ? '10 球' : G.mode === '9ball' ? '9 球' : G.mode === '6ball' ? '6 球' : '3 球'}</span>`;
       const remain = G.balls.filter((b) => b.active && b.id !== 0).sort((a, b) => a.num - b.num);
       chips = remain.map((b) => ballChip(b)).join('');
       big = String(remain.length);
@@ -1066,9 +1189,10 @@ function updateHUD() {
         <div class="ptop"><b>${esc(p.name)}</b>${tag}</div>
         <div class="pballs">${chips}</div>
       </div>
-      <div class="pnum"><b>${big}</b><small>${small}</small></div>
+      <div class="pnum"><b>${big}</b><small>${small}</small><span class="pcost" data-player="${i}"></span></div>
     </div>`;
   }).join('');
+  updateGameCostHUD();
 
   const localIdx = G.net ? G.net.localPlayer : 0;
   const localTurn = isHumanTurn();
@@ -1097,7 +1221,7 @@ function updateHUD() {
       const c = G.balls.find((b) => b.type === 'color' && b.value === on);
       dot = c ? SNOOKER_COLORS[c.colorName] : '#ddd';
     } else dot = '#d9c08a';
-  } else if (G.mode === '9ball' || G.mode === '10ball' || G.mode === 'rotation') {
+  } else if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball' || G.mode === 'rotation') {
     const low = lowestActiveBall();
     dot = low ? colorForBall(low) : '#d9c08a';
   } else if (G.players[G.current].group === 'solid') dot = '#f0c84b';
@@ -1502,7 +1626,7 @@ function resolveShot() {
   const cuePotted = potted.some((b) => b.id === 0);
   const replayFirst = G.firstContact;
   if (G.mode === 'snooker') resolveSnooker(potted, cuePotted);
-  else if (G.mode === '9ball' || G.mode === '10ball') resolveNineBall(potted, cuePotted);
+  else if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball') resolveNineBall(potted, cuePotted);
   else if (G.mode === 'rotation') resolveRotation(potted, cuePotted);
   else resolveEightBall(potted, cuePotted);
   if (!SB) {
@@ -1527,7 +1651,7 @@ function resolveNineBall(potted, cuePotted) {
   const first = G.firstContact;
   const objectPotted = potted.filter((b) => b.id !== 0);
   const lowBefore = numberedBeforeShot(objectPotted);
-  const targetNum = G.mode === '10ball' ? 10 : 9;
+  const targetNum = G.mode === '10ball' ? 10 : G.mode === '6ball' ? 6 : G.mode === '3ball' ? 3 : 9;
   const keyBall = objectPotted.find((b) => b.num === targetNum);
   let foul = false;
   const reasons = [];
@@ -1731,6 +1855,10 @@ function endShot({ continueTurn = false, foul = false, ballInHand = false, banne
     // Sandbox budget is per turn: reset only when this player starts a new turn.
     if (Array.isArray(G.aiSandboxUsed)) G.aiSandboxUsed[opp] = 0;
     else G.aiSandboxUsed = 0;
+    if (Array.isArray(G.aiAdvancedUsed)) G.aiAdvancedUsed[opp] = 0;
+    else G.aiAdvancedUsed = [0, 0];
+    if (Array.isArray(G.aiAdvancedMarks)) G.aiAdvancedMarks[opp] = [];
+    else G.aiAdvancedMarks = [[], []];
     if (Array.isArray(G.playerSandboxUsed)) G.playerSandboxUsed[opp] = 0;
     else G.playerSandboxUsed = 0;
     if (Array.isArray(G.playerSandboxShotUsed)) G.playerSandboxShotUsed[opp] = 0;
@@ -2027,9 +2155,9 @@ function showOver() {
     sub = '轮转追分 · ROTATION';
     score = `${a} : ${b}`;
     emblem = draw ? '🤝' : win ? '🏆' : '🎱';
-  } else if (G.mode === '9ball' || G.mode === '10ball') {
+  } else if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball') {
     title = win ? '你赢了' : G.players[G.winner].name + ' 获胜';
-    sub = G.mode === '10ball' ? '十球 · 10 号球入袋' : '九球 · 9 号球入袋';
+    sub = G.mode === '10ball' ? '十球 · 10 号球入袋' : G.mode === '6ball' ? '六球 · 6 号球入袋' : G.mode === '3ball' ? '三球 · 3 号球入袋' : '九球 · 9 号球入袋';
     score = win ? 'VICTORY' : 'DEFEAT';
     emblem = win ? '🏆' : '🎱';
   } else {
@@ -2051,7 +2179,7 @@ function showOver() {
 function legalTargets() {
   if (!G) return [];
   const balls = activeBalls().filter((b) => b.id !== 0);
-  if (G.mode === '9ball' || G.mode === '10ball' || G.mode === 'rotation') {
+  if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball' || G.mode === 'rotation') {
     const low = lowestActiveBall();
     return low ? [low] : [];
   }
@@ -2422,6 +2550,8 @@ function simulateShotInSandbox(angle, power) {
     return { error: '状态复制失败' };
   }
   clone.net = null;
+  clone.aiAdvancedMarks = [[], []];
+  clone.aiAdvancedUsed = [0, 0];
   clone.opponent = 'human';
   clone.phase = 'shooting';
   clone.ballInHand = false;
@@ -2437,6 +2567,8 @@ function simulateShotInSandbox(angle, power) {
   clone.overReason = '';
   SB = true;
   G = clone;
+  const legalBefore = legalTargets().filter((b) => b.active && b.id !== 0);
+  const targetBefore = legalBefore[0] || null;
   try {
     clampBallsToTable();
     const cue = cueBall();
@@ -2473,6 +2605,10 @@ function simulateShotInSandbox(angle, power) {
     clone.resolvePending = false;
     resolveShot();
     const foul = clone.lastFoul || '';
+    const targetPotted = !!(targetBefore && potted.some((b) => b.id === targetBefore.id));
+    const otherLegalPotted = potted.filter((b) => b.id !== 0 && (!targetBefore || b.id !== targetBefore.id) && legalBefore.some((t) => t.id === b.id));
+    const targetText = targetBefore ? `${targetBefore.num || targetBefore.type || '目标球'} 号目标球` : '目标球';
+    const advice = `${targetText}${targetPotted ? '已落袋' : '未落袋'}；其他合法球${otherLegalPotted.length ? '落袋 ' + otherLegalPotted.map((b) => b.num || b.type).join('、') : '未落袋'}；${foul ? '犯规：' + foul + '，请改正' : '未犯规'}。`;
     return {
       shot: { angleDeg: Math.round(angle * 1800 / Math.PI) / 10, power: Math.round(clamp(power, 0.1, 1) * 100) },
       first,
@@ -2480,6 +2616,11 @@ function simulateShotInSandbox(angle, power) {
       cuePotted,
       foul: !!foul,
       foulReason: foul,
+      targetBefore: targetBefore ? { id: targetBefore.id, num: targetBefore.num, type: targetBefore.type } : null,
+      targetPotted,
+      otherLegalPotted: otherLegalPotted.map((b) => ({ id: b.id, num: b.num, type: b.type })),
+      advice,
+      state: clone,
       winner: clone.winner,
       phase: clone.phase,
       nextPlayer: clone.current,
@@ -2513,9 +2654,96 @@ function simulateSandboxProposal(proposal) {
   finally { cue.x = old.x; cue.y = old.y; cue.vx = 0; cue.vy = 0; }
 }
 
+function cnNumber(n) {
+  return ({ 1: '一', 2: '二', 3: '三', 4: '四', 5: '五', 6: '六', 7: '七', 8: '八', 9: '九', 10: '十' })[n] || String(n);
+}
+
+function replaySandboxItems(shot) {
+  const out = [];
+  for (const ev of ((shot && shot.sandbox) || [])) {
+    if (ev && ev.advanced && Array.isArray(ev.steps) && ev.steps.length) {
+      for (const step of ev.steps) out.push(step);
+    } else {
+      out.push(ev);
+    }
+  }
+  return out;
+}
+
+function limitReplayFrames(frames) {
+  if (!Array.isArray(frames) || frames.length <= 240) return frames;
+  const step = Math.ceil(frames.length / 240);
+  const out = [];
+  for (let i = 0; i < frames.length; i += step) out.push(frames[i]);
+  if (out[out.length - 1] !== frames[frames.length - 1]) out.push(frames[frames.length - 1]);
+  return out;
+}
+
+function simulateAdvancedSandbox(proposal, fromStep = null) {
+  const MAX_STEPS = 255;
+  if (!G || !proposal) return null;
+  const realG = G;
+  const oldSB = SB;
+  const shooter = G.current;
+  let marks = Array.isArray(realG.aiAdvancedMarks && realG.aiAdvancedMarks[shooter]) ? [...realG.aiAdvancedMarks[shooter]] : [];
+  let startState = null;
+  if (fromStep && marks[fromStep - 1]) startState = marks[fromStep - 1];
+  let current = startState || JSON.parse(JSON.stringify(realG));
+  current.net = null;
+  current.aiThinking = false;
+  current.aiPlan = null;
+  const steps = [];
+  const replaySteps = [];
+  try {
+    for (let n = 0; n < MAX_STEPS; n++) {
+      G = current;
+      const cands = current.ballInHand ? buildBallInHandCandidates() : buildCandidates();
+      const p = n === 0 ? proposal : (cands.length ? chooseLocalShot(cands) : null);
+      if (!p) break;
+      const beforeSnap = replayClone(gameSnapshot());
+      const sim = simulateShotInSandbox(p.angle, p.power);
+      if (sim.error) { steps.push({ step: marks.length + 1, error: sim.error }); break; }
+      const next = sim.state || current;
+      marks.push(next);
+      const step = {
+        step: marks.length,
+        shot: sim.shot,
+        first: sim.first,
+        potted: sim.potted,
+        cuePotted: sim.cuePotted,
+        foul: sim.foul,
+        foulReason: sim.foulReason,
+        targetPotted: sim.targetPotted,
+        otherLegalPotted: sim.otherLegalPotted,
+        advice: sim.advice,
+        winner: sim.winner,
+        nextPlayer: sim.nextPlayer,
+        phase: sim.phase,
+      };
+      steps.push(step);
+      const { state: _simState, ...simReplay } = sim;
+      replaySteps.push({ shot: sim.shot, before: beforeSnap, result: { ...simReplay, frames: limitReplayFrames(simReplay.frames) } });
+      G = next;
+      if (sim.foul || sim.winner !== null && sim.winner !== undefined || sim.phase === 'over' || sim.nextPlayer !== shooter) break;
+      current = next;
+    }
+    const last = steps.length ? steps[steps.length - 1] : null;
+    return { steps, replaySteps, resumedFrom: fromStep || null, advice: last ? last.advice : '', finalState: current };
+  } catch (e) {
+    return { steps, replaySteps, error: String(e && e.message || e) };
+  } finally {
+    realG.aiAdvancedMarks = Array.isArray(realG.aiAdvancedMarks) ? realG.aiAdvancedMarks : [[], []];
+    realG.aiAdvancedMarks[shooter] = marks;
+    G = realG;
+    SB = oldSB;
+  }
+}
+
 async function askModelWithSandbox(cands, profile = null, thinkLevel = null, apiFailureLog = []) {
   const limit = aiThinkRounds();
   const shotLimit = Math.max(0, Math.min(aiSandboxPerShot(), limit));
+  const advancedLimit = aiAdvancedLimit();
+  let advancedUsed = aiAdvancedUsedFor(G.current);
   const feedback = [];
   let shotUsed = 0;
   let used = aiSandboxUsedFor(G.current);
@@ -2524,7 +2752,7 @@ async function askModelWithSandbox(cands, profile = null, thinkLevel = null, api
   let warned = false;
   const maxCalls = limit + 3;
   for (let call = 0; call < maxCalls; call++) {
-    const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) };
+    const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used), advancedUsed, advancedLimit, advancedRemaining: Math.max(0, advancedLimit - advancedUsed) };
     let res;
     try {
       res = await askModel(cands, feedback, call, limit, sandbox, profile, thinkLevel, used, apiFailureLog);
@@ -2558,6 +2786,24 @@ async function askModelWithSandbox(cands, profile = null, thinkLevel = null, api
     }
     best = proposal;
 
+    if (res.advanced) {
+      if (advancedUsed < advancedLimit && used < limit) {
+        const adv = simulateAdvancedSandbox(proposal, res.fromStep);
+        // 一次高级沙箱调用只扣 1 次普通额度；内部模拟多少杆都不再扣。
+        used += 1; advancedUsed += 1;
+        setAiSandboxUsedFor(used, G.current);
+        setAiAdvancedUsedFor(advancedUsed, G.current);
+        if (adv && Array.isArray(adv.replaySteps)) adv.replaySteps.forEach((st) => { st.call = call + 1; });
+        replayRecordSandbox({ call: call + 1, used, limit, advanced: true, fromStep: res.fromStep || null, advancedUsed, advancedLimit, steps: adv ? adv.replaySteps : [] });
+        feedback.push({ call: call + 1, advanced: true, fromStep: res.fromStep || null, steps: adv ? adv.steps : [], advice: adv ? adv.advice : '', sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used), advancedUsed, advancedLimit, advancedRemaining: Math.max(0, advancedLimit - advancedUsed) } });
+        const firstStep = adv && adv.steps && adv.steps.length ? adv.steps[0].step : 1;
+        addLog(`高级沙箱（第${cnNumber(firstStep)}杆 ${used}/${limit}）：模拟 ${adv && adv.steps ? adv.steps.length : 0} 杆 · ${adv && adv.advice ? adv.advice : '无结果'}`, true);
+        continue;
+      }
+      feedback.push({ call: call + 1, limitReached: true, message: `高级沙箱不可用（本回合高级 ${advancedUsed}/${advancedLimit}，普通沙箱 ${used}/${limit}）。请改用普通沙箱或直接给最终击球。`, sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used), advancedUsed, advancedLimit, advancedRemaining: Math.max(0, advancedLimit - advancedUsed) } });
+      continue;
+    }
+
     if (!res.trySandbox) {
       return { chosen: proposal, simulations: feedback, reason, sandboxUsed: used };
     }
@@ -2580,10 +2826,11 @@ async function askModelWithSandbox(cands, profile = null, thinkLevel = null, api
           candidate: proposal.type === 'model' ? null : (proposal.note || ''),
         },
         simulation: sim,
+        advice: sim.advice || '',
         sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) },
       });
       const hit = sim.first ? (sim.first.num || sim.first.type) : '未碰球';
-      addLog(`大模型沙箱推演 ${used}/${limit}：首碰 ${hit}${sim.cuePotted ? ' · 白球落袋' : ''}`, true);
+      addLog(`大模型沙箱推演 ${used}/${limit}：首碰 ${hit}${sim.cuePotted ? ' · 白球落袋' : ''}${sim.advice ? ' · ' + sim.advice : ''}`, true);
       continue;
     }
 
@@ -2647,7 +2894,7 @@ async function askWasmBotWithSandbox(cands, kind) {
   const started = performance.now();
   const maxCalls = limit + 4;
   for (let call = 0; call < maxCalls; call++) {
-    const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) };
+    const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used), advancedUsed, advancedLimit, advancedRemaining: Math.max(0, advancedLimit - advancedUsed) };
     const state = stateForModel(cands, feedback, sandbox, []);
     state.algorithm = { format: 'yigan-wasm-cpp-v1', name: cfg.name, difficulty: seatDifficulty(G.current) };
     let raw;
@@ -2671,7 +2918,7 @@ async function askWasmBotWithSandbox(cands, kind) {
       const sim = simulateSandboxProposal(proposal);
       used++; shotUsed++; setAiSandboxUsedFor(used, G.current);
       replayRecordSandbox({ call: call + 1, used, limit, shotUsed, shotLimit, shot: { angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10, power: Math.round(proposal.power * 100) }, result: sim });
-      feedback.push({ call: call + 1, shot: { angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10, power: Math.round(proposal.power * 100), candidate: proposal.note || '' }, simulation: sim, sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) } });
+      feedback.push({ call: call + 1, shot: { angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10, power: Math.round(proposal.power * 100), candidate: proposal.note || '' }, simulation: sim, advice: sim.advice || '', sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) } });
       continue;
     }
     feedback.push({ call: call + 1, limitReached: true, message: `沙箱已到上限：本回合 ${used}/${limit}，本杆 ${shotUsed}/${shotLimit}，请直接给最终击球`, sandbox: { used, limit, shotUsed, shotLimit, remaining: 0 } });
@@ -2691,7 +2938,7 @@ async function askCustomAlgoWithSandbox(cands) {
   const started = performance.now();
   const maxCalls = limit + 4;
   for (let call = 0; call < maxCalls; call++) {
-    const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) };
+    const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used), advancedUsed, advancedLimit, advancedRemaining: Math.max(0, advancedLimit - advancedUsed) };
     const state = stateForModel(cands, feedback, sandbox, []);
     state.algorithm = { format: 'yigan-custom-so-v1', name: S.customAlgoName || 'C++ 算法', difficulty: seatDifficulty(G.current) };
     let raw;
@@ -2713,7 +2960,7 @@ async function askCustomAlgoWithSandbox(cands) {
       const sim = simulateSandboxProposal(proposal);
       used++; shotUsed++; setAiSandboxUsedFor(used, G.current);
       replayRecordSandbox({ call: call + 1, used, limit, shotUsed, shotLimit, shot: { angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10, power: Math.round(proposal.power * 100) }, result: sim });
-      feedback.push({ call: call + 1, shot: { angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10, power: Math.round(proposal.power * 100), candidate: proposal.note || '' }, simulation: sim, sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) } });
+      feedback.push({ call: call + 1, shot: { angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10, power: Math.round(proposal.power * 100), candidate: proposal.note || '' }, simulation: sim, advice: sim.advice || '', sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) } });
       continue;
     }
     feedback.push({ call: call + 1, limitReached: true, message: `沙箱已到上限：本回合 ${used}/${limit}，本杆 ${shotUsed}/${shotLimit}，请直接给最终击球`, sandbox: { used, limit, shotUsed, shotLimit, remaining: 0 } });
@@ -3024,7 +3271,307 @@ function extractReasoning(data, protocol) {
   return cleanModelText(out.join('\n\n')).trim().slice(0, 20000);
 }
 
+function countTokens(text) {
+  const s = String(text == null ? '' : text);
+  if (!s) return 0;
+  let n = 0;
+  const cjk = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/;
+  const parts = s.match(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]|[A-Za-z0-9_]+|\s+|[^\s]/gu) || [];
+  for (const t of parts) {
+    if (cjk.test(t)) n += [...t].length;
+    else if (/^[A-Za-z0-9_]+$/.test(t)) n += Math.ceil(t.length / 4);
+    else if (/^\s+$/.test(t)) n += Math.ceil(t.length / 4);
+    else n += Math.max(1, [...t].length);
+  }
+  return n;
+}
+
+function estimateRequestTokens(bodyObj) {
+  let n = 0;
+  const add = (content, role = '') => {
+    const t = typeof content === 'string' ? content : JSON.stringify(content || '');
+    n += 3 + countTokens(role) + countTokens(t);
+  };
+  if (bodyObj && bodyObj.system) add(bodyObj.system, 'system');
+  const msgs = bodyObj && Array.isArray(bodyObj.messages) ? bodyObj.messages : [];
+  for (const m of msgs) add(m && m.content, (m && m.role) || '');
+  if (!msgs.length && !(bodyObj && bodyObj.system)) n += countTokens(JSON.stringify(bodyObj || {}));
+  return n;
+}
+
+function apiUsageTokens(cfg, bodyObj, data, text) {
+  const u = (data && data.usage) || {};
+  const num = (v) => {
+    if (v === null || v === undefined || v === '') return null;
+    const x = Number(v);
+    return Number.isFinite(x) ? Math.max(0, Math.floor(x)) : null;
+  };
+  const protocol = cfg && cfg.protocol;
+  let input = num(u.prompt_tokens ?? u.input_tokens);
+  let output = num(u.completion_tokens ?? u.output_tokens);
+  let cached = num(u.prompt_tokens_details?.cached_tokens ?? u.input_tokens_details?.cached_tokens ?? u.prompt_cache_hit_tokens ?? u.cache_read_input_tokens) || 0;
+  let cacheWrite = num(u.cache_creation_input_tokens ?? u.prompt_tokens_details?.cache_creation_tokens) || 0;
+  if (protocol === 'anthropic') {
+    const core = num(u.input_tokens);
+    const cr = num(u.cache_read_input_tokens) || 0;
+    const cw = num(u.cache_creation_input_tokens) || 0;
+    if (core !== null) { input = core + cr + cw; cached = cr; cacheWrite = cw; }
+  }
+  let estimated = false;
+  if (input === null) { input = estimateRequestTokens(bodyObj); estimated = true; }
+  if (output === null) { output = countTokens(text); estimated = true; }
+  return { input, output, cached, cacheWrite, total: input + output, estimated };
+}
+
+function formatTokenPriceValue(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function deepSeekPeakNow(ts = Date.now()) {
+  const d = new Date(ts + 8 * 60 * 60 * 1000);
+  const day = d.getUTCDay();
+  if (day === 0 || day === 6) return false;
+  const h = d.getUTCHours();
+  return (h >= 9 && h < 12) || (h >= 14 && h < 18);
+}
+
+function findTokenPrice(provider, model) {
+  const m = String(model || '').trim().toLowerCase();
+  const rows = Array.isArray(S.priceTable) ? S.priceTable : [];
+  const matches = rows.filter((r) => r && typeof r.match === 'string' && r.match.trim());
+  const wildcardRow = (r) => {
+    const pat = r.match.trim().toLowerCase();
+    if (pat.includes('*')) {
+      try {
+        const re = new RegExp('^' + pat.split('*').map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i');
+        return re.test(m);
+      } catch (e) { return false; }
+    }
+    return m === pat || m.includes(pat);
+  };
+  const row = matches.find((r) => r.match.trim().toLowerCase() === m) || matches.find(wildcardRow);
+  if (row) {
+    const input = formatTokenPriceValue(row.input);
+    const output = formatTokenPriceValue(row.output);
+    const cacheRead = row.cacheRead === '' || row.cacheRead === null || row.cacheRead === undefined ? input : formatTokenPriceValue(row.cacheRead);
+    return { input, output, cacheRead, cacheWrite: input, currency: String(row.currency || 'CNY').trim().toUpperCase() || 'CNY', source: 'custom', model: row.match };
+  }
+  const table = OFFICIAL_PRICES[provider] || null;
+  if (!table) return null;
+  let entry = table[model] || table[String(model || '').toLowerCase()] || null;
+  let source = 'official';
+  if (!entry) {
+    const keys = Object.keys(table);
+    if (!keys.length) return null;
+    entry = table[keys[0]];
+    source = 'official-default';
+  }
+  const currency = S.priceCurrency === 'USD' ? 'USD' : 'CNY';
+  let part = entry[currency] || entry[currency.toLowerCase()] || entry.cny || entry.usd;
+  let period = '';
+  if (part && (part.peak || part.offPeak)) {
+    const peak = deepSeekPeakNow();
+    part = peak ? part.peak : part.offPeak;
+    period = peak ? 'peak' : 'offPeak';
+    source = 'official-' + period;
+  }
+  if (!part) return null;
+  const input = formatTokenPriceValue(part.input);
+  const output = formatTokenPriceValue(part.output);
+  return {
+    input, output,
+    cacheRead: part.cacheRead === undefined || part.cacheRead === null ? input : formatTokenPriceValue(part.cacheRead),
+    cacheWrite: part.cacheWrite === undefined ? input : formatTokenPriceValue(part.cacheWrite),
+    currency,
+    source,
+    period,
+    model,
+  };
+}
+
+function computeTokenCost(tokens, price) {
+  if (!tokens || !price) return null;
+  const unit = 1000000;
+  const cached = Math.min(Math.max(0, tokens.cached || 0), Math.max(0, tokens.input || 0));
+  const cacheWrite = Math.min(Math.max(0, tokens.cacheWrite || 0), Math.max(0, (tokens.input || 0) - cached));
+  const normalInput = Math.max(0, (tokens.input || 0) - cached - cacheWrite);
+  const inputCost = normalInput * price.input / unit;
+  const cacheCost = cached * price.cacheRead / unit;
+  const cacheWriteCost = cacheWrite * price.cacheWrite / unit;
+  const outputCost = (tokens.output || 0) * price.output / unit;
+  return {
+    currency: price.currency,
+    input: inputCost,
+    cacheRead: cacheCost,
+    cacheWrite: cacheWriteCost,
+    output: outputCost,
+    total: inputCost + cacheCost + cacheWriteCost + outputCost,
+  };
+}
+
+function tokenInfoForCall(cfg, bodyObj, data, text) {
+  const tokens = apiUsageTokens(cfg, bodyObj, data, text);
+  const price = findTokenPrice(cfg.provider, cfg.model);
+  return { tokens, price, cost: price ? computeTokenCost(tokens, price) : null };
+}
+
+function moneyText(currency, value) {
+  const c = String(currency || 'CNY').trim().toUpperCase();
+  const v = Number(value) || 0;
+  const sym = c === 'CNY' ? '¥' : c === 'USD' ? '$' : '';
+  return (sym || '') + v.toFixed(6) + (sym ? ' ' + c : ' ' + (c || 'CNY'));
+}
+
+function accountTokenUsage(info) {
+  if (!info || !info.tokens) return;
+  if (!S.tokenUsage || typeof S.tokenUsage !== 'object') S.tokenUsage = { calls: 0, input: 0, output: 0, cached: 0, cacheWrite: 0, estimated: 0, cost: {} };
+  const u = S.tokenUsage;
+  u.calls = (u.calls || 0) + 1;
+  u.input = (u.input || 0) + (info.tokens.input || 0);
+  u.output = (u.output || 0) + (info.tokens.output || 0);
+  u.cached = (u.cached || 0) + (info.tokens.cached || 0);
+  u.cacheWrite = (u.cacheWrite || 0) + (info.tokens.cacheWrite || 0);
+  if (info.tokens.estimated) u.estimated = (u.estimated || 0) + 1;
+  if (info.cost) {
+    if (!u.cost || typeof u.cost !== 'object') u.cost = {};
+    u.cost[info.cost.currency] = (u.cost[info.cost.currency] || 0) + info.cost.total;
+  }
+  saveSettings();
+  updateTokenUsageUI();
+  updateGameCostHUD();
+}
+
+function accountPlayerCost(player, info) {
+  if (!G || !G.playerCosts || !info) return;
+  const n = Number(player);
+  if (!Number.isInteger(n) || n < 0 || n >= G.playerCosts.length) return;
+  if (!G.playerCosts[n]) G.playerCosts[n] = { calls: 0, cost: {} };
+  G.playerCosts[n].calls = (G.playerCosts[n].calls || 0) + 1;
+  if (info.cost) {
+    if (!G.playerCosts[n].cost) G.playerCosts[n].cost = {};
+    const cur = String(info.cost.currency || 'CNY').toUpperCase();
+    G.playerCosts[n].cost[cur] = (G.playerCosts[n].cost[cur] || 0) + (Number(info.cost.total) || 0);
+  }
+  updateGameCostHUD();
+}
+
+function costDisplayInfo(costs, preferred = 'CNY') {
+  const active = Object.keys(costs).find((k) => costs[k] > 0);
+  const cur = (costs[preferred] > 0 || !active) ? preferred : active;
+  const v = Number(costs[cur] || 0);
+  const norm = String(cur).toUpperCase();
+  const digits = norm === 'CNY' ? 3 : 4;
+  const minPrecision = norm === 'CNY' ? 0.001 : 0.0001;
+  const tiny = v > 0 && v < minPrecision;
+  const cny = norm === 'CNY' ? v : norm === 'USD' ? v * 7 : null;
+  let cls = '';
+  if (tiny) cls = 'cold';
+  else if (cny !== null && v > 0) {
+    if (cny > 0.1) cls = 'danger';
+    else if (cny > 0.06) cls = 'warn';
+  }
+  const symbol = norm === 'CNY' ? '￥' : norm === 'USD' ? '$' : cur;
+  return {
+    currency: cur,
+    value: v,
+    cls,
+    text: `本局${symbol}${tiny ? '<' : ''}${tiny ? minPrecision.toFixed(digits) : v.toFixed(digits)}`,
+    title: Object.entries(costs).filter(([, x]) => x > 0).map(([c, x]) => moneyText(c, x)).join(' · '),
+  };
+}
+
+function updateGameCostHUD() {
+  const els = document.querySelectorAll('.pcost');
+  if (!els.length) return;
+  for (const el of els) {
+    const i = Number(el.dataset.player);
+    if (!G || REPLAY_ACTIVE || !G.playerCosts || !G.playerCosts[i] || !G.playerCosts[i].calls || !isAI(i)) {
+      el.textContent = '';
+      el.className = 'pcost';
+      el.title = '';
+      continue;
+    }
+    const info = costDisplayInfo(G.playerCosts[i].cost || {}, S.priceCurrency === 'USD' ? 'USD' : 'CNY');
+    el.textContent = info.text;
+    el.className = 'pcost' + (info.cls ? ' ' + info.cls : '');
+    el.title = info.title;
+  }
+}
+
+function updateReplayCosts(seg) {
+  const el = document.getElementById('replayCosts');
+  if (!el || !REPLAY_STATE) return;
+  const replay = REPLAY_STATE.replay;
+  const players = (replay && Array.isArray(replay.players)) ? replay.players : [];
+  const preferred = (replay && replay.priceCurrency === 'USD') ? 'USD' : (replay && replay.priceCurrency === 'CNY') ? 'CNY' : (S.priceCurrency === 'USD' ? 'USD' : 'CNY');
+  const current = seg
+    ? Number(seg.shot && seg.shot.player != null ? seg.shot.player : 0)
+    : (replay && replay.shots && replay.shots[0] && replay.shots[0].player != null ? Number(replay.shots[0].player) : 0);
+  el.innerHTML = [0, 1].map((p) => {
+    const calls = seg ? replaySegmentCalls(replay, seg, p) : [];
+    const info = calls.length ? costDisplayInfo(replayCumulativeCost(replay, seg, p), preferred) : null;
+    const seat = p === 0 ? 'A座' : 'B座';
+    const arrow = p === current ? '>' : ' ';
+    return `<div class="replay-cost-line${info && info.cls ? ' ' + info.cls : ''}"><span class="rc-arrow">${arrow}</span><span class="rc-seat">${seat}</span>${info ? `<span class="rc-cost">${esc(info.text)}</span>` : ''}</div>`;
+  }).join('');
+}
+
+function updateTokenUsageUI() {
+  const el = document.getElementById('tokenUsageSummary');
+  if (!el) return;
+  const u = S.tokenUsage || {};
+  if (!u.calls) { el.textContent = '暂无'; return; }
+  const costs = Object.entries(u.cost || {}).filter(([, v]) => Number(v) > 0).map(([k, v]) => moneyText(k, v));
+  el.textContent = `调用 ${u.calls} 次 · 输入 ${u.input || 0} / 输出 ${u.output || 0} tokens` + (u.estimated ? ` · 估算 ${u.estimated} 次` : '') + (costs.length ? ' · ' + costs.join(' · ') : ' · 暂无匹配价目');
+}
+
+function priceRowHtml(row = {}) {
+  const val = (v) => v === null || v === undefined ? '' : esc(String(v));
+  return `<div class="price-row">
+    <input class="p-match" placeholder="模型名/片段" value="${val(row.match)}">
+    <input class="p-currency" placeholder="CNY" value="${val(row.currency || 'CNY')}">
+    <input class="p-input" type="number" min="0" step="0.000001" placeholder="输入/百万" value="${val(row.input)}">
+    <input class="p-output" type="number" min="0" step="0.000001" placeholder="输出/百万" value="${val(row.output)}">
+    <input class="p-cache" type="number" min="0" step="0.000001" placeholder="缓存/百万" value="${val(row.cacheRead)}">
+    <button type="button" class="removePriceRow">删</button>
+  </div>`;
+}
+
+function readPriceRows() {
+  const out = [];
+  document.querySelectorAll('#priceRows .price-row').forEach((r) => {
+    const get = (sel) => { const el = r.querySelector(sel); return el ? el.value.trim() : ''; };
+    const match = get('.p-match');
+    if (!match) return;
+    const input = Number(get('.p-input'));
+    const output = Number(get('.p-output'));
+    if (!Number.isFinite(input) || !Number.isFinite(output)) return;
+    const cacheRaw = get('.p-cache');
+    out.push({
+      match,
+      currency: (get('.p-currency') || 'CNY').toUpperCase(),
+      input,
+      output,
+      cacheRead: cacheRaw === '' ? undefined : Number(cacheRaw),
+    });
+  });
+  return out;
+}
+
+function renderPriceRows() {
+  const host = document.getElementById('priceRows');
+  if (!host) return;
+  host.innerHTML = (Array.isArray(S.priceTable) ? S.priceTable : []).map(priceRowHtml).join('');
+}
+
 function recordApiCall(meta, cfg, bodyObj, attempt, started, res, data, text, error) {
+  let tokenInfo = null;
+  if (!error) {
+    tokenInfo = tokenInfoForCall(cfg, bodyObj, data, text);
+    accountTokenUsage(tokenInfo);
+    if (meta && tokenInfo) accountPlayerCost(Number(meta.player), tokenInfo);
+  }
   if (!meta || !RECORDER || RECORDER.finalized) return;
   if (!Array.isArray(RECORDER.apiCalls)) RECORDER.apiCalls = [];
   let responseText = '';
@@ -3055,6 +3602,9 @@ function recordApiCall(meta, cfg, bodyObj, attempt, started, res, data, text, er
     reasoning: cleanModelText(reasoning),
     output: cleanModelText(text).slice(0, 8000),
     usage: data && data.usage ? data.usage : null,
+    tokens: tokenInfo ? tokenInfo.tokens : null,
+    price: tokenInfo ? tokenInfo.price : null,
+    cost: tokenInfo ? tokenInfo.cost : null,
     error: error ? String(error).slice(0, 2000) : '',
   };
   RECORDER.apiCalls.push(call);
@@ -3221,7 +3771,11 @@ function parseModelChoice(text) {
     if (!id && !hasAngle) throw new Error('模型返回的内容里没有 angle/id');
     const tryRaw = obj.try ?? obj.sandbox ?? obj.simulate;
     const trySandbox = tryRaw === true || tryRaw === 1 || String(tryRaw).toLowerCase() === 'true' || String(tryRaw) === '1';
-    return { id: id ? String(id).trim() : null, angle: hasAngle ? angle : null, power: Number.isFinite(power) ? power : null, trySandbox, reason };
+    const advRaw = obj.advanced ?? obj.advancedSandbox ?? obj.fullTurn;
+    const advanced = advRaw === true || advRaw === 1 || String(advRaw).toLowerCase() === 'true' || String(advRaw) === '1';
+    const fromRaw = Number(obj.fromStep ?? obj.from ?? obj.resumeStep ?? obj.resume);
+    const fromStep = Number.isFinite(fromRaw) && fromRaw > 0 ? Math.floor(fromRaw) : null;
+    return { id: id ? String(id).trim() : null, angle: hasAngle ? angle : null, power: Number.isFinite(power) ? power : null, trySandbox, advanced, fromStep, reason };
   };
 
   const tryObject = (str) => {
@@ -3274,16 +3828,32 @@ function isLanGame() {
   return !!(G && (G.opponent === 'lan' || G.net));
 }
 
+const AI_SANDBOX_BY_DIFFICULTY = { easy: 0, normal: 1, master: 5, extreme: 8, break: 12, ultimate: 20 };
+const AI_ADVANCED_BY_DIFFICULTY = { extreme: 1, break: 2, ultimate: 5 };
 function aiThinkRounds() {
   if (!G) return 0;
   if (G.aiThinkLimit !== null && Number.isFinite(G.aiThinkLimit)) {
-    return clamp(Math.floor(G.aiThinkLimit), 0, 10);
+    return clamp(Math.floor(G.aiThinkLimit), 0, 20);
   }
   if (isLanGame()) {
-    return LAN.sandboxEnabled === false ? 0 : clamp(LAN.sandboxPerTurn, 0, 5);
+    return LAN.sandboxEnabled === false ? 0 : clamp(LAN.sandboxPerTurn, 0, 20);
   }
   if (S.sandboxEnabled === false) return 0;
-  return 5;
+  return AI_SANDBOX_BY_DIFFICULTY[seatDifficulty()] ?? 5;
+}
+function aiAdvancedLimit() {
+  if (!G) return 0;
+  if (G.aiAdvancedLimit !== null && Number.isFinite(G.aiAdvancedLimit)) return clamp(Math.floor(G.aiAdvancedLimit), 0, 20);
+  if (isLanGame()) return 0;
+  return AI_ADVANCED_BY_DIFFICULTY[seatDifficulty()] || 0;
+}
+function aiAdvancedUsedFor(player = G.current) {
+  return G && Array.isArray(G.aiAdvancedUsed) ? (G.aiAdvancedUsed[player] || 0) : 0;
+}
+function setAiAdvancedUsedFor(n, player = G.current) {
+  if (!G) return;
+  if (!Array.isArray(G.aiAdvancedUsed)) G.aiAdvancedUsed = [0, 0];
+  G.aiAdvancedUsed[player] = n;
 }
 
 function aiSandboxPerShot() {
@@ -3355,6 +3925,15 @@ function compactFeedback(entry) {
   if (!entry) return null;
   if (entry.limitReached) return { limitReached: true, message: entry.message, sandbox: entry.sandbox || null };
   if (entry.error) return { error: entry.error, mustJson: !!entry.mustJson, sandbox: entry.sandbox || null };
+  if (entry.advanced) {
+    return {
+      advanced: true,
+      fromStep: entry.fromStep || null,
+      steps: entry.steps || [],
+      advice: entry.advice || '',
+      sandbox: entry.sandbox || null,
+    };
+  }
   const sim = entry.simulation;
   if (!sim) return null;
   return {
@@ -3364,6 +3943,9 @@ function compactFeedback(entry) {
     cuePotted: !!sim.cuePotted,
     foul: !!sim.foul,
     foulReason: sim.foulReason || '',
+    targetPotted: !!sim.targetPotted,
+    otherLegalPotted: sim.otherLegalPotted || [],
+    advice: sim.advice || '',
     winner: sim.winner,
     next: sim.nextPlayer,
     inHand: !!sim.ballInHand,
@@ -3416,6 +3998,9 @@ function stateForModel(cands, feedback = [], sandbox = null, apiFailureLog = [])
       sandboxMax: aiThinkRounds(),
       sandboxUsed: aiSandboxUsedFor(G.current),
       sandboxLeft: Math.max(0, aiThinkRounds() - aiSandboxUsedFor(G.current)),
+      advancedUsed: aiAdvancedUsedFor(G.current),
+      advancedLimit: aiAdvancedLimit(),
+      advancedLeft: Math.max(0, aiAdvancedLimit() - aiAdvancedUsedFor(G.current)),
       shellAI: G.shellAI,
       levels: G.aiLevel,
       developerMode: devEnabled(),
@@ -3455,10 +4040,11 @@ async function askModel(cands, simulations = [], round = 0, limit = 0, sandbox =
   }
   const lastFb = simulations.length ? simulations[simulations.length - 1] : null;
   if (lastFb && lastFb.mustJson) user += '上一次回复不是合法 JSON。这次必须只输出一个 JSON 对象，第一个字符必须是 {，最后一个字符是 }，不要解释。\n';
-  user += `这是第 ${round + 1} 次判断。本回合沙箱 ${sandbox ? sandbox.used : 0}/${limit}，本杆 ${sandbox ? sandbox.shotUsed : 0}/${sandbox ? sandbox.shotLimit : 0}，回合剩余 ${sandbox ? sandbox.remaining : limit} 次。\n`;
+  user += `这是第 ${round + 1} 次判断。本回合普通沙箱 ${sandbox ? sandbox.used : 0}/${limit}，本杆 ${sandbox ? sandbox.shotUsed : 0}/${sandbox ? sandbox.shotLimit : 0}，普通剩余 ${sandbox ? sandbox.remaining : limit} 次；高级沙箱 ${sandbox ? sandbox.advancedUsed : 0}/${sandbox ? sandbox.advancedLimit : 0}。\n`;
+  user += '沙箱用法：try=true 请求普通单杆沙箱，每杆消耗 1 次普通额度；advanced=true 请求高级沙箱——模拟一整回合连续出杆直到犯规或换人，无论模拟多少杆（即使打完整个斯诺克），一次高级调用只消耗 1 次高级额度和 1 次普通额度；fromStep=N 可在本回合第二次及以后从之前的第 N 步继续。高级沙箱仅 AI 可用。\n';
   if (apiFailureLog && apiFailureLog.length) user += `本回合 API 连接失败 ${apiConnCount(G.current)}/3 次、返回失败 ${apiRespCount(G.current)}/15 次：${apiFailureLog.map((x) => (x.type === 'connection' ? '连接：' : '返回：') + x.error).join('；')}。这是重试，请根据失败原因修正，不要重复同样的错误。\n`;
   if (G.freeBallPlaced || G.ballInHand) user += '这是自由球：白球位置由候选 cueX/cueY 给出；请优先返回候选 id，不要返回坐标，也不要要求再次移动白球。\n';
-  user += `请返回 {"angle":角度,"power":力度,"try":true|false} 或 {"id":"候选号","power":力度,"try":true|false}。try=false 直接执行，try=true 请求沙箱推演。只输出 JSON。`;
+  user += `请返回 {"angle":角度,"power":力度,"try":true|false} 或 {"id":"候选号","power":力度,"try":true|false}。try=false 直接执行，try=true 请求普通沙箱推演；高级沙箱加 "advanced":true，需要续跑时加 "fromStep":N。只输出 JSON。`;
   const traceMeta = {
     player: G ? G.current : null,
     seat: G ? seatDisplayName(G.current) : null,
@@ -4113,7 +4699,7 @@ function drawBallInHand(now) {
 
 function drawTargetMarkers(now) {
   if (!G || G.phase === 'over' || G.phase === 'shooting') return;
-  if (G.mode !== 'snooker' && G.mode !== '9ball' && G.mode !== '10ball' && G.mode !== 'rotation') return;
+  if (G.mode !== 'snooker' && G.mode !== '9ball' && G.mode !== '10ball' && G.mode !== '3ball' && G.mode !== '6ball' && G.mode !== 'rotation') return;
   const targets = legalTargets();
   if (!targets.length) return;
   const pulse = 0.5 + 0.5 * Math.sin(now / 300);
@@ -5754,6 +6340,7 @@ function startReplayRecording(mode, opponent) {
     physics: { ...PHYS },
     shellAI: { ...G.shellAI },
     aiLevel: { ...G.aiLevel },
+    priceCurrency: S.priceCurrency === 'USD' ? 'USD' : 'CNY',
     aiThinkLimit: G.aiThinkLimit,
     aiSandboxUsed: G.aiSandboxUsed ? (Array.isArray(G.aiSandboxUsed) ? [...G.aiSandboxUsed] : G.aiSandboxUsed) : null,
     developerMode: devEnabled(),
@@ -6114,11 +6701,11 @@ function archiveReplay(replay) {
       REPLAY_ARCHIVE_DIR = res ? res.substring(0, res.lastIndexOf('/')) : '';
     } else {
       const key = 'yigan_replay_archives_v1';
-      const list = JSON.parse(localStorage.getItem(key) || '[]');
+      const list = JSON.parse(lsGet(key) || '[]');
       list.push({ name, createdAt: replay.createdAt, json });
       const cutoff = Date.now() - REPLAY_RETENTION_DAYS * 86400000;
       const fresh = list.filter((x) => new Date(x.createdAt).getTime() >= cutoff).slice(-30);
-      localStorage.setItem(key, JSON.stringify(fresh));
+      lsSet(key, JSON.stringify(fresh));
     }
   } catch (e) { /* archive failure must not break the game */ }
 }
@@ -6140,7 +6727,7 @@ function loadReplayArchives() {
       }
       REPLAY_ARCHIVE_DIR = window.Android.replayArchiveDir ? window.Android.replayArchiveDir() : '';
     } else {
-      const list = JSON.parse(localStorage.getItem('yigan_replay_archives_v1') || '[]');
+      const list = JSON.parse(lsGet('yigan_replay_archives_v1') || '[]');
       for (const item of list) {
         try {
           const r = JSON.parse(item.json);
@@ -6184,9 +6771,10 @@ function buildReplaySegments(replay, mode) {
   for (let i = 0; i < replay.shots.length; i++) {
     const shot = replay.shots[i];
     if (mode === 'thinking') {
-      (shot.sandbox || []).forEach((sb, j) => {
+      const sbItems = replaySandboxItems(shot);
+      sbItems.forEach((sb, j) => {
         segs.push({
-          type: 'sandbox', shotIndex: i, shot, sandbox: sb,
+          type: 'sandbox', shotIndex: i, shot, sandbox: sb, call: sb && sb.call != null ? sb.call : null,
           ordinal: j, color: SANDBOX_TINTS[j % SANDBOX_TINTS.length],
         });
       });
@@ -6203,6 +6791,46 @@ function replayAllApiCalls(replay) {
     if (Array.isArray(shot.apiCalls)) calls.push(...shot.apiCalls);
   }
   return calls;
+}
+
+function replaySegmentCalls(replay, seg, player = null) {
+  const out = [];
+  if (!replay || !seg) return out;
+  const shotIndex = Number(seg.shotIndex);
+  const ord = Number(seg.ordinal);
+  for (const c of replayAllApiCalls(replay)) {
+    if (!c) continue;
+    if (player !== null && Number(c.player) !== Number(player)) continue;
+    const ci = Number(c.shotIndex);
+    if (!Number.isFinite(ci) || ci > shotIndex) continue;
+    if (seg.type === 'sandbox' && ci === shotIndex) {
+      if (seg.call !== null && seg.call !== undefined) {
+        const cc = Number(c.call);
+        if (Number.isFinite(cc) && Number.isFinite(Number(seg.call)) && cc > Number(seg.call)) continue;
+      } else {
+        const co = Number(c.sandboxOrdinal);
+        if (!Number.isFinite(co) || co > ord) continue;
+      }
+    }
+    out.push(c);
+  }
+  return out;
+}
+
+function replayCumulativeCost(replay, seg, player = null) {
+  const totals = {};
+  for (const c of replaySegmentCalls(replay, seg, player)) {
+    if (!c.cost) continue;
+    const cur = String(c.cost.currency || 'CNY');
+    totals[cur] = (totals[cur] || 0) + (Number(c.cost.total) || 0);
+  }
+  return totals;
+}
+
+function replayCostText(replay, seg) {
+  const totals = replayCumulativeCost(replay, seg);
+  const parts = Object.entries(totals).filter(([, v]) => Number(v) > 0).map(([k, v]) => moneyText(k, v));
+  return parts.length ? parts.join(' · ') : '未计价';
 }
 
 function replayCallsForShot(replay, index) {
@@ -6296,7 +6924,7 @@ async function renderReplayThinking() {
   if (!calls.length) { panel.hidden = true; updateReplayThinkLayout(); return; }
   panel.hidden = false;
   updateReplayThinkLayout();
-  $('#replayThinkTitle').textContent = seg && seg.type === 'sandbox' ? `模型思考 · 沙箱 ${seg.ordinal + 1}/${(seg.shot.sandbox || []).length}` : `模型思考 · 第 ${REPLAY_STATE.index + 1} 杆`;
+  $('#replayThinkTitle').textContent = seg && seg.type === 'sandbox' ? `模型思考 · 沙箱 ${seg.ordinal + 1}/${replaySandboxItems(seg.shot).length}` : `模型思考 · 第 ${REPLAY_STATE.index + 1} 杆`;
   $('#replayThinkMeta').textContent = `${calls.length} 条 · ${REPLAY_THINK_MODE === 'translate' ? '中文翻译' : '原始片段'}`;
   const body = $('#replayThinkBody');
   if (REPLAY_THINK_MODE === 'translate') {
@@ -6603,6 +7231,7 @@ function replayShowShot(i, animate, done) {
   replayRenderTrace();
   replayRenderCaption();
   renderReplayThinking();
+  updateReplayCosts(i < 0 ? null : segs[i]);
   replayUpdateControls();
   if (i < 0) {
     REPLAY_TINT = null;
@@ -6753,7 +7382,7 @@ function replayRenderCaption() {
   const seg = (REPLAY_STATE.segments || [])[i];
   if (!seg) { el.textContent = ''; return; }
   if (seg.type === 'sandbox') {
-    const total = (seg.shot.sandbox || []).length;
+    const total = replaySandboxItems(seg.shot).length;
     el.textContent = `沙箱试打 ${seg.ordinal + 1}/${total} · ${seg.color ? seg.color.name : ''}色 · 不是正式击球`;
   } else {
     const name = (REPLAY_STATE.replay.players && REPLAY_STATE.replay.players[seg.shot.player]) ? REPLAY_STATE.replay.players[seg.shot.player].name : seg.shot.playerName;
@@ -6780,7 +7409,7 @@ function replayRenderInfo() {
     const sb = seg.sandbox || {};
     const r = sb.result || {};
     const shotNo = seg.shotIndex + 1;
-    const total = (seg.shot.sandbox || []).length;
+    const total = replaySandboxItems(seg.shot).length;
     const potted = (r.potted || []).filter((b) => b.id !== 0).map((b) => replayBallLabel(b, replay.mode)).join('、') || '无';
     const first = r.first ? replayBallLabel(r.first, replay.mode) : '未碰球';
     const nextName = (replay.players && replay.players[r.nextPlayer]) ? replay.players[r.nextPlayer].name : '—';
@@ -6788,7 +7417,8 @@ function replayRenderInfo() {
       <div class="ri-row"><b>这是 AI 在试打，不是正式击球。</b></div>
       <div class="ri-row">输入：角度 <b>${replaySandboxShot(sb).angleDeg ?? '—'}°</b> · 力度 <b>${replaySandboxShot(sb).power ?? '—'}%</b></div>
       <div class="ri-row">试打结果：首碰 <b>${esc(String(first))}</b> · 进球 <b>${esc(potted)}</b></div>
-      <div class="ri-row">${r.cuePotted ? '白球落袋 · ' : ''}${r.foul ? '犯规：' + esc(r.foulReason || '') : '无犯规'} · 下一位 <b>${esc(String(nextName))}</b></div>`;
+      <div class="ri-row">${r.cuePotted ? '白球落袋 · ' : ''}${r.foul ? '犯规：' + esc(r.foulReason || '') : '无犯规'} · 下一位 <b>${esc(String(nextName))}</b></div>
+`;
     return;
   }
   const s = seg.shot;
@@ -6799,7 +7429,8 @@ function replayRenderInfo() {
   el.innerHTML = `<div class="ri-shot">正式击球 · 第 ${seg.shotIndex + 1} / ${shots.length} 杆 · ${esc(p)}</div>
     <div class="ri-row">角度 <b>${s.angle == null ? '—' : (s.angle * 180 / Math.PI).toFixed(1) + '°'}</b> · 力度 <b>${Math.round((s.power || 0) * 100)}%</b></div>
     <div class="ri-row">首碰：<b>${s.first ? replayBallLabel(s.first, replay.mode) : '未碰球'}</b> · 入袋：<b>${esc(String(potted))}</b></div>
-    <div class="ri-row">${s.cuePotted ? '白球落袋 · ' : ''}${s.foul ? '犯规：' + esc(s.foul) : '无犯规'}${winnerName ? ' · 胜者：' + esc(winnerName) : ' · 下一位：' + esc(String(nextName))}</div>`;
+    <div class="ri-row">${s.cuePotted ? '白球落袋 · ' : ''}${s.foul ? '犯规：' + esc(s.foul) : '无犯规'}${winnerName ? ' · 胜者：' + esc(winnerName) : ' · 下一位：' + esc(String(nextName))}</div>
+`;
 }
 
 function replayRenderTrace() {
@@ -6816,7 +7447,7 @@ function replayRenderTrace() {
   const s = seg.shot;
   const showSandbox = REPLAY_STATE.mode === 'thinking';
   const ai = s.ai || [];
-  const sandbox = s.sandbox || [];
+  const sandbox = replaySandboxItems(s);
   const parts = [];
   for (const ev of ai) {
     if (!ev) continue;
@@ -7041,7 +7672,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.1.11';
+const APP_VERSION = '2.7.0';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -7297,9 +7928,9 @@ function consoleHelp() {
     termLine('  status / balls / aim <度> / power <10-100> / turn <0|1>');
     termLine('  score <0|1> <分> / ballinhand <0|1>');
     termLine('  player <0|1> name|score|group|ai|level ...');
-    termLine('  command <0|1> <命令> / ai <0|1> <on|off|easy|normal|master>');
+    termLine('  command <0|1> <命令> / ai <0|1> <on|off|easy|normal|master|extreme|break|ultimate>');
     termLine('  move <cue|号码|#id> <x> <y> / pocket <球> / respot <球>');
-    termLine('  mode <8ball|9ball|10ball|rotation|snooker|snooker6> / reset / resetmods');
+    termLine('  mode <8ball|9ball|10ball|3ball|6ball|rotation|snooker|snooker6> / reset / resetmods');
     termLine('  win <0|1> / clear / exit');
   }
   if (rootAllowed()) {
@@ -7507,7 +8138,7 @@ function runTerminalCommand(raw) {
   }
   if (name === 'mode') {
     const mode = (args[0] || '').toLowerCase();
-    if (!['8ball', '9ball', '10ball', 'rotation', 'snooker', 'snooker6'].includes(mode)) { termLine('用法：mode <8ball|9ball|10ball|rotation|snooker|snooker6>', 'err'); return; }
+    if (!['8ball', '9ball', '10ball', '3ball', '6ball', 'rotation', 'snooker', 'snooker6'].includes(mode)) { termLine('用法：mode <8ball|9ball|10ball|3ball|6ball|rotation|snooker|snooker6>', 'err'); return; }
     if (G.net) { termLine('联机中不能切换模式', 'err'); return; }
     newGame({ mode, seats: G.seats });
     termLine(`新一局：${modeName()}`, 'ok');
@@ -7548,7 +8179,7 @@ function runTerminalCommand(raw) {
       return;
     } else if (action === 'level') {
       const lvl = value.toLowerCase();
-      if (!['easy', 'normal', 'master'].includes(lvl)) { termLine('用法：player <0|1> level easy|normal|master', 'err'); return; }
+      if (!['easy', 'normal', 'master', 'extreme', 'break', 'ultimate'].includes(lvl)) { termLine('用法：player <0|1> level easy|normal|master|extreme|break|ultimate', 'err'); return; }
       G.aiLevel[p] = lvl;
       if (G.seats && G.seats[p]) G.seats[p].difficulty = lvl;
       updateHUD();
@@ -7595,16 +8226,16 @@ function runTerminalCommand(raw) {
         termLine(`玩家 ${p} AI ${action === 'on' ? '开启' : '关闭'}`, 'ok');
         return;
       }
-      if (['easy', 'normal', 'master'].includes(action)) {
+      if (['easy', 'normal', 'master', 'extreme', 'break', 'ultimate'].includes(action)) {
         setShellAi(p, true, action);
         termLine(`玩家 ${p} AI 开启 · 等级 ${action}`, 'ok');
         return;
       }
-      termLine('用法：ai <0|1> on|off|easy|normal|master', 'err');
+      termLine('用法：ai <0|1> on|off|easy|normal|master|extreme|break|ultimate', 'err');
       return;
     }
     const d = args[0];
-    if (!['easy', 'normal', 'master'].includes(d)) { termLine('用法：ai <0|1> <on|off|easy|normal|master> 或 ai <easy|normal|master>', 'err'); return; }
+    if (!['easy', 'normal', 'master', 'extreme', 'break', 'ultimate'].includes(d)) { termLine('用法：ai <0|1> <on|off|easy|normal|master|extreme|break|ultimate> 或 ai <easy|normal|master|extreme|break|ultimate>', 'err'); return; }
     G.difficulty = d; S.difficulty = d; G.aiLevel[0] = d; G.aiLevel[1] = d; if (G.seats) G.seats.forEach((seat) => seat.difficulty = d); saveSettings();
     updateHUD();
     termLine(`AI 难度 ${d}`, 'ok');
@@ -8204,6 +8835,7 @@ function renderSeatSelectors() {
     thinkSel.value = THINK_LEVELS[S.seats[i].thinkLevel] !== undefined ? S.seats[i].thinkLevel : (S.seats[i].type === 'ai' ? 'low' : 'none');
   }
   syncSeatControls();
+  if (window.refreshSelectLabels) window.refreshSelectLabels();
 }
 
 function syncSeatControls() {
@@ -8255,7 +8887,7 @@ function updateSeatNote() {
 }
 
 function difficultyName(d) {
-  return d === 'easy' ? '休闲' : d === 'master' ? '专家' : '标准';
+  return ({ easy: '休闲', normal: '标准', master: '专家', extreme: '极限', break: '破限', ultimate: '究极' })[d] || '标准';
 }
 
 function syncCustomAlgoOptions() {
@@ -8296,6 +8928,8 @@ function updateWelcome() {
 }
 
 function startGame() {
+  const activeMode = document.querySelector('.mode-seg button.active');
+  if (activeMode && activeMode.dataset.mode) S.mode = activeMode.dataset.mode;
   S.seats = readSeatsFromUI().map((seat) => seat.type === 'lan' ? { ...seat, type: 'human' } : seat);
   if (S.seats.some((seat) => seat.type === 'custom') && !S.customAlgoLoaded) { showToast('请先在设置中载入 C++ 算法插件', true); return; }
   S.opponent = seatsOpponent(S.seats);
@@ -8550,6 +9184,9 @@ function fillSettingsForm() {
   $('#setSound').checked = !!S.sound;
   $('#setFreeBallLocal').checked = S.freeBallLocal !== false;
   $('#setSandboxEnabled').value = S.sandboxEnabled === false ? '0' : '1';
+  $('#setPriceCurrency').value = S.priceCurrency === 'USD' ? 'USD' : 'CNY';
+  renderPriceRows();
+  updateTokenUsageUI();
   refreshCustomAlgoStatus();
   const ca = $('#customAlgoStatus'); if (ca) ca.value = S.customAlgoLoaded ? `已载入：${S.customAlgoName || 'C++ 算法'}` : '未载入';
   populateProviders();
@@ -8603,6 +9240,9 @@ async function saveSettingsAndReturn() {
   S.sound = $('#setSound').checked;
   S.freeBallLocal = $('#setFreeBallLocal').checked;
   S.sandboxEnabled = $('#setSandboxEnabled').value !== '0';
+  S.priceCurrency = $('#setPriceCurrency').value === 'USD' ? 'USD' : 'CNY';
+  S.priceTable = readPriceRows();
+  updateGameCostHUD();
   if ($('#setTranslateAi') && $('#setTranslateAi').value) S.translateAiId = $('#setTranslateAi').value;
   if (S.seats.some((seat) => seat.type === 'custom') && !S.customAlgoLoaded) {
     showToast('请先载入 C++ .so', true); return;
@@ -8699,6 +9339,7 @@ function bindEvents() {
 
   $$('.mode-seg button').forEach((b) => b.addEventListener('click', () => {
     S.mode = b.dataset.mode;
+    saveSettings();
     updateWelcome();
   }));
   $$('.opp-seg button').forEach((b) => b.addEventListener('click', () => {
@@ -8735,6 +9376,7 @@ function bindEvents() {
   $('#pickBilliards').addEventListener('click', () => { $('#gameSelect').classList.remove('show'); $('#welcome').classList.add('show'); });
   $('#pickCurling').addEventListener('click', () => { location.href = 'curling.html'; });
   $('#pickMarbles').addEventListener('click', () => { location.href = 'marbles.html'; });
+  $('#pickFoosball').addEventListener('click', () => { location.href = 'foosball.html'; });
   $('#gameSelectSettings').addEventListener('click', () => openSettings());
   $('#seat0TypeBtn').addEventListener('click', () => openSeatTypePicker(0));
   $('#seat1TypeBtn').addEventListener('click', () => openSeatTypePicker(1));
@@ -8789,6 +9431,21 @@ function bindEvents() {
     withFormConfig(testApiConnection);
   });
   $('#customAlgoPick').addEventListener('click', pickCustomAlgo);
+  const addPriceRow = () => {
+    const host = $('#priceRows');
+    if (host) host.insertAdjacentHTML('beforeend', priceRowHtml({ currency: S.priceCurrency || 'CNY' }));
+  };
+  $('#addPriceRow').addEventListener('click', addPriceRow);
+  $('#priceRows').addEventListener('click', (e) => {
+    const btn = e.target.closest('.removePriceRow');
+    if (btn) { const row = btn.closest('.price-row'); if (row) row.remove(); }
+  });
+  $('#resetTokenUsage').addEventListener('click', () => {
+    S.tokenUsage = { calls: 0, input: 0, output: 0, cached: 0, cacheWrite: 0, estimated: 0, cost: {} };
+    saveSettings();
+    updateTokenUsageUI();
+    showToast('Token 统计已清零');
+  });
   $('#saveSettings').addEventListener('click', saveSettingsAndReturn);
 
   // LAN

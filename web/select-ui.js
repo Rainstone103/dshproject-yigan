@@ -58,7 +58,20 @@
   }
   function boot(){
     ensureModal();
-    document.querySelectorAll('select:not([data-custom-select])').forEach(enhance);
+    document.querySelectorAll('select:not([data-custom-select]):not([hidden]):not(.seat-native)').forEach(enhance);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
+/* Move legacy WebView localStorage out of /data/data into shared Downloads. */
+(function migrateLegacyStore(){
+  try{
+    if(window.Android && typeof window.Android.storeGet==='function' && typeof window.Android.storeSet==='function'){
+      const keys=[];
+      for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k) keys.push(k); }
+      for(const k of keys){
+        if(!window.Android.storeGet(k)) window.Android.storeSet(k, localStorage.getItem(k)||'');
+      }
+      localStorage.clear();
+    }
+  }catch(e){}
 })();
