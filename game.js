@@ -162,20 +162,20 @@ const OFFICIAL_PRICES = {
     'doubao-seed-1-6-250615': pricePair([0.8, 2, 0.16], [0.114286, 0.285714, 0.022857]),
   },
   moonshot: {
-    'kimi-k3': pricePair([21, 105, 2.1, 21], [3, 15, 0.3, 3]),
+    'kimi-k3': pricePair([20, 100, 2, 20], [3, 15, 0.3, 3]),
     'kimi-k2.7-code': pricePair([6.65, 28, 1.33], [0.95, 4, 0.19]),
     'kimi-k2.6': pricePair([6.65, 28, 1.12], [0.95, 4, 0.16]),
     'kimi-k2.5': pricePair([4.018, 21.077, 0.8036], [0.574, 3.011, 0.1148]),
   },
   step: {
-    'step-5-preview': pricePair([7, 18.9, 0.7], [1, 2.7, 0.1]),
+    'step-5-preview': pricePair([7, 20, 0.7], [1, 2.7, 0.1]),
     'step-3.7-flash': pricePair([1.4, 8.05, 0.28], [0.2, 1.15, 0.04]),
     'step-3.5-flash': pricePair([0.7, 2.1, 0.14], [0.1, 0.3, 0.02]),
     'step-2-16k': pricePair([0.7, 2.1, 0.14], [0.1, 0.3, 0.02]),
   },
   mimo: {
     'mimo-v2.6-pro': pricePair([3.045, 6.09, 0.0252], [0.435, 0.87, 0.0036]),
-    'mimo-v2.6-flash': pricePair([0.98, 1.96, 0.0196], [0.14, 0.28, 0.0028]),
+    'mimo-v2.6-flash': pricePair([1, 2, 0.02], [0.14, 0.28, 0.0028]),
     'mimo-v2.6-pro-ultraspeed': pricePair([30.45, 60.9, 0.252], [4.35, 8.7, 0.036]),
   },
 };
