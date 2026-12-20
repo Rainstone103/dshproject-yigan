@@ -9,3 +9,7 @@ shots/
 *.apk
 *.idsig
 .DS_Store
+
+# БрвыВњЮя
+exe/Yigan/bin/
+exe/Yigan/obj/
