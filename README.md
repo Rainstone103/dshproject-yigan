@@ -96,7 +96,7 @@ tools/
 产物：
 
 ```text
-dist/一杆清台-v2.6.2.apk
+dist/一杆清台-v2.6.3.apk
 ```
 
 脚本默认使用：
@@ -132,3 +132,19 @@ adb install -r -d <新版本.apk>
 ## License
 
 本项目为个人项目，未单独声明开源许可证。
+
+
+## Token 价目来源（2026-12-20 校准）
+
+官方预设价每百万 Token；**有官方 CNY 标价时优先用官方 CNY**，其余 USD→CNY 按 **7:1** 折算；DeepSeek 按北京时间工作日 9:00–12:00、14:00–18:00 为高峰价，其余为空闲半价。厂商会调整价格，实际扣费以账单为准。
+
+- DeepSeek：<https://api-docs.deepseek.com/zh-cn/quick_start/pricing>
+- OpenAI：<https://openai.com/zh-Hans-CN/api-fast-mode/>（标准价）
+- Anthropic：<https://platform.claude.com/docs/zh-CN/about-claude/pricing>
+- Google Gemini：<https://cloud.google.com/model-garden/pricing>、<https://blog.google/innovation-and-ai/models-and-research/gemini-models/3-8-flash-and-3-8-flash-cyber/>
+- 智谱：<https://open.bigmodel.cn/pricing>、<https://docs.bigmodel.cn/cn/guide/start/pricing>
+- 阿里云百炼：<https://help.aliyun.com/zh/model-studio/qwen3-8-flash>、<https://help.aliyun.com/zh/model-studio/qwen3-8-max>
+- 火山方舟：<https://docs.volcengine.com/docs/82379/1544106>
+- Kimi：<https://www.kimi.com/resources/kimi-k3-pricing>
+- StepFun / MiMo 等：参考 <https://models.dev/api.json>，并对照各自模型页
+- DSH 计价插件参考：<https://github.com/vitas/dsh-model-pricing>
