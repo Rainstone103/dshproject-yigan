@@ -858,6 +858,7 @@ function newGame(opts = {}) {
   G = {
     mode, replayMode: requestedMode, opponent, difficulty: seats[1].difficulty || S.difficulty, R,
     costStart: !opts.preview && !REPLAY_ACTIVE ? { ...(S.tokenUsage && S.tokenUsage.cost || {}) } : null,
+    playerCosts: [{ calls: 0, cost: {} }, { calls: 0, cost: {} }],
     balls,
     seats,
     seatNames,
@@ -1138,7 +1139,6 @@ function cancelPlayerSandbox() {
 
 function updateHUD() {
   if (!G || SB) return;
-  updateGameCostHUD();
   const logo = document.querySelector('.logo-ball span');
   if (logo) logo.textContent = ({ '8ball': '8', '9ball': '9', '10ball': '10', '3ball': '3', '6ball': '6', 'snooker': G.replayMode === 'snooker6' ? '6' : 'S', 'rotation': 'R' })[G.mode] || '8';
   $('#modeTag').textContent = modeTag();
@@ -1189,9 +1189,10 @@ function updateHUD() {
         <div class="ptop"><b>${esc(p.name)}</b>${tag}</div>
         <div class="pballs">${chips}</div>
       </div>
-      <div class="pnum"><b>${big}</b><small>${small}</small></div>
+      <div class="pnum"><b>${big}</b><small>${small}</small><span class="pcost" data-player="${i}"></span></div>
     </div>`;
   }).join('');
+  updateGameCostHUD();
 
   const localIdx = G.net ? G.net.localPlayer : 0;
   const localTurn = isHumanTurn();
@@ -3441,29 +3442,21 @@ function accountTokenUsage(info) {
   updateGameCostHUD();
 }
 
-function currentGameCosts() {
-  const out = {};
-  if (!G || !G.costStart) return out;
-  const cur = (S.tokenUsage && S.tokenUsage.cost) || {};
-  for (const k of Object.keys(cur)) {
-    const v = Math.max(0, (Number(cur[k]) || 0) - (Number(G.costStart[k]) || 0));
-    if (Number.isFinite(v)) out[k] = v;
+function accountPlayerCost(player, info) {
+  if (!G || !G.playerCosts || !info) return;
+  const n = Number(player);
+  if (!Number.isInteger(n) || n < 0 || n >= G.playerCosts.length) return;
+  if (!G.playerCosts[n]) G.playerCosts[n] = { calls: 0, cost: {} };
+  G.playerCosts[n].calls = (G.playerCosts[n].calls || 0) + 1;
+  if (info.cost) {
+    if (!G.playerCosts[n].cost) G.playerCosts[n].cost = {};
+    const cur = String(info.cost.currency || 'CNY').toUpperCase();
+    G.playerCosts[n].cost[cur] = (G.playerCosts[n].cost[cur] || 0) + (Number(info.cost.total) || 0);
   }
-  for (const k of Object.keys(G.costStart)) {
-    if (!(k in out)) {
-      const v = Math.max(0, (Number(cur[k]) || 0) - (Number(G.costStart[k]) || 0));
-      if (Number.isFinite(v)) out[k] = v;
-    }
-  }
-  return out;
+  updateGameCostHUD();
 }
 
-function updateGameCostHUD() {
-  const el = document.getElementById('matchCost');
-  if (!el) return;
-  if (!G || REPLAY_ACTIVE) { el.textContent = ''; el.className = 'match-cost'; return; }
-  const costs = currentGameCosts();
-  const preferred = S.priceCurrency === 'USD' ? 'USD' : 'CNY';
+function costDisplayInfo(costs, preferred = 'CNY') {
   const active = Object.keys(costs).find((k) => costs[k] > 0);
   const cur = (costs[preferred] > 0 || !active) ? preferred : active;
   const v = Number(costs[cur] || 0);
@@ -3478,9 +3471,46 @@ function updateGameCostHUD() {
     if (cny > 0.1) cls = 'danger';
     else if (cny > 0.06) cls = 'warn';
   }
-  el.textContent = `本局${cur}${tiny ? '<' : ''}${tiny ? minPrecision.toFixed(digits) : v.toFixed(digits)}`;
-  el.className = 'match-cost' + (cls ? ' ' + cls : '');
-  el.title = Object.entries(costs).filter(([, x]) => x > 0).map(([c, x]) => moneyText(c, x)).join(' · ');
+  return {
+    currency: cur,
+    value: v,
+    cls,
+    text: `本局${cur}${tiny ? '<' : ''}${tiny ? minPrecision.toFixed(digits) : v.toFixed(digits)}`,
+    title: Object.entries(costs).filter(([, x]) => x > 0).map(([c, x]) => moneyText(c, x)).join(' · '),
+  };
+}
+
+function updateGameCostHUD() {
+  const els = document.querySelectorAll('.pcost');
+  if (!els.length) return;
+  for (const el of els) {
+    const i = Number(el.dataset.player);
+    if (!G || REPLAY_ACTIVE || !G.playerCosts || !G.playerCosts[i] || !G.playerCosts[i].calls || !isAI(i)) {
+      el.textContent = '';
+      el.className = 'pcost';
+      el.title = '';
+      continue;
+    }
+    const info = costDisplayInfo(G.playerCosts[i].cost || {}, S.priceCurrency === 'USD' ? 'USD' : 'CNY');
+    el.textContent = info.text;
+    el.className = 'pcost' + (info.cls ? ' ' + info.cls : '');
+    el.title = info.title;
+  }
+}
+
+function updateReplayCosts(seg) {
+  const el = document.getElementById('replayCosts');
+  if (!el || !REPLAY_STATE) return;
+  const replay = REPLAY_STATE.replay;
+  const players = (replay && Array.isArray(replay.players)) ? replay.players : [];
+  const preferred = (replay && replay.priceCurrency === 'USD') ? 'USD' : (replay && replay.priceCurrency === 'CNY') ? 'CNY' : (S.priceCurrency === 'USD' ? 'USD' : 'CNY');
+  el.innerHTML = [0, 1].map((p) => {
+    const name = players[p] ? (players[p].name || ('P' + (p + 1))) : ('P' + (p + 1));
+    if (!seg || !replaySegmentCalls(replay, seg, p).length) return '';
+    const costs = replayCumulativeCost(replay, seg, p);
+    const info = costDisplayInfo(costs, preferred);
+    return `<div class="replay-cost-line${info.cls ? ' ' + info.cls : ''}"><span class="rc-name">${p === 0 ? 'A座' : 'B座'} · ${esc(name)}</span><b>${esc(info.text)}</b></div>`;
+  }).join('');
 }
 
 function updateTokenUsageUI() {
@@ -3536,6 +3566,7 @@ function recordApiCall(meta, cfg, bodyObj, attempt, started, res, data, text, er
   if (!error) {
     tokenInfo = tokenInfoForCall(cfg, bodyObj, data, text);
     accountTokenUsage(tokenInfo);
+    if (meta && tokenInfo) accountPlayerCost(Number(meta.player), tokenInfo);
   }
   if (!meta || !RECORDER || RECORDER.finalized) return;
   if (!Array.isArray(RECORDER.apiCalls)) RECORDER.apiCalls = [];
@@ -6067,6 +6098,7 @@ function startReplayRecording(mode, opponent) {
     physics: { ...PHYS },
     shellAI: { ...G.shellAI },
     aiLevel: { ...G.aiLevel },
+    priceCurrency: S.priceCurrency === 'USD' ? 'USD' : 'CNY',
     aiThinkLimit: G.aiThinkLimit,
     aiSandboxUsed: G.aiSandboxUsed ? (Array.isArray(G.aiSandboxUsed) ? [...G.aiSandboxUsed] : G.aiSandboxUsed) : null,
     developerMode: devEnabled(),
@@ -6519,13 +6551,14 @@ function replayAllApiCalls(replay) {
   return calls;
 }
 
-function replayCumulativeCost(replay, seg) {
-  const totals = {};
-  if (!replay || !seg) return totals;
+function replaySegmentCalls(replay, seg, player = null) {
+  const out = [];
+  if (!replay || !seg) return out;
   const shotIndex = Number(seg.shotIndex);
   const ord = Number(seg.ordinal);
   for (const c of replayAllApiCalls(replay)) {
-    if (!c || !c.cost) continue;
+    if (!c) continue;
+    if (player !== null && Number(c.player) !== Number(player)) continue;
     const ci = Number(c.shotIndex);
     if (!Number.isFinite(ci) || ci > shotIndex) continue;
     if (seg.type === 'sandbox' && ci === shotIndex) {
@@ -6537,6 +6570,15 @@ function replayCumulativeCost(replay, seg) {
         if (!Number.isFinite(co) || co > ord) continue;
       }
     }
+    out.push(c);
+  }
+  return out;
+}
+
+function replayCumulativeCost(replay, seg, player = null) {
+  const totals = {};
+  for (const c of replaySegmentCalls(replay, seg, player)) {
+    if (!c.cost) continue;
     const cur = String(c.cost.currency || 'CNY');
     totals[cur] = (totals[cur] || 0) + (Number(c.cost.total) || 0);
   }
@@ -6947,6 +6989,7 @@ function replayShowShot(i, animate, done) {
   replayRenderTrace();
   replayRenderCaption();
   renderReplayThinking();
+  updateReplayCosts(i < 0 ? null : segs[i]);
   replayUpdateControls();
   if (i < 0) {
     REPLAY_TINT = null;
@@ -7098,10 +7141,10 @@ function replayRenderCaption() {
   if (!seg) { el.textContent = ''; return; }
   if (seg.type === 'sandbox') {
     const total = replaySandboxItems(seg.shot).length;
-    el.textContent = `沙箱试打 ${seg.ordinal + 1}/${total} · ${seg.color ? seg.color.name : ''}色 · 不是正式击球 · 累计 ${replayCostText(REPLAY_STATE.replay, seg)}`;
+    el.textContent = `沙箱试打 ${seg.ordinal + 1}/${total} · ${seg.color ? seg.color.name : ''}色 · 不是正式击球`;
   } else {
     const name = (REPLAY_STATE.replay.players && REPLAY_STATE.replay.players[seg.shot.player]) ? REPLAY_STATE.replay.players[seg.shot.player].name : seg.shot.playerName;
-    el.textContent = `第 ${seg.shotIndex + 1} 杆 · ${name} 正式击球 · 累计 ${replayCostText(REPLAY_STATE.replay, seg)}`;
+    el.textContent = `第 ${seg.shotIndex + 1} 杆 · ${name} 正式击球`;
   }
 }
 
@@ -7133,7 +7176,7 @@ function replayRenderInfo() {
       <div class="ri-row">输入：角度 <b>${replaySandboxShot(sb).angleDeg ?? '—'}°</b> · 力度 <b>${replaySandboxShot(sb).power ?? '—'}%</b></div>
       <div class="ri-row">试打结果：首碰 <b>${esc(String(first))}</b> · 进球 <b>${esc(potted)}</b></div>
       <div class="ri-row">${r.cuePotted ? '白球落袋 · ' : ''}${r.foul ? '犯规：' + esc(r.foulReason || '') : '无犯规'} · 下一位 <b>${esc(String(nextName))}</b></div>
-      <div class="ri-row">累计费用（开局至本沙箱杆）：<b>${esc(replayCostText(replay, seg))}</b></div>`;
+`;
     return;
   }
   const s = seg.shot;
@@ -7145,7 +7188,7 @@ function replayRenderInfo() {
     <div class="ri-row">角度 <b>${s.angle == null ? '—' : (s.angle * 180 / Math.PI).toFixed(1) + '°'}</b> · 力度 <b>${Math.round((s.power || 0) * 100)}%</b></div>
     <div class="ri-row">首碰：<b>${s.first ? replayBallLabel(s.first, replay.mode) : '未碰球'}</b> · 入袋：<b>${esc(String(potted))}</b></div>
     <div class="ri-row">${s.cuePotted ? '白球落袋 · ' : ''}${s.foul ? '犯规：' + esc(s.foul) : '无犯规'}${winnerName ? ' · 胜者：' + esc(winnerName) : ' · 下一位：' + esc(String(nextName))}</div>
-    <div class="ri-row">累计费用（开局至本杆）：<b>${esc(replayCostText(replay, seg))}</b></div>`;
+`;
 }
 
 function replayRenderTrace() {
@@ -7387,7 +7430,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.6.4';
+const APP_VERSION = '2.6.9';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
