@@ -97,79 +97,88 @@ const PROVIDERS = {
   custom: { name: '自定义', short: 'API', protocol: 'openai', base: '', models: [] },
 };
 
+function priceTier(v) {
+  return { input: v[0], output: v[1], cacheRead: v[2] === undefined ? v[0] : v[2], cacheWrite: v[3] === undefined ? v[0] : v[3] };
+}
+
 function pricePair(cny, usd) {
+  return { cny: priceTier(cny), usd: priceTier(usd) };
+}
+
+function deepseekPricePair(peakCny, offCny, peakUsd, offUsd) {
   return {
-    cny: { input: cny[0], output: cny[1], cacheRead: cny[2] === undefined ? cny[0] : cny[2] },
-    usd: { input: usd[0], output: usd[1], cacheRead: usd[2] === undefined ? usd[0] : usd[2] },
+    cny: { peak: priceTier(peakCny), offPeak: priceTier(offCny) },
+    usd: { peak: priceTier(peakUsd), offPeak: priceTier(offUsd) },
   };
 }
 
-// 官方模型预设参考价（每百万 Token）；可被自定义价目表覆盖。
-// 价格会随官方调整变化；实际扣费以官方账单为准。
+// 官方/目录价目快照（2026-12-20 校准，每百万 Token）。
+// 来源：厂商官方定价页；OpenAI/Anthropic/Google/Kimi/StepFun/MiMo 等同时对照 models.dev。
+// CNY 与 USD 各自为官方价或按 7:1 汇率折算的参考价；实际扣费以官方账单为准。
+// DeepSeek 官方分高峰/空闲时段：北京时间工作日 9:00-12:00、14:00-18:00 为高峰，其余为空闲（半价）。
 const OFFICIAL_PRICES = {
   deepseek: {
-    'deepseek-v4.1-flash': pricePair([2, 8, 0.2], [0.28, 1.10, 0.03]),
-    'deepseek-v4-pro': pricePair([4, 16, 0.4], [0.55, 2.19, 0.14]),
-    'deepseek-v4-flash': pricePair([2, 8, 0.2], [0.28, 1.10, 0.03]),
-    'deepseek-chat': pricePair([2, 8, 0.2], [0.28, 1.10, 0.03]),
+    'deepseek-v4.1-flash': deepseekPricePair([2, 8, 0.04], [1, 4, 0.02], [0.30, 1.20, 0.006], [0.15, 0.60, 0.003]),
+    'deepseek-v4-pro': deepseekPricePair([9, 27, 0.30], [4.5, 13.5, 0.15], [1.32, 3.96, 0.044], [0.66, 1.98, 0.022]),
+    'deepseek-v4-flash': deepseekPricePair([2, 8, 0.04], [1, 4, 0.02], [0.30, 1.20, 0.006], [0.15, 0.60, 0.003]),
+    'deepseek-chat': deepseekPricePair([2, 8, 0.04], [1, 4, 0.02], [0.30, 1.20, 0.006], [0.15, 0.60, 0.003]),
   },
   openai: {
-    'gpt-5.2': pricePair([9, 72, 0.9], [1.25, 10, 0.125]),
-    'gpt-5.1': pricePair([9, 72, 0.9], [1.25, 10, 0.125]),
-    'gpt-5': pricePair([9, 72, 0.9], [1.25, 10, 0.125]),
-    'gpt-5-mini': pricePair([1.8, 14.4, 0.18], [0.25, 2, 0.025]),
-    'gpt-5-nano': pricePair([0.36, 2.88, 0.036], [0.05, 0.4, 0.005]),
-    'o3': pricePair([14.4, 57.6, 3.6], [2, 8, 0.5]),
+    'gpt-5.2': pricePair([12.25, 98, 1.225], [1.75, 14, 0.175]),
+    'gpt-5.1': pricePair([8.75, 70, 0.875], [1.25, 10, 0.125]),
+    'gpt-5': pricePair([8.75, 70, 0.875], [1.25, 10, 0.125]),
+    'gpt-5-mini': pricePair([1.75, 14, 0.175], [0.25, 2, 0.025]),
+    'gpt-5-nano': pricePair([0.35, 2.8, 0.035], [0.05, 0.4, 0.005]),
+    'o3': pricePair([14, 56, 3.5], [2, 8, 0.5]),
   },
   claude: {
-    'claude-opus-5-5': pricePair([108, 540, 10.8], [15, 75, 1.5]),
-    'claude-sonnet-5-5': pricePair([21.6, 108, 2.16], [3, 15, 0.3]),
-    'claude-haiku-5-5': pricePair([7.2, 36, 0.72], [1, 5, 0.1]),
-    'claude-fable-5-2': pricePair([21.6, 108, 2.16], [3, 15, 0.3]),
+    'claude-opus-5-5': pricePair([28, 140, 1.4, 35], [4, 20, 0.2, 5]),
+    'claude-sonnet-5-5': pricePair([14, 70, 0.7, 17.5], [2, 10, 0.1, 2.5]),
+    'claude-haiku-5-5': pricePair([0.7, 3.5, 0.07, 0.875], [0.1, 0.5, 0.01, 0.125]),
+    'claude-fable-5-2': pricePair([56, 280, 1.4, 70], [8, 40, 0.2, 10]),
   },
   gemini: {
-    'gemini-3.8-flash': pricePair([2.16, 18, 0.216], [0.30, 2.5, 0.03]),
-    'gemini-3.1-pro-preview': pricePair([9, 72, 0.9], [1.25, 10, 0.125]),
-    'gemini-3.7-flash': pricePair([2.16, 18, 0.216], [0.30, 2.5, 0.03]),
-    'gemini-2.5-flash': pricePair([2.16, 18, 0.216], [0.30, 2.5, 0.03]),
+    'gemini-3.8-flash': pricePair([10.5, 52.5, 1.05], [1.5, 7.5, 0.15]),
+    'gemini-3.1-pro-preview': pricePair([14, 84, 1.4], [2, 12, 0.2]),
+    'gemini-3.7-flash': pricePair([10.5, 52.5, 1.05], [1.5, 7.5, 0.15]),
+    'gemini-2.5-flash': pricePair([2.1, 17.5, 0.21], [0.3, 2.5, 0.03]),
   },
   zhipu: {
-    'glm-5.3': pricePair([4, 16, 0.8], [0.55, 2.2, 0.11]),
-    'glm-5.1': pricePair([4, 16, 0.8], [0.55, 2.2, 0.11]),
-    'glm-4.7': pricePair([4, 16, 0.8], [0.55, 2.2, 0.11]),
-    'glm-4.5': pricePair([4, 16, 0.8], [0.55, 2.2, 0.11]),
+    'glm-5.3': pricePair([8, 28, 2], [1.4, 4.4, 0.26]),
+    'glm-5.1': pricePair([6, 24, 1.3], [0.89637, 3.58548, 0.19421]),
+    'glm-4.7': pricePair([2, 8, 0.4], [0.44819, 2.09153, 0.08964]),
+    'glm-4.5': pricePair([4, 16, 0.8], [0.6, 2.2, 0.11]),
   },
   qwen: {
-    'qwen3.8-flash': pricePair([0.15, 1.5, 0.015], [0.02, 0.21, 0.002]),
-    'qwen3.8-max': pricePair([20, 60, 2], [2.8, 8.4, 0.28]),
-    'qwen3.7-plus': pricePair([2, 8, 0.2], [0.28, 1.1, 0.03]),
-    'qwen3.5-plus': pricePair([2, 8, 0.2], [0.28, 1.1, 0.03]),
-    'qwen-long': pricePair([0.5, 2, 0.05], [0.07, 0.28, 0.007]),
+    'qwen3.8-flash': pricePair([0.8, 2.7, 0.1], [1.094, 3.427, 0.117]),
+    'qwen3.8-max': pricePair([12, 36, 1.5], [1.65, 4.951, 0.206]),
+    'qwen3.7-plus': pricePair([2, 8, 0.2], [0.276, 1.101, 0.056]),
+    'qwen3.5-plus': pricePair([0.8, 4.8, 0.08], [0.115, 0.688, 0.012]),
+    'qwen-long': pricePair([0.5, 2, 0.5], [0.072, 0.287, 0.07]),
   },
   volc: {
-    'doubao-seed-2-0-lite-260428': pricePair([0.3, 0.6, 0.03], [0.04, 0.08, 0.004]),
-    'doubao-seed-2-0-pro-260215': pricePair([0.8, 2, 0.08], [0.11, 0.28, 0.011]),
-    'doubao-seed-1-6-250615': pricePair([0.8, 2, 0.08], [0.11, 0.28, 0.011]),
+    'doubao-seed-2-0-lite-260428': pricePair([0.6, 3.6, 0.12], [0.085714, 0.514286, 0.017143]),
+    'doubao-seed-2-0-pro-260215': pricePair([3.2, 16, 0.64], [0.457143, 2.285714, 0.091429]),
+    'doubao-seed-1-6-250615': pricePair([0.8, 2, 0.16], [0.114286, 0.285714, 0.022857]),
   },
   moonshot: {
-    'kimi-k3': pricePair([5, 20, 0.5], [0.7, 2.8, 0.07]),
-    'kimi-k2.7-code': pricePair([4, 16, 0.4], [0.55, 2.2, 0.11]),
-    'kimi-k2.6': pricePair([4, 16, 0.4], [0.55, 2.2, 0.11]),
-    'kimi-k2.5': pricePair([4, 16, 0.4], [0.55, 2.2, 0.11]),
+    'kimi-k3': pricePair([21, 105, 2.1, 21], [3, 15, 0.3, 3]),
+    'kimi-k2.7-code': pricePair([6.65, 28, 1.33], [0.95, 4, 0.19]),
+    'kimi-k2.6': pricePair([6.65, 28, 1.12], [0.95, 4, 0.16]),
+    'kimi-k2.5': pricePair([4.018, 21.077, 0.8036], [0.574, 3.011, 0.1148]),
   },
   step: {
-    'step-5-preview': pricePair([5, 20, 0.5], [0.7, 2.8, 0.07]),
-    'step-3.7-flash': pricePair([1, 3, 0.1], [0.14, 0.42, 0.014]),
-    'step-3.5-flash': pricePair([1, 3, 0.1], [0.14, 0.42, 0.014]),
-    'step-2-16k': pricePair([1, 3, 0.1], [0.14, 0.42, 0.014]),
+    'step-5-preview': pricePair([7, 18.9, 0.7], [1, 2.7, 0.1]),
+    'step-3.7-flash': pricePair([1.4, 8.05, 0.28], [0.2, 1.15, 0.04]),
+    'step-3.5-flash': pricePair([0.7, 2.1, 0.14], [0.1, 0.3, 0.02]),
+    'step-2-16k': pricePair([0.7, 2.1, 0.14], [0.1, 0.3, 0.02]),
   },
   mimo: {
-    'mimo-v2.6-pro': pricePair([2, 8, 0.2], [0.28, 1.1, 0.03]),
-    'mimo-v2.6-flash': pricePair([0.5, 2, 0.05], [0.07, 0.28, 0.007]),
-    'mimo-v2.6-pro-ultraspeed': pricePair([0.5, 2, 0.05], [0.07, 0.28, 0.007]),
+    'mimo-v2.6-pro': pricePair([3.045, 6.09, 0.0252], [0.435, 0.87, 0.0036]),
+    'mimo-v2.6-flash': pricePair([0.98, 1.96, 0.0196], [0.14, 0.28, 0.0028]),
+    'mimo-v2.6-pro-ultraspeed': pricePair([30.45, 60.9, 0.252], [4.35, 8.7, 0.036]),
   },
 };
-
 
 const AVATAR_BY_PROVIDER = {
   deepseek: 'avatars/deepseek.png',
@@ -3316,6 +3325,14 @@ function formatTokenPriceValue(v) {
   return Number.isFinite(n) ? n : 0;
 }
 
+function deepSeekPeakNow(ts = Date.now()) {
+  const d = new Date(ts + 8 * 60 * 60 * 1000);
+  const day = d.getUTCDay();
+  if (day === 0 || day === 6) return false;
+  const h = d.getUTCHours();
+  return (h >= 9 && h < 12) || (h >= 14 && h < 18);
+}
+
 function findTokenPrice(provider, model) {
   const m = String(model || '').trim().toLowerCase();
   const rows = Array.isArray(S.priceTable) ? S.priceTable : [];
@@ -3348,16 +3365,24 @@ function findTokenPrice(provider, model) {
     source = 'official-default';
   }
   const currency = S.priceCurrency === 'USD' ? 'USD' : 'CNY';
-  const part = entry[currency] || entry[currency.toLowerCase()] || entry.cny || entry.usd;
+  let part = entry[currency] || entry[currency.toLowerCase()] || entry.cny || entry.usd;
+  let period = '';
+  if (part && (part.peak || part.offPeak)) {
+    const peak = deepSeekPeakNow();
+    part = peak ? part.peak : part.offPeak;
+    period = peak ? 'peak' : 'offPeak';
+    source = 'official-' + period;
+  }
   if (!part) return null;
   const input = formatTokenPriceValue(part.input);
   const output = formatTokenPriceValue(part.output);
   return {
     input, output,
     cacheRead: part.cacheRead === undefined || part.cacheRead === null ? input : formatTokenPriceValue(part.cacheRead),
-    cacheWrite: input,
+    cacheWrite: part.cacheWrite === undefined ? input : formatTokenPriceValue(part.cacheWrite),
     currency,
     source,
+    period,
     model,
   };
 }
@@ -7317,7 +7342,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.6.2';
+const APP_VERSION = '2.6.3';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
