@@ -2646,6 +2646,27 @@ function cnNumber(n) {
   return ({ 1: '一', 2: '二', 3: '三', 4: '四', 5: '五', 6: '六', 7: '七', 8: '八', 9: '九', 10: '十' })[n] || String(n);
 }
 
+function replaySandboxItems(shot) {
+  const out = [];
+  for (const ev of ((shot && shot.sandbox) || [])) {
+    if (ev && ev.advanced && Array.isArray(ev.steps) && ev.steps.length) {
+      for (const step of ev.steps) out.push(step);
+    } else {
+      out.push(ev);
+    }
+  }
+  return out;
+}
+
+function limitReplayFrames(frames) {
+  if (!Array.isArray(frames) || frames.length <= 240) return frames;
+  const step = Math.ceil(frames.length / 240);
+  const out = [];
+  for (let i = 0; i < frames.length; i += step) out.push(frames[i]);
+  if (out[out.length - 1] !== frames[frames.length - 1]) out.push(frames[frames.length - 1]);
+  return out;
+}
+
 function simulateAdvancedSandbox(proposal, fromStep = null) {
   const MAX_STEPS = 255;
   if (!G || !proposal) return null;
@@ -2660,12 +2681,14 @@ function simulateAdvancedSandbox(proposal, fromStep = null) {
   current.aiThinking = false;
   current.aiPlan = null;
   const steps = [];
+  const replaySteps = [];
   try {
     for (let n = 0; n < MAX_STEPS; n++) {
       G = current;
       const cands = current.ballInHand ? buildBallInHandCandidates() : buildCandidates();
       const p = n === 0 ? proposal : (cands.length ? chooseLocalShot(cands) : null);
       if (!p) break;
+      const beforeSnap = replayClone(gameSnapshot());
       const sim = simulateShotInSandbox(p.angle, p.power);
       if (sim.error) { steps.push({ step: marks.length + 1, error: sim.error }); break; }
       const next = sim.state || current;
@@ -2686,14 +2709,16 @@ function simulateAdvancedSandbox(proposal, fromStep = null) {
         phase: sim.phase,
       };
       steps.push(step);
+      const { state: _simState, ...simReplay } = sim;
+      replaySteps.push({ shot: sim.shot, before: beforeSnap, result: { ...simReplay, frames: limitReplayFrames(simReplay.frames) } });
       G = next;
       if (sim.foul || sim.winner !== null && sim.winner !== undefined || sim.phase === 'over' || sim.nextPlayer !== shooter) break;
       current = next;
     }
     const last = steps.length ? steps[steps.length - 1] : null;
-    return { steps, resumedFrom: fromStep || null, advice: last ? last.advice : '', finalState: current };
+    return { steps, replaySteps, resumedFrom: fromStep || null, advice: last ? last.advice : '', finalState: current };
   } catch (e) {
-    return { steps, error: String(e && e.message || e) };
+    return { steps, replaySteps, error: String(e && e.message || e) };
   } finally {
     realG.aiAdvancedMarks = Array.isArray(realG.aiAdvancedMarks) ? realG.aiAdvancedMarks : [[], []];
     realG.aiAdvancedMarks[shooter] = marks;
@@ -2756,7 +2781,7 @@ async function askModelWithSandbox(cands, profile = null, thinkLevel = null, api
         used += 1; advancedUsed += 1;
         setAiSandboxUsedFor(used, G.current);
         setAiAdvancedUsedFor(advancedUsed, G.current);
-        replayRecordSandbox({ call: call + 1, used, limit, advanced: true, fromStep: res.fromStep || null, advancedUsed, advancedLimit, steps: adv ? adv.steps : [] });
+        replayRecordSandbox({ call: call + 1, used, limit, advanced: true, fromStep: res.fromStep || null, advancedUsed, advancedLimit, steps: adv ? adv.replaySteps : [] });
         feedback.push({ call: call + 1, advanced: true, fromStep: res.fromStep || null, steps: adv ? adv.steps : [], advice: adv ? adv.advice : '', sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used), advancedUsed, advancedLimit, advancedRemaining: Math.max(0, advancedLimit - advancedUsed) } });
         const firstStep = adv && adv.steps && adv.steps.length ? adv.steps[0].step : 1;
         addLog(`高级沙箱（第${cnNumber(firstStep)}杆 ${used}/${limit}）：模拟 ${adv && adv.steps ? adv.steps.length : 0} 杆 · ${adv && adv.advice ? adv.advice : '无结果'}`, true);
@@ -6401,7 +6426,8 @@ function buildReplaySegments(replay, mode) {
   for (let i = 0; i < replay.shots.length; i++) {
     const shot = replay.shots[i];
     if (mode === 'thinking') {
-      (shot.sandbox || []).forEach((sb, j) => {
+      const sbItems = replaySandboxItems(shot);
+      sbItems.forEach((sb, j) => {
         segs.push({
           type: 'sandbox', shotIndex: i, shot, sandbox: sb,
           ordinal: j, color: SANDBOX_TINTS[j % SANDBOX_TINTS.length],
@@ -6513,7 +6539,7 @@ async function renderReplayThinking() {
   if (!calls.length) { panel.hidden = true; updateReplayThinkLayout(); return; }
   panel.hidden = false;
   updateReplayThinkLayout();
-  $('#replayThinkTitle').textContent = seg && seg.type === 'sandbox' ? `模型思考 · 沙箱 ${seg.ordinal + 1}/${(seg.shot.sandbox || []).length}` : `模型思考 · 第 ${REPLAY_STATE.index + 1} 杆`;
+  $('#replayThinkTitle').textContent = seg && seg.type === 'sandbox' ? `模型思考 · 沙箱 ${seg.ordinal + 1}/${replaySandboxItems(seg.shot).length}` : `模型思考 · 第 ${REPLAY_STATE.index + 1} 杆`;
   $('#replayThinkMeta').textContent = `${calls.length} 条 · ${REPLAY_THINK_MODE === 'translate' ? '中文翻译' : '原始片段'}`;
   const body = $('#replayThinkBody');
   if (REPLAY_THINK_MODE === 'translate') {
@@ -6970,7 +6996,7 @@ function replayRenderCaption() {
   const seg = (REPLAY_STATE.segments || [])[i];
   if (!seg) { el.textContent = ''; return; }
   if (seg.type === 'sandbox') {
-    const total = (seg.shot.sandbox || []).length;
+    const total = replaySandboxItems(seg.shot).length;
     el.textContent = `沙箱试打 ${seg.ordinal + 1}/${total} · ${seg.color ? seg.color.name : ''}色 · 不是正式击球`;
   } else {
     const name = (REPLAY_STATE.replay.players && REPLAY_STATE.replay.players[seg.shot.player]) ? REPLAY_STATE.replay.players[seg.shot.player].name : seg.shot.playerName;
@@ -6997,7 +7023,7 @@ function replayRenderInfo() {
     const sb = seg.sandbox || {};
     const r = sb.result || {};
     const shotNo = seg.shotIndex + 1;
-    const total = (seg.shot.sandbox || []).length;
+    const total = replaySandboxItems(seg.shot).length;
     const potted = (r.potted || []).filter((b) => b.id !== 0).map((b) => replayBallLabel(b, replay.mode)).join('、') || '无';
     const first = r.first ? replayBallLabel(r.first, replay.mode) : '未碰球';
     const nextName = (replay.players && replay.players[r.nextPlayer]) ? replay.players[r.nextPlayer].name : '—';
@@ -7033,7 +7059,7 @@ function replayRenderTrace() {
   const s = seg.shot;
   const showSandbox = REPLAY_STATE.mode === 'thinking';
   const ai = s.ai || [];
-  const sandbox = s.sandbox || [];
+  const sandbox = replaySandboxItems(s);
   const parts = [];
   for (const ev of ai) {
     if (!ev) continue;
@@ -7258,7 +7284,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.6.0';
+const APP_VERSION = '2.6.1';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
