@@ -2781,6 +2781,7 @@ async function askModelWithSandbox(cands, profile = null, thinkLevel = null, api
         used += 1; advancedUsed += 1;
         setAiSandboxUsedFor(used, G.current);
         setAiAdvancedUsedFor(advancedUsed, G.current);
+        if (adv && Array.isArray(adv.replaySteps)) adv.replaySteps.forEach((st) => { st.call = call + 1; });
         replayRecordSandbox({ call: call + 1, used, limit, advanced: true, fromStep: res.fromStep || null, advancedUsed, advancedLimit, steps: adv ? adv.replaySteps : [] });
         feedback.push({ call: call + 1, advanced: true, fromStep: res.fromStep || null, steps: adv ? adv.steps : [], advice: adv ? adv.advice : '', sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used), advancedUsed, advancedLimit, advancedRemaining: Math.max(0, advancedLimit - advancedUsed) } });
         const firstStep = adv && adv.steps && adv.steps.length ? adv.steps[0].step : 1;
@@ -6429,7 +6430,7 @@ function buildReplaySegments(replay, mode) {
       const sbItems = replaySandboxItems(shot);
       sbItems.forEach((sb, j) => {
         segs.push({
-          type: 'sandbox', shotIndex: i, shot, sandbox: sb,
+          type: 'sandbox', shotIndex: i, shot, sandbox: sb, call: sb && sb.call != null ? sb.call : null,
           ordinal: j, color: SANDBOX_TINTS[j % SANDBOX_TINTS.length],
         });
       });
@@ -6446,6 +6447,36 @@ function replayAllApiCalls(replay) {
     if (Array.isArray(shot.apiCalls)) calls.push(...shot.apiCalls);
   }
   return calls;
+}
+
+function replayCumulativeCost(replay, seg) {
+  const totals = {};
+  if (!replay || !seg) return totals;
+  const shotIndex = Number(seg.shotIndex);
+  const ord = Number(seg.ordinal);
+  for (const c of replayAllApiCalls(replay)) {
+    if (!c || !c.cost) continue;
+    const ci = Number(c.shotIndex);
+    if (!Number.isFinite(ci) || ci > shotIndex) continue;
+    if (seg.type === 'sandbox' && ci === shotIndex) {
+      if (seg.call !== null && seg.call !== undefined) {
+        const cc = Number(c.call);
+        if (Number.isFinite(cc) && Number.isFinite(Number(seg.call)) && cc > Number(seg.call)) continue;
+      } else {
+        const co = Number(c.sandboxOrdinal);
+        if (!Number.isFinite(co) || co > ord) continue;
+      }
+    }
+    const cur = String(c.cost.currency || 'CNY');
+    totals[cur] = (totals[cur] || 0) + (Number(c.cost.total) || 0);
+  }
+  return totals;
+}
+
+function replayCostText(replay, seg) {
+  const totals = replayCumulativeCost(replay, seg);
+  const parts = Object.entries(totals).filter(([, v]) => Number(v) > 0).map(([k, v]) => moneyText(k, v));
+  return parts.length ? parts.join(' · ') : '未计价';
 }
 
 function replayCallsForShot(replay, index) {
@@ -6997,10 +7028,10 @@ function replayRenderCaption() {
   if (!seg) { el.textContent = ''; return; }
   if (seg.type === 'sandbox') {
     const total = replaySandboxItems(seg.shot).length;
-    el.textContent = `沙箱试打 ${seg.ordinal + 1}/${total} · ${seg.color ? seg.color.name : ''}色 · 不是正式击球`;
+    el.textContent = `沙箱试打 ${seg.ordinal + 1}/${total} · ${seg.color ? seg.color.name : ''}色 · 不是正式击球 · 累计 ${replayCostText(REPLAY_STATE.replay, seg)}`;
   } else {
     const name = (REPLAY_STATE.replay.players && REPLAY_STATE.replay.players[seg.shot.player]) ? REPLAY_STATE.replay.players[seg.shot.player].name : seg.shot.playerName;
-    el.textContent = `第 ${seg.shotIndex + 1} 杆 · ${name} 正式击球`;
+    el.textContent = `第 ${seg.shotIndex + 1} 杆 · ${name} 正式击球 · 累计 ${replayCostText(REPLAY_STATE.replay, seg)}`;
   }
 }
 
@@ -7031,7 +7062,8 @@ function replayRenderInfo() {
       <div class="ri-row"><b>这是 AI 在试打，不是正式击球。</b></div>
       <div class="ri-row">输入：角度 <b>${replaySandboxShot(sb).angleDeg ?? '—'}°</b> · 力度 <b>${replaySandboxShot(sb).power ?? '—'}%</b></div>
       <div class="ri-row">试打结果：首碰 <b>${esc(String(first))}</b> · 进球 <b>${esc(potted)}</b></div>
-      <div class="ri-row">${r.cuePotted ? '白球落袋 · ' : ''}${r.foul ? '犯规：' + esc(r.foulReason || '') : '无犯规'} · 下一位 <b>${esc(String(nextName))}</b></div>`;
+      <div class="ri-row">${r.cuePotted ? '白球落袋 · ' : ''}${r.foul ? '犯规：' + esc(r.foulReason || '') : '无犯规'} · 下一位 <b>${esc(String(nextName))}</b></div>
+      <div class="ri-row">累计费用（开局至本沙箱杆）：<b>${esc(replayCostText(replay, seg))}</b></div>`;
     return;
   }
   const s = seg.shot;
@@ -7042,7 +7074,8 @@ function replayRenderInfo() {
   el.innerHTML = `<div class="ri-shot">正式击球 · 第 ${seg.shotIndex + 1} / ${shots.length} 杆 · ${esc(p)}</div>
     <div class="ri-row">角度 <b>${s.angle == null ? '—' : (s.angle * 180 / Math.PI).toFixed(1) + '°'}</b> · 力度 <b>${Math.round((s.power || 0) * 100)}%</b></div>
     <div class="ri-row">首碰：<b>${s.first ? replayBallLabel(s.first, replay.mode) : '未碰球'}</b> · 入袋：<b>${esc(String(potted))}</b></div>
-    <div class="ri-row">${s.cuePotted ? '白球落袋 · ' : ''}${s.foul ? '犯规：' + esc(s.foul) : '无犯规'}${winnerName ? ' · 胜者：' + esc(winnerName) : ' · 下一位：' + esc(String(nextName))}</div>`;
+    <div class="ri-row">${s.cuePotted ? '白球落袋 · ' : ''}${s.foul ? '犯规：' + esc(s.foul) : '无犯规'}${winnerName ? ' · 胜者：' + esc(winnerName) : ' · 下一位：' + esc(String(nextName))}</div>
+    <div class="ri-row">累计费用（开局至本杆）：<b>${esc(replayCostText(replay, seg))}</b></div>`;
 }
 
 function replayRenderTrace() {
@@ -7284,7 +7317,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.6.1';
+const APP_VERSION = '2.6.2';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
