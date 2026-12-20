@@ -857,6 +857,7 @@ function newGame(opts = {}) {
   const p1Name = seatNames[1];
   G = {
     mode, replayMode: requestedMode, opponent, difficulty: seats[1].difficulty || S.difficulty, R,
+    costStart: !opts.preview && !REPLAY_ACTIVE ? { ...(S.tokenUsage && S.tokenUsage.cost || {}) } : null,
     balls,
     seats,
     seatNames,
@@ -1137,6 +1138,7 @@ function cancelPlayerSandbox() {
 
 function updateHUD() {
   if (!G || SB) return;
+  updateGameCostHUD();
   const logo = document.querySelector('.logo-ball span');
   if (logo) logo.textContent = ({ '8ball': '8', '9ball': '9', '10ball': '10', '3ball': '3', '6ball': '6', 'snooker': G.replayMode === 'snooker6' ? '6' : 'S', 'rotation': 'R' })[G.mode] || '8';
   $('#modeTag').textContent = modeTag();
@@ -3436,6 +3438,49 @@ function accountTokenUsage(info) {
   }
   saveSettings();
   updateTokenUsageUI();
+  updateGameCostHUD();
+}
+
+function currentGameCosts() {
+  const out = {};
+  if (!G || !G.costStart) return out;
+  const cur = (S.tokenUsage && S.tokenUsage.cost) || {};
+  for (const k of Object.keys(cur)) {
+    const v = Math.max(0, (Number(cur[k]) || 0) - (Number(G.costStart[k]) || 0));
+    if (Number.isFinite(v)) out[k] = v;
+  }
+  for (const k of Object.keys(G.costStart)) {
+    if (!(k in out)) {
+      const v = Math.max(0, (Number(cur[k]) || 0) - (Number(G.costStart[k]) || 0));
+      if (Number.isFinite(v)) out[k] = v;
+    }
+  }
+  return out;
+}
+
+function updateGameCostHUD() {
+  const el = document.getElementById('matchCost');
+  if (!el) return;
+  if (!G || REPLAY_ACTIVE) { el.textContent = ''; el.className = 'match-cost'; return; }
+  const costs = currentGameCosts();
+  const preferred = S.priceCurrency === 'USD' ? 'USD' : 'CNY';
+  const active = Object.keys(costs).find((k) => costs[k] > 0);
+  const cur = (costs[preferred] > 0 || !active) ? preferred : active;
+  const v = Number(costs[cur] || 0);
+  const norm = String(cur).toUpperCase();
+  const digits = norm === 'CNY' ? 3 : 4;
+  const minPrecision = norm === 'CNY' ? 0.001 : 0.0001;
+  const tiny = v > 0 && v < minPrecision;
+  const cny = norm === 'CNY' ? v : norm === 'USD' ? v * 7 : null;
+  let cls = '';
+  if (tiny) cls = 'cold';
+  else if (cny !== null && v > 0) {
+    if (cny > 0.1) cls = 'danger';
+    else if (cny > 0.06) cls = 'warn';
+  }
+  el.textContent = `本局${cur}${tiny ? '<' : ''}${tiny ? minPrecision.toFixed(digits) : v.toFixed(digits)}`;
+  el.className = 'match-cost' + (cls ? ' ' + cls : '');
+  el.title = Object.entries(costs).filter(([, x]) => x > 0).map(([c, x]) => moneyText(c, x)).join(' · ');
 }
 
 function updateTokenUsageUI() {
@@ -7342,7 +7387,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.6.3';
+const APP_VERSION = '2.6.4';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -8912,6 +8957,7 @@ async function saveSettingsAndReturn() {
   S.sandboxEnabled = $('#setSandboxEnabled').value !== '0';
   S.priceCurrency = $('#setPriceCurrency').value === 'USD' ? 'USD' : 'CNY';
   S.priceTable = readPriceRows();
+  updateGameCostHUD();
   if ($('#setTranslateAi') && $('#setTranslateAi').value) S.translateAiId = $('#setTranslateAi').value;
   if (S.seats.some((seat) => seat.type === 'custom') && !S.customAlgoLoaded) {
     showToast('请先载入 C++ .so', true); return;
