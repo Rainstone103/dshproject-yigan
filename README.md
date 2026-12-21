@@ -284,3 +284,7 @@ cd /root/workspace/billiards
 - 渲染：Canvas 2D，木纹库边、绒布纹理、球体高光、球杆、假想球/目标球方向/一库反射辅助线、进球袋口高亮。
 - 规则：八球分组/黑八/自由球；斯诺克红彩交替/彩球重摆/罚分/彩球阶段。
 - 无外部图片/字体/JS 依赖，APK 约 145 KB。
+
+## License
+
+本项目采用 [Server Side Public License v1 (SSPL-1.0)](LICENSE)。
