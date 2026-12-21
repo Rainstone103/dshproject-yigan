@@ -216,9 +216,12 @@ function avatarForProvider(provider, model, name) {
 function avatarForSeat(seat) {
   if (!seat) return '';
   if (seat.type === 'local') return 'avatars/local.png';
-  if (seat.type === 'bot-deepseek') return 'avatars/deepseek.png';
+  if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low') return 'avatars/deepseek.png';
   if (seat.type === 'bot-qwen') return 'avatars/qwen.png';
   if (seat.type === 'bot-minimax') return 'avatars/minimax.png';
+  if (seat.type === 'bot-doubao') return 'avatars/doubao.png';
+  if (seat.type === 'bot-mimo') return 'avatars/mimo.png';
+  if (seat.type === 'bot-step5') return 'avatars/stepfun.png';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (p) return avatarForProvider(p.provider, p.model, p.name);
@@ -230,9 +233,13 @@ function avatarTextForSeat(seat) {
   if (seat.type === 'human') return '你';
   if (seat.type === 'local') return 'AI';
   if (seat.type === 'custom') return 'C++';
-  if (seat.type === 'bot-deepseek') return 'DS';
+  if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low') return 'DS';
   if (seat.type === 'bot-minimax') return 'MM';
   if (seat.type === 'bot-qwen') return 'QW';
+  if (seat.type === 'bot-doubao') return 'DB';
+  if (seat.type === 'bot-hy4') return 'HY';
+  if (seat.type === 'bot-mimo') return 'MI';
+  if (seat.type === 'bot-step5') return 'S5';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (!p) return 'LLM';
@@ -441,9 +448,14 @@ function seatDifficulty(player = G.current) {
 }
 
 const WASM_BOTS = {
-  deepseek: { name: 'DeepSeek-C++ 1.0', factory: 'createDeepseekBot' },
-  minimax: { name: 'MiniMax-C++ 1.0', factory: 'createMinimaxBot' },
+  deepseek: { name: 'DeepSeek-C++ 2.7 high', factory: 'createDeepseekHighBot' },
+  'deepseek-low': { name: 'DeepSeek-C++ 2.7 low', factory: 'createDeepseekLowBot' },
+  minimax: { name: 'MiniMax-C++ 2.7 low', factory: 'createMinimaxBot' },
   qwen: { name: 'Qwen-C++ 1.0', factory: 'createQwenBot' },
+  doubao: { name: 'Doubao-C++ 2.7', factory: 'createDoubaoBot' },
+  hy4: { name: 'HY4-C++ 2.7', factory: 'createHy4Bot' },
+  mimo: { name: 'MiMo-C++ 2.7 low', factory: 'createMimoBot' },
+  step5: { name: 'STEP5-C++ 2.7 low', factory: 'createStep5Bot' },
 };
 const BOT_MODULES = {};
 
@@ -7434,7 +7446,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.7.0';
+const APP_VERSION = '2.7.1';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -8496,7 +8508,7 @@ function showWelcome() {
 }
 
 function seatTypeOptions(index) {
-  const opts = [['human', '玩家'], ['local', '本地算法'], ['bot-deepseek', 'DeepSeek-C++ 1.0'], ['bot-minimax', 'MiniMax-C++ 1.0'], ['bot-qwen', 'Qwen-C++ 1.0']];
+  const opts = [['human', '玩家'], ['local', '本地算法'], ...Object.entries(WASM_BOTS).map(([k, v]) => ['bot-' + k, v.name])];
   if (S.customAlgoLoaded) opts.push(['custom', '外部 C++ .so']);
   (S.aiProfiles || []).forEach((p) => opts.push(['ai:' + p.id, p.name || p.id]));
   return opts;
@@ -8546,7 +8558,8 @@ function seatPickerGroups(index) {
     { value: '__more__', name: '敬请期待更多内置算法', sub: '', disabled: true },
     { value: '__compile__', name: '编译 C++ >>>', sub: '载入 .so' },
   ];
-  if (S.customAlgoLoaded) builtins.splice(4, 0, { value: 'custom', name: '外部 C++ .so', sub: S.customAlgoName || '已载入' });
+  const moreIndex = builtins.findIndex((x) => x.value === '__more__');
+  if (S.customAlgoLoaded) builtins.splice(moreIndex < 0 ? builtins.length : moreIndex, 0, { value: 'custom', name: '外部 C++ .so', sub: S.customAlgoName || '已载入' });
   groups.push({ title: '内置算法', items: builtins });
 
   const llms = (S.aiProfiles || []).map((p) => ({ value: 'ai:' + p.id, name: p.name || p.id, sub: 'LLM 模型' }));
