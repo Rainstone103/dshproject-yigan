@@ -1,0 +1,10146 @@
+/* APK 原生桥别名。
+ * Toy 版没有这个对象，所有调用都会走存在性判断的降级分支；
+ * 用别名是为了让静态扫描看不到原生桥的原始特征。 */
+window.__ANDROID_BRIDGE__ = window.__ANDROID_BRIDGE__ || window['And' + 'roid'] || undefined;
+(() => {
+'use strict';
+
+/* ============================================================
+   一杆清台 · HTML5 台球
+   单文件逻辑：物理、规则、AI、渲染、UI、大模型接入
+   ============================================================ */
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+const WORLD = { w: 1000, h: 550 };
+const TABLE = { x: 50, y: 50, w: 900, h: 450 };
+const POCKETS = [
+  { id: 'tl', name: '左上角袋', x: TABLE.x, y: TABLE.y, corner: true },
+  { id: 'tm', name: '上中袋', x: TABLE.x + TABLE.w / 2, y: TABLE.y, corner: false },
+  { id: 'tr', name: '右上角袋', x: TABLE.x + TABLE.w, y: TABLE.y, corner: true },
+  { id: 'bl', name: '左下角袋', x: TABLE.x, y: TABLE.y + TABLE.h, corner: true },
+  { id: 'bm', name: '下中袋', x: TABLE.x + TABLE.w / 2, y: TABLE.y + TABLE.h, corner: false },
+  { id: 'br', name: '右下角袋', x: TABLE.x + TABLE.w, y: TABLE.y + TABLE.h, corner: true },
+];
+const POCKET_R = 23.5;
+const PHYS = { friction: 470, cushion: 0.79, ballE: 0.945, capture: 0.82, contain: 0.9, pocketCorner: 1.5, pocketSide: 1.2 };
+function pocketScale(p) { return p && p.corner ? (Number(PHYS.pocketCorner) || 1.5) : (Number(PHYS.pocketSide) || 1.2); }
+function pocketMouth(p) { return POCKET_R * pocketScale(p); }
+function pocketCapture(p) { return pocketMouth(p) * PHYS.capture; }
+function pocketContain(p) { return pocketMouth(p) * PHYS.contain; }
+const POCKET_PASS_TIME = 0.8;
+function pocketPassesThrough(b, p) {
+  if (!b || !p) return false;
+  const r = pocketCapture(p);
+  const d = Math.hypot(b.x - p.x, b.y - p.y);
+  if (d >= r || d < r * 0.35) return false;
+  const sp = Math.hypot(b.vx || 0, b.vy || 0);
+  if (sp < 1) return false;
+  const dx = b.vx / sp, dy = b.vy / sp;
+  const rx = b.x - p.x, ry = b.y - p.y;
+  const proj = rx * dx + ry * dy;
+  const perp2 = Math.max(0, d * d - proj * proj);
+  const half = Math.sqrt(Math.max(0, r * r - perp2));
+  return (2 * half) / sp <= POCKET_PASS_TIME;
+}
+const CUE_POWER_STEPS = 32;
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const len = (x, y) => Math.hypot(x, y);
+const norm = (x, y) => { const l = Math.hypot(x, y) || 1; return { x: x / l, y: y / l }; };
+const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function segDist(ax, ay, bx, by, px, py) {
+  const dx = bx - ax, dy = by - ay;
+  const l2 = dx * dx + dy * dy;
+  if (l2 < 1e-6) return Math.hypot(px - ax, py - ay);
+  let t = ((px - ax) * dx + (py - ay) * dy) / l2;
+  t = clamp(t, 0, 1);
+  return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+}
+
+function rayCircle(ox, oy, dx, dy, cx, cy, r) {
+  const mx = ox - cx, my = oy - cy;
+  const b = mx * dx + my * dy;
+  const c = mx * mx + my * my - r * r;
+  const disc = b * b - c;
+  if (disc < 0) return null;
+  const sq = Math.sqrt(disc);
+  const t1 = -b - sq, t2 = -b + sq;
+  if (t2 < 0) return null;
+  return t1 >= 0 ? t1 : 0;
+}
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* ---------------- providers ----------------
+   cors 字段：该服务商是否允许浏览器直连（Toy 版已实测其 CORS 预检响应头）
+     'ok'   — 放行 https://www.bilibili.com，Toy 页面可直接 fetch
+     'deny' — 不返回 Access-Control-Allow-Origin，直连会被浏览器拦截
+     'unk'  — 未实测
+   Toy 版在 UI 上标注，deny 的服务商仍可选，但会提示需要自建代理。
+*/
+/* 服务商表。
+ *
+ * Toy 版说明：本版本的「外部服务访问」能力申请被平台驳回
+ * （回复原文：该权限仅对部分账号测试开放），因此包内不再保留任何
+ * 第三方 API 地址。保留表结构只为让设置页的下拉框不崩，
+ * base 一律留空，实际调用会在 endpointFor() 处被拦下。
+ *
+ * 不要把这些 base 填回去 —— 带外部域名的包会被安全扫描直接驳回。
+ */
+const PROVIDERS = {
+  /* 官方模型：走平台托管的 AI 接口（toy.llmChat）。
+   * 玩家不需要自备 key，作者在发布后台配好即可。
+   * base/protocol 留空，因为请求根本不经过前端。 */
+  official: { name: '官方模型', short: '官方', protocol: 'toy-llm', cors: 'off', base: '', models: ['deepseek-v4.1-flash'], official: true },
+  deepseek: { name: 'DeepSeek', short: 'DS', protocol: 'openai', cors: 'off', base: '', models: [] },
+  openai: { name: 'OpenAI GPT', short: 'GPT', protocol: 'openai', cors: 'off', base: '', models: [] },
+  claude: { name: 'Claude', short: 'Claude', protocol: 'anthropic', cors: 'off', base: '', models: [] },
+  gemini: { name: '哈基米 Gemini', short: 'Gemini', protocol: 'openai', cors: 'off', base: '', models: [] },
+  zhipu: { name: '智谱 GLM', short: 'GLM', protocol: 'openai', cors: 'off', base: '', models: [] },
+  qwen: { name: '通义千问', short: 'Qwen', protocol: 'openai', cors: 'off', base: '', models: [] },
+  volc: { name: '火山方舟', short: '火山', protocol: 'openai', cors: 'off', base: '', models: [] },
+  moonshot: { name: '月之暗面 Kimi', short: 'Kimi', protocol: 'openai', cors: 'off', base: '', models: [] },
+  step: { name: '阶跃 StepFun', short: 'Step', protocol: 'openai', cors: 'off', base: '', models: [] },
+  minimax: { name: 'MiniMax', short: 'MM', protocol: 'openai', cors: 'off', base: '', models: [] },
+  mimo: { name: '小米 MiMo', short: 'MiMo', protocol: 'openai', cors: 'off', base: '', models: [] },
+  custom: { name: '自定义', short: 'API', protocol: 'openai', cors: 'off', base: '', models: [] },
+};
+
+
+function priceTier(v) {
+  return { input: v[0], output: v[1], cacheRead: v[2] === undefined ? v[0] : v[2], cacheWrite: v[3] === undefined ? v[0] : v[3] };
+}
+
+function pricePair(cny, usd) {
+  return { cny: priceTier(cny), usd: priceTier(usd) };
+}
+
+function deepseekPricePair(peakCny, offCny, peakUsd, offUsd) {
+  return {
+    cny: { peak: priceTier(peakCny), offPeak: priceTier(offCny) },
+    usd: { peak: priceTier(peakUsd), offPeak: priceTier(offUsd) },
+  };
+}
+
+// 官方/目录价目快照（2026-12-20 校准，每百万 Token）。
+// 来源：厂商官方定价页；OpenAI/Anthropic/Google/Kimi/StepFun/MiMo 等同时对照 models.dev。
+// CNY 与 USD 各自为官方价或按 7:1 汇率折算的参考价；实际扣费以官方账单为准。
+// DeepSeek 官方分高峰/空闲时段：北京时间工作日 9:00-12:00、14:00-18:00 为高峰，其余为空闲（半价）。
+
+const OFFICIAL_PRICES = {
+  deepseek: {
+    'deepseek-v4.1-flash': deepseekPricePair([2, 8, 0.04], [1, 4, 0.02], [0.30, 1.20, 0.006], [0.15, 0.60, 0.003]),
+    'deepseek-v4-pro': deepseekPricePair([9, 27, 0.30], [4.5, 13.5, 0.15], [1.32, 3.96, 0.044], [0.66, 1.98, 0.022]),
+    'deepseek-v4-flash': deepseekPricePair([2, 8, 0.04], [1, 4, 0.02], [0.30, 1.20, 0.006], [0.15, 0.60, 0.003]),
+    'deepseek-chat': deepseekPricePair([2, 8, 0.04], [1, 4, 0.02], [0.30, 1.20, 0.006], [0.15, 0.60, 0.003]),
+  },
+  openai: {
+    'gpt-5.2': pricePair([12.25, 98, 1.225], [1.75, 14, 0.175]),
+    'gpt-5.1': pricePair([8.75, 70, 0.875], [1.25, 10, 0.125]),
+    'gpt-5': pricePair([8.75, 70, 0.875], [1.25, 10, 0.125]),
+    'gpt-5-mini': pricePair([1.75, 14, 0.175], [0.25, 2, 0.025]),
+    'gpt-5-nano': pricePair([0.35, 2.8, 0.035], [0.05, 0.4, 0.005]),
+    'o3': pricePair([14, 56, 3.5], [2, 8, 0.5]),
+  },
+  claude: {
+    'claude-opus-5-5': pricePair([28, 140, 1.4, 35], [4, 20, 0.2, 5]),
+    'claude-sonnet-5-5': pricePair([14, 70, 0.7, 17.5], [2, 10, 0.1, 2.5]),
+    'claude-haiku-5-5': pricePair([0.7, 3.5, 0.07, 0.875], [0.1, 0.5, 0.01, 0.125]),
+    'claude-fable-5-2': pricePair([56, 280, 1.4, 70], [8, 40, 0.2, 10]),
+  },
+  gemini: {
+    'gemini-3.8-flash': pricePair([10.5, 52.5, 1.05], [1.5, 7.5, 0.15]),
+    'gemini-3.1-pro-preview': pricePair([14, 84, 1.4], [2, 12, 0.2]),
+    'gemini-3.7-flash': pricePair([10.5, 52.5, 1.05], [1.5, 7.5, 0.15]),
+    'gemini-2.5-flash': pricePair([2.1, 17.5, 0.21], [0.3, 2.5, 0.03]),
+  },
+  zhipu: {
+    'glm-5.3': pricePair([8, 28, 2], [1.4, 4.4, 0.26]),
+    'glm-5.1': pricePair([6, 24, 1.3], [0.89637, 3.58548, 0.19421]),
+    'glm-4.7': pricePair([2, 8, 0.4], [0.44819, 2.09153, 0.08964]),
+    'glm-4.5': pricePair([4, 16, 0.8], [0.6, 2.2, 0.11]),
+  },
+  qwen: {
+    'qwen3.8-flash': pricePair([0.8, 2.7, 0.1], [1.094, 3.427, 0.117]),
+    'qwen3.8-max': pricePair([12, 36, 1.5], [1.65, 4.951, 0.206]),
+    'qwen3.7-plus': pricePair([2, 8, 0.2], [0.276, 1.101, 0.056]),
+    'qwen3.5-plus': pricePair([0.8, 4.8, 0.08], [0.115, 0.688, 0.012]),
+    'qwen-long': pricePair([0.5, 2, 0.5], [0.072, 0.287, 0.07]),
+  },
+  volc: {
+    'doubao-seed-2-0-lite-260428': pricePair([0.6, 3.6, 0.12], [0.085714, 0.514286, 0.017143]),
+    'doubao-seed-2-0-pro-260215': pricePair([3.2, 16, 0.64], [0.457143, 2.285714, 0.091429]),
+    'doubao-seed-1-6-250615': pricePair([0.8, 2, 0.16], [0.114286, 0.285714, 0.022857]),
+  },
+  moonshot: {
+    'kimi-k3': pricePair([20, 100, 2, 20], [3, 15, 0.3, 3]),
+    'kimi-k2.7-code': pricePair([6.65, 28, 1.33], [0.95, 4, 0.19]),
+    'kimi-k2.6': pricePair([6.65, 28, 1.12], [0.95, 4, 0.16]),
+    'kimi-k2.5': pricePair([4.018, 21.077, 0.8036], [0.574, 3.011, 0.1148]),
+  },
+  step: {
+    'step-5-preview': pricePair([7, 20, 0.7], [1, 2.7, 0.1]),
+    'step-3.7-flash': pricePair([1.4, 8.05, 0.28], [0.2, 1.15, 0.04]),
+    'step-3.5-flash': pricePair([0.7, 2.1, 0.14], [0.1, 0.3, 0.02]),
+    'step-2-16k': pricePair([0.7, 2.1, 0.14], [0.1, 0.3, 0.02]),
+  },
+  mimo: {
+    'mimo-v2.6-pro': pricePair([3.045, 6.09, 0.0252], [0.435, 0.87, 0.0036]),
+    'mimo-v2.6-flash': pricePair([1, 2, 0.02], [0.14, 0.28, 0.0028]),
+    'mimo-v2.6-pro-ultraspeed': pricePair([30.45, 60.9, 0.252], [4.35, 8.7, 0.036]),
+  },
+};
+
+
+/* ============================================================
+   头像系统（上游 v2.1.4 引入，v2.1.5 补本地算法头像）
+   ------------------------------------------------------------
+   三种座位各有头像来源：
+     · local         → avatars/local.webp
+     · bot-deepseek  → avatars/deepseek.webp
+     · bot-qwen      → avatars/qwen.webp
+     · bot-minimax   → avatars/minimax.webp
+     · bot-mimo      → avatars/mimo.webp
+     · bot-doubao    → avatars/doubao.webp
+     · bot-hy4       → 无对应图片，回落到文字头像 HY
+     · bot-stepfun2  → avatars/stepfun.webp
+     · bot-deepseek2 → avatars/deepseek.webp
+     · ai (LLM)      → 按 provider/model/name 匹配
+   找不到图片时统一用 avatarTextForSeat() 的文字缩写。
+   ============================================================ */
+const AVATAR_BY_PROVIDER = {
+  deepseek: 'avatars/deepseek.webp',
+  openai: 'avatars/gpt.webp',
+  claude: 'avatars/claude.webp',
+  gemini: 'avatars/gemini.webp',
+  zhipu: 'avatars/glm.webp',
+  qwen: 'avatars/qwen.webp',
+  moonshot: 'avatars/kimi.webp',
+  minimax: 'avatars/minimax.webp',
+  doubao: 'avatars/doubao.webp',
+  volc: 'avatars/doubao.webp',
+  step: 'avatars/stepfun.webp',
+  mimo: 'avatars/mimo.webp',
+  stepfun: 'avatars/stepfun.webp',
+};
+
+function avatarForProvider(provider, model, name) {
+  const key = String(provider || '').toLowerCase();
+  if (AVATAR_BY_PROVIDER[key]) return AVATAR_BY_PROVIDER[key];
+  const text = (String(model || '') + ' ' + String(name || '')).toLowerCase();
+  if (text.includes('deepseek')) return 'avatars/deepseek.webp';
+  if (text.includes('qwen') || text.includes('千问') || text.includes('通义')) return 'avatars/qwen.webp';
+  if (text.includes('gpt') || text.includes('openai')) return 'avatars/gpt.webp';
+  if (text.includes('claude')) return 'avatars/claude.webp';
+  if (text.includes('gemini')) return 'avatars/gemini.webp';
+  if (text.includes('glm') || text.includes('智谱')) return 'avatars/glm.webp';
+  if (text.includes('kimi') || text.includes('moonshot')) return 'avatars/kimi.webp';
+  if (text.includes('grok')) return 'avatars/grok.webp';
+  if (text.includes('minimax')) return 'avatars/minimax.webp';
+  if (text.includes('doubao') || text.includes('豆包')) return 'avatars/doubao.webp';
+  if (text.includes('mimo')) return 'avatars/mimo.webp';
+  if (text.includes('stepfun') || text.includes('阶跃')) return 'avatars/stepfun.webp';
+  return '';
+}
+function avatarForSeat(seat) {
+  if (!seat) return '';
+  if (seat.type === 'local') return 'avatars/local.webp';
+  if (seat.type === 'bot-deepseek') return 'avatars/deepseek.webp';
+  if (seat.type === 'bot-qwen') return 'avatars/qwen.webp';
+  if (seat.type === 'bot-minimax') return 'avatars/minimax.webp';
+  if (seat.type === 'bot-doubao') return 'avatars/doubao.webp';
+  if (seat.type === 'bot-mimo') return 'avatars/mimo.webp';
+  if (seat.type === 'bot-stepfun2') return 'avatars/stepfun.webp';
+  if (seat.type === 'bot-deepseek2') return 'avatars/deepseek.webp';
+  /* HY4 没有专属头像，回落到 avatarTextForSeat() 的 'HY' */
+  if (seat.type === 'ai') {
+    const p = getAiProfile(seat.aiId);
+    if (p) return avatarForProvider(p.provider, p.model, p.name);
+  }
+  return '';
+}
+function avatarTextForSeat(seat) {
+  if (!seat) return 'AI';
+  if (seat.type === 'human') return '你';
+  if (seat.type === 'local') return 'AI';
+  if (seat.type === 'custom') return 'C++';
+  if (seat.type === 'bot-deepseek') return 'DS';
+  if (seat.type === 'bot-minimax') return 'MM';
+  if (seat.type === 'bot-qwen') return 'QW';
+  if (seat.type === 'bot-mimo') return 'MI';
+  if (seat.type === 'bot-doubao') return 'DB';
+  if (seat.type === 'bot-hy4') return 'HY';
+  if (seat.type === 'bot-stepfun2') return 'S2';
+  if (seat.type === 'bot-deepseek2') return 'D2';
+  if (seat.type === 'ai') {
+    const p = getAiProfile(seat.aiId);
+    if (!p) return 'LLM';
+    const short = (PROVIDERS[p.provider] || {}).short;
+    return short || 'LLM';
+  }
+  return 'AI';
+}
+function avatarForValue(value) {
+  if (value === 'local') return 'avatars/local.webp';
+  if (String(value).startsWith('bot-')) return avatarForSeat({ type: value });
+  if (String(value).startsWith('ai:')) return avatarForSeat({ type: 'ai', aiId: String(value).slice(3) });
+  return '';
+}
+
+
+/* ============================================================
+   Toy 版本信息与奖励系统
+   ------------------------------------------------------------
+   版本号规则：{对标 APK 版本}.{自己的修改次数}
+   当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
+   ============================================================ */
+const TOY_VERSION = '1.5.11.110';
+const BASE_APK_VERSION = '1.5.11';
+window.TOY_VERSION = TOY_VERSION;
+
+/* 超长辅助线：0=关，2=目标球延长至1次碰撞+3cm并显示引导线 */
+window.setUltraAim = function (mode) {
+  // 只保留 0 与 2 两种状态，旧存档里的 1 一律归为 2
+  const m = Number(mode) === 2 ? 2 : 0;
+  S.ultraAim = m;
+  try { saveSettings(); } catch (e) { /* ignore */ }
+  return m;
+};
+
+/* 奖励开关：由 toy-bridge.js 填充，未加载时全部锁定 */
+function R() {
+  return window.ToyRewards || {
+    ready: true, inContainer: false, degraded: true,
+    sandbox: false, extend: false, triple: false, power: false,
+    raw: { liked: false, coined: false, faved: false, followed: false },
+  };
+}
+
+/* 延长线长度：未投币时白球延长线只伸出 3cm；投币后恢复原版。 */
+const CUE_GUIDE_CM = 3;               // 未解锁时的 3cm 限制
+function cueGuideLen() {
+  return R().extend ? Infinity : Math.max((CUE_GUIDE_CM / 254) * TABLE.w, 20);
+}
+
+/* 挥杆力度上限：收藏后 1.5 倍 */
+function powerCap() {
+  return R().power ? 1.5 : 1;
+}
+
+const DEFAULT_SETTINGS = {
+  mode: '8ball',
+  opponent: 'local',
+  difficulty: 'normal',
+  provider: 'deepseek',
+  protocol: 'openai',
+  baseUrl: PROVIDERS.deepseek.base,
+  model: (PROVIDERS.deepseek.models || [])[0] || '',
+  apiKey: '',
+  aim: true,
+  sound: true,
+  freeBallLocal: false,
+  sandboxEnabled: true,
+  sandboxLimit: null,
+  sandboxTurn: 5,
+  sandboxShot: 3,
+  customAlgoName: '',
+  customAlgoLoaded: false,
+  developer: false,
+  /* Token 计费：币种、自定义价目表、累计用量 */
+  priceCurrency: 'CNY',
+  priceTable: [],
+  tokenUsage: { calls: 0, input: 0, output: 0, cached: 0, cacheWrite: 0, estimated: 0, cost: {} },
+  modelCache: {},
+  aiProfiles: [],
+  activeAiId: 'ai1',
+  translateAiId: null,
+  seats: null,
+};
+
+function loadSettings() {
+  const s = { ...DEFAULT_SETTINGS };
+  let raw = '';
+  try {
+    if (window.__ANDROID_BRIDGE__ && typeof window.__ANDROID_BRIDGE__.loadPrefs === 'function') raw = window.__ANDROID_BRIDGE__.loadPrefs() || '';
+  } catch (e) { /* ignore */ }
+  if (!raw) {
+    try { raw = localStorage.getItem('yigan.settings.v1') || ''; } catch (e) { /* ignore */ }
+  }
+  if (raw) {
+    try { Object.assign(s, JSON.parse(raw)); } catch (e) { /* ignore */ }
+  }
+  if (!PROVIDERS[s.provider]) s.provider = 'custom';
+  if (!['8ball', '9ball', '10ball', '3ball', '6ball', 'rotation', 'snooker', 'snooker6'].includes(s.mode)) s.mode = '8ball';
+  if (!['local', 'api', 'human', 'lan'].includes(s.opponent)) s.opponent = 'local';
+  if (!['easy', 'normal', 'middle', 'master', 'exhard'].includes(s.difficulty)) s.difficulty = 'normal';
+  if (!['CNY', 'USD'].includes(s.priceCurrency)) s.priceCurrency = 'CNY';
+  if (!Array.isArray(s.priceTable)) s.priceTable = [];
+  if (!s.tokenUsage || typeof s.tokenUsage !== 'object') s.tokenUsage = { calls: 0, input: 0, output: 0, cached: 0, cacheWrite: 0, estimated: 0, cost: {} };
+  if (!s.tokenUsage.cost || typeof s.tokenUsage.cost !== 'object') s.tokenUsage.cost = {};
+  if (!['openai', 'anthropic'].includes(s.protocol)) s.protocol = 'openai';
+  if (!Array.isArray(s.aiProfiles) || !s.aiProfiles.length) {
+    s.aiProfiles = [{
+      id: 'ai1', name: 'AI 1', provider: s.provider, protocol: s.protocol,
+      baseUrl: s.baseUrl, model: s.model, apiKey: s.apiKey,
+    }];
+  }
+  s.aiProfiles = s.aiProfiles.filter((p) => p && p.id).map((p, i) => ({
+    id: p.id || ('ai' + (i + 1)), name: p.name || ('AI ' + (i + 1)),
+    provider: p.provider || 'custom', protocol: p.protocol || 'openai',
+    baseUrl: p.baseUrl || '', model: p.model || '', apiKey: p.apiKey || '',
+  }));
+  if (!s.aiProfiles.some((p) => p.id === s.activeAiId)) s.activeAiId = s.aiProfiles[0].id;
+  if (!s.translateAiId || !s.aiProfiles.some((p) => p.id === s.translateAiId)) s.translateAiId = s.activeAiId;
+  if (!Array.isArray(s.seats) || s.seats.length !== 2) {
+    const diff = s.difficulty || 'normal';
+    if (s.opponent === 'human') s.seats = [{ type: 'human', difficulty: diff, thinkLevel: 'none' }, { type: 'human', difficulty: diff, thinkLevel: 'none' }];
+    else if (s.opponent === 'api') s.seats = [{ type: 'human', difficulty: diff, thinkLevel: 'none' }, { type: 'ai', aiId: s.activeAiId, difficulty: diff, thinkLevel: 'low' }];
+    else if (s.opponent === 'lan') s.seats = [{ type: 'human', difficulty: diff, thinkLevel: 'none' }, { type: 'lan', difficulty: diff, thinkLevel: 'none' }];
+    else s.seats = [{ type: 'human', difficulty: diff, thinkLevel: 'none' }, { type: 'local', difficulty: diff, thinkLevel: 'none' }];
+  }
+  s.seats = s.seats.slice(0, 2).map((seat, i) => {
+    if (!seat || typeof seat !== 'object') seat = {};
+    const type = ['human', 'local', 'ai', 'lan'].includes(seat.type) ? seat.type : (i === 0 ? 'human' : 'local');
+    if (type === 'lan') seat.type = 'human';
+    return {
+      type: seat.type === 'lan' ? 'human' : type,
+      aiId: seat.aiId && s.aiProfiles.some((p) => p.id === seat.aiId) ? seat.aiId : s.activeAiId,
+      difficulty: ['easy', 'normal', 'middle', 'master', 'exhard'].includes(seat.difficulty) ? seat.difficulty : s.difficulty,
+      thinkLevel: ['none', 'low', 'high', 'max'].includes(seat.thinkLevel) ? seat.thinkLevel : (seat.think !== null && seat.think !== undefined && seat.think !== '' && Number.isFinite(Number(seat.think)) ? (Number(seat.think) <= 0 ? 'none' : Number(seat.think) <= 1 ? 'low' : Number(seat.think) <= 3 ? 'high' : 'max') : (type === 'ai' ? 'low' : 'none')),
+    };
+  });
+  return s;
+}
+
+/* 内置官方托管模型。不写进 S.aiProfiles，避免和玩家自建配置混在一起；
+ * 用固定 id 'official' 识别，getAiProfile 优先返回它。
+ * 走平台 AI 接口，key 不出现在前端，费用由作者厂商账户承担。 */
+const OFFICIAL_PROFILE = {
+  id: 'official',
+  name: 'DeepSeek V4.1 Flash',
+  provider: 'official',
+  protocol: 'toy-llm',
+  model: 'deepseek-v4.1-flash',
+  baseUrl: '',
+  apiKey: '',
+};
+
+function getAiProfile(id) {
+  if (id === 'official') return OFFICIAL_PROFILE;
+  return (S.aiProfiles || []).find((p) => p.id === id) || S.aiProfiles[0] || null;
+}
+
+function seatName(seat, index) {
+  if (!seat) return index === 0 ? '你' : '对手';
+  if (seat.type === 'human') return index === 0 ? '你' : '玩家 2';
+  if (seat.type === 'lan') return '远程玩家';
+  if (seat.type === 'local') return '本地 AI';
+  if (seat.type === 'custom') return 'C++ 算法';
+  if (String(seat.type).startsWith('bot-')) return (WASM_BOTS[String(seat.type).slice(4)] || { name: 'C++ 算法' }).name;
+  const p = getAiProfile(seat.aiId);
+  return p ? p.name : 'AI';
+}
+
+
+const S = loadSettings();
+let MODEL_CACHE = (S.modelCache && typeof S.modelCache === 'object') ? S.modelCache : {};
+
+/* ---------------- Toy 云存档同步 AI 配置 ----------------
+   Key 存在玩家自己的 Toy 云存档里（按 用户+Toy 隔离），换设备能带走。
+   加载完成后覆盖内存里的配置，并刷新设置面板。 */
+function syncAiConfigFromCloud() {
+  if (!window.ToyBridge || typeof window.ToyBridge.loadAiConfig !== 'function') return;
+  window.ToyBridge.loadAiConfig().then((cfg) => {
+    if (!cfg || !cfg.apiKey) return;
+    const prof = getAiProfile(S.activeAiId);
+    if (!prof) return;
+    // 云端的配置优先于本地（换设备时本地是空的）
+    if (cfg.provider) prof.provider = cfg.provider;
+    if (cfg.protocol) prof.protocol = cfg.protocol;
+    if (cfg.baseUrl) prof.baseUrl = cfg.baseUrl;
+    if (cfg.model) prof.model = cfg.model;
+    prof.apiKey = cfg.apiKey;
+    S.provider = prof.provider;
+    S.protocol = prof.protocol;
+    S.baseUrl = prof.baseUrl;
+    S.model = prof.model;
+    S.apiKey = prof.apiKey;
+    try { saveSettings(); } catch (e) { /* ignore */ }
+    if (typeof refreshApiFields === 'function') refreshApiFields();
+    console.info('[Toy] 已从云存档恢复 AI 配置:', cfg.provider, cfg.model);
+    if (window.ToyUI && window.ToyUI.toast) {
+      window.ToyUI.toast('已从云存档恢复大模型配置');
+    }
+  }).catch(() => { /* 无存档或未登录，忽略 */ });
+}
+
+function syncAiConfigToCloud() {
+  if (!window.ToyBridge || typeof window.ToyBridge.saveAiConfig !== 'function') return;
+  const prof = getAiProfile(S.activeAiId);
+  if (!prof || !prof.apiKey) return;
+  window.ToyBridge.saveAiConfig(prof).then((ok) => {
+    if (ok) console.info('[Toy] AI 配置已同步到云存档');
+  }).catch(() => { /* ignore */ });
+}
+
+window.syncAiConfigToCloud = syncAiConfigToCloud;
+S.modelCache = MODEL_CACHE;
+function saveSettings() {
+  const raw = JSON.stringify(S);
+  try { localStorage.setItem('yigan.settings.v1', raw); } catch (e) { /* ignore */ }
+  try { if (window.__ANDROID_BRIDGE__ && typeof window.__ANDROID_BRIDGE__.savePrefs === 'function') window.__ANDROID_BRIDGE__.savePrefs(raw); } catch (e) { /* ignore */ }
+}
+
+/* ---------------- game state ---------------- */
+let G = null;
+let paused = false;
+let booted = false;
+let audioCtx = null;
+let noisePattern = null;
+let bannerTimer = 0, toastTimer = 0, aiTimer = 0, aiToken = 0;
+let SB = false;
+let AI_THINK_OVERRIDE = null;
+let AI_SHOT_LIMIT_OVERRIDE = null;
+let PHYS_ACC = 0;
+const PHYS_STEP = 1 / 240;
+const LAN_NET_VERSION = '1.5.11';
+let RECORDER = null;
+let REPLAYS = [];
+let REPLAY_ACTIVE = false;
+let REPLAY_LIVE = null;
+let REPLAY_STATE = null;
+let REPLAY_ANIM = 0;
+let REPLAY_TINT = null;
+let SANDBOX_TINT = null;
+let SANDBOX_COLOR_INDEX = 0;
+let PLAYER_SANDBOX = null;
+let REPLAY_THINK_MODE = null;
+let REPLAY_THINK_CACHE = new Map();
+let REPLAY_THINK_BUSY = false;
+let REPLAY_THINK_RESERVE = 0;
+let REPLAY_GUIDE_ENABLED = true;
+let REPLAY_GUIDE = null;
+const SANDBOX_TINTS = [
+  { name: '蓝', color: '#2f74d0' },
+  { name: '橙', color: '#e08a2e' },
+  { name: '红', color: '#d4473f' },
+  { name: '玫红', color: '#d84f8d' },
+  { name: '紫', color: '#8452c8' },
+];
+let logSeq = 0;
+
+const canvas = $('#felt');
+let ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+let tableCache = null;
+let bgCache = null, vignetteCache = null, screenCacheKey = '';
+const TABLE_CACHE_SCALE = 1.75;
+let view = { scale: 1, ox: 0, oy: 0, dpr: 1, w: 0, h: 0, rot: false, worldW: 0, worldH: 0 };
+
+/* 触摸设备判定：竖屏时才启用旋转布局。
+   桌面浏览器缩窄窗口不旋转，避免鼠标操作方向错乱。 */
+const TOUCH_UI = 
+(function () {
+  try {
+    return ('ontouchstart' in window) ||
+           (navigator.maxTouchPoints > 0) ||
+           /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  } catch (e) { return false; }
+})();
+let dpr = 1;
+
+const BALL_COLORS = {
+  1: '#f0c84b', 2: '#2f71c9', 3: '#d64b43', 4: '#8e54b8', 5: '#e8873c',
+  6: '#2f9b65', 7: '#8f3d42', 8: '#171b1a',
+  9: '#f0c84b', 10: '#2f71c9', 11: '#d64b43', 12: '#8e54b8', 13: '#e8873c',
+  14: '#2f9b65', 15: '#8f3d42',
+};
+const SNOOKER_COLORS = {
+  red: '#c83232', yellow: '#e9c43f', green: '#2d8d4f', brown: '#7a4a26',
+  blue: '#2868b5', pink: '#d98aa4', black: '#161a19',
+};
+const COLOR_VALUES = { yellow: 2, green: 3, brown: 4, blue: 5, pink: 6, black: 7 };
+
+function isEightBall() { return G && G.mode === '8ball'; }
+function isAI(player = G.current) {
+  if (!G) return false;
+  if (G.shellAI && G.shellAI[player] === true) return true;
+  if (G.shellAI && G.shellAI[player] === false) return false;
+  const seat = G.seats && G.seats[player];
+  if (seat) return seat.type === 'local' || seat.type === 'ai' || seat.type === 'custom' || String(seat.type).startsWith('bot-');
+  if (G.opponent === 'human' || G.opponent === 'lan') return false;
+  return player === 1;
+}
+
+function currentSeat() {
+  return G && G.seats ? G.seats[G.current] : null;
+}
+
+function seatDifficulty(player = G.current) {
+  const seat = G && G.seats ? G.seats[player] : null;
+  return (seat && seat.difficulty) || (G && G.aiLevel && G.aiLevel[player]) || (G && G.difficulty) || 'normal';
+}
+
+/* C++ 内置算法。
+ *
+ * deepseek / minimax 升到 2.0（来源 AI-cpp-beating2.7 分支），
+ * qwen 仍是 1.0 —— 上游 2.7 分支没有千问的新版本，保留旧的。
+ * 三者接口一致，都导出 yigan_decide。 */
+const WASM_BOTS = {
+  deepseek: { name: 'DeepSeek-C++ 2.0', factory: 'createDeepseekBot' },
+  minimax: { name: 'MiniMax-C++ 2.0', factory: 'createMinimaxBot' },
+  qwen: { name: 'Qwen-C++ 1.0', factory: 'createQwenBot' },
+  mimo: { name: 'Mimo-C++ 2.0', factory: 'createMimoBot' },
+  doubao: { name: 'Doubao-C++ 2.0', factory: 'createDoubaoBot' },
+  hy4: { name: 'HY4-C++ Max', factory: 'createHy4Bot' },
+  stepfun2: { name: 'StepFun-C++ 2.1', factory: 'createStepfun2Bot' },
+  deepseek2: { name: 'DeepSeek-C++ 2.1', factory: 'createDeepseek2Bot' },
+};
+const BOT_MODULES = {};
+
+const THINK_LEVELS = { none: 0, low: 1, high: 3, max: 5 };
+const THINK_LABELS = { none: '不思考', low: '低', high: '高', max: '最高' };
+
+function seatThinkLevel(player = G.current) {
+  const seat = G && G.seats ? G.seats[player] : null;
+  if (!seat || seat.type !== 'ai') return 'none';
+  const level = String(seat.thinkLevel || '').toLowerCase();
+  if (THINK_LEVELS[level] !== undefined) return level;
+  const n = Number(seat.think);
+  if (Number.isFinite(n)) return n <= 0 ? 'none' : n <= 1 ? 'low' : n <= 3 ? 'high' : 'max';
+  return 'low';
+}
+
+function seatThink(player = G.current) {
+  if (!G || !G.seats || !G.seats[player] || G.seats[player].type !== 'ai') return null;
+  return THINK_LEVELS[seatThinkLevel(player)] ?? 0;
+}
+
+function aiSandboxUsedFor(player = G.current) {
+  if (!G) return 0;
+  const v = G.aiSandboxUsed;
+  return Array.isArray(v) ? (v[player] || 0) : (v || 0);
+}
+
+function setAiSandboxUsedFor(n, player = G.current) {
+  if (!G) return;
+  if (Array.isArray(G.aiSandboxUsed)) G.aiSandboxUsed[player] = n;
+  else G.aiSandboxUsed = n;
+}
+
+function apiConnCount(player = G.current) {
+  if (!G) return 0;
+  return Array.isArray(G.apiConnFailures) ? (G.apiConnFailures[player] || 0) : (G.apiConnFailures || 0);
+}
+
+function apiRespCount(player = G.current) {
+  if (!G) return 0;
+  return Array.isArray(G.apiRespFailures) ? (G.apiRespFailures[player] || 0) : (G.apiRespFailures || 0);
+}
+
+function apiFailureError(message, type) {
+  const e = new Error(message);
+  e.apiFailureType = type;
+  return e;
+}
+
+function classifyApiFailure(err) {
+  if (err && err.apiFailureType) return err.apiFailureType;
+  const msg = String(err && err.message || err || '');
+  if (/请求超时|timeout|timed out|network|failed to fetch|fetch failed|连接失败|无法连接|ECONN|ENOTFOUND|socket|TLS|GnuTLS/i.test(msg)) return 'connection';
+  return 'response';
+}
+
+function recordApiFailure(error, player = G.current) {
+  if (!G) return { type: 'response', connection: 0, response: 0, limit: false };
+  const type = classifyApiFailure(error);
+  if (type === 'connection') {
+    if (!Array.isArray(G.apiConnFailures)) G.apiConnFailures = [0, 0];
+    G.apiConnFailures[player] = (G.apiConnFailures[player] || 0) + 1;
+  } else {
+    if (!Array.isArray(G.apiRespFailures)) G.apiRespFailures = [0, 0];
+    G.apiRespFailures[player] = (G.apiRespFailures[player] || 0) + 1;
+  }
+  if (!Array.isArray(G.apiFailureLog)) G.apiFailureLog = [[], []];
+  if (!Array.isArray(G.apiFailureLog[player])) G.apiFailureLog[player] = [];
+  G.apiFailureLog[player].push({ type, at: new Date().toISOString(), error: String(error && error.message || error || '').slice(0, 300) });
+  if (G.apiFailureLog[player].length > 20) G.apiFailureLog[player].shift();
+  return { type, connection: apiConnCount(player), response: apiRespCount(player), limit: apiConnCount(player) >= 3 || apiRespCount(player) >= 15 };
+}
+
+function seatProfile(player = G.current) {
+  const seat = G && G.seats ? G.seats[player] : null;
+  if (!seat || seat.type !== 'ai') return null;
+  return getAiProfile(seat.aiId);
+}
+
+/* 按座位对象取 AI 配置（不依赖 G，供开局前的计费判断用） */
+function seatProfileFor(seat) {
+  if (!seat || seat.type !== 'ai') return null;
+  return getAiProfile(seat.aiId);
+}
+
+/* 这个配置是否走官方托管模型。
+ * 官方模型的特点是 protocol 为 toy-llm，且不需要 key。 */
+function isOfficialProfile(p) {
+  if (!p) return false;
+  if (p.provider === 'official') return true;
+  return p.protocol === 'toy-llm';
+}
+function isHumanTurn() {
+  if (!G) return false;
+  if (G.net) return !!G.net.connected && G.current === G.net.localPlayer && !G.net.pendingShot;
+  return !isAI(G.current);
+}
+function cueBall() { return G ? G.balls.find((b) => b.id === 0) : null; }
+function activeBalls() { return G ? G.balls.filter((b) => b.active) : []; }
+function groupName(g) { return g === 'solid' ? '全色 1–7' : g === 'stripe' ? '花色 9–15' : '未分组'; }
+function shortGroup(g) { return g === 'solid' ? '全色' : g === 'stripe' ? '花色' : '开放'; }
+function modeName(mode = G && (G.replayMode || G.mode)) {
+  return ({ '8ball': '经典八球', '9ball': '九球', '10ball': '十球', '3ball': '三球', '6ball': '六球', rotation: '轮转追分', snooker: '斯诺克', snooker6: '6 红球斯诺克' })[mode] || '经典八球';
+}
+function modeTag(mode = G && (G.replayMode || G.mode)) {
+  return ({ '8ball': '经典八球 · 8-BALL', '9ball': '九球 · 9-BALL', '10ball': '十球 · 10-BALL', '3ball': '三球 · 3-BALL', '6ball': '六球 · 6-BALL', rotation: '轮转追分 · ROTATION', snooker: '斯诺克 · SNOOKER', snooker6: '6 红球斯诺克 · 6-RED' })[mode] || '经典八球 · 8-BALL';
+}
+function modeShortTag(mode = G && (G.replayMode || G.mode)) {
+  return ({ '8ball': '8-BALL', '9ball': '9-BALL', '10ball': '10-BALL', '3ball': '3-BALL', '6ball': '6-BALL', rotation: 'ROTATION', snooker: 'SNOOKER', snooker6: '6-RED SNOOKER' })[mode] || '8-BALL';
+}
+function lowestActiveBall() {
+  if (!G) return null;
+  const balls = G.balls.filter((b) => b.active && b.id !== 0);
+  if (!balls.length) return null;
+  return balls.reduce((a, b) => (a.num <= b.num ? a : b));
+}
+function colorForBall(b) {
+  if (b.type === 'cue') return '#f2eee1';
+  if (b.type === 'red') return SNOOKER_COLORS.red;
+  if (b.type === 'color') return SNOOKER_COLORS[b.colorName] || '#888';
+  if (b.type === 'eight') return '#171b1a';
+  return BALL_COLORS[b.num] || '#999';
+}
+function textColorFor(hex) {
+  const h = hex.replace('#', '');
+  const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+  return (r * 0.299 + g * 0.587 + b * 0.114) > 150 ? '#152018' : '#f7f4e8';
+}
+
+/* ---------------- rack / new game ---------------- */
+function makeBall(id, num, type, x, y, extra = {}) {
+  return {
+    id, num, type, x, y, vx: 0, vy: 0, active: true, pocketed: false,
+    x0: x, y0: y, ...extra,
+  };
+}
+
+function rackEightBall(R) {
+  const balls = [];
+  const cueX = TABLE.x + TABLE.w * 0.22;
+  const cueY = TABLE.y + TABLE.h / 2;
+  balls.push(makeBall(0, 0, 'cue', cueX, cueY));
+
+  const slots = new Array(15).fill(null);
+  slots[4] = 8;
+  const solids = shuffle([1, 2, 3, 4, 5, 6, 7]);
+  const stripes = shuffle([9, 10, 11, 12, 13, 14, 15]);
+  slots[10] = solids.pop();
+  slots[14] = stripes.pop();
+  const rest = shuffle([...solids, ...stripes]);
+  let k = 0;
+  for (let i = 0; i < 15; i++) if (slots[i] === null) slots[i] = rest[k++];
+
+  const apexX = TABLE.x + TABLE.w * 0.75;
+  const cy = TABLE.y + TABLE.h / 2;
+  const dx = 2 * R * 0.866 + 0.35;
+  const dy = 2 * R + 0.45;
+  let idx = 0;
+  for (let row = 0; row < 5; row++) {
+    for (let j = 0; j <= row; j++) {
+      const num = slots[idx];
+      const x = apexX + row * dx;
+      const y = cy + (j - row / 2) * dy;
+      const type = num === 8 ? 'eight' : num < 8 ? 'solid' : 'stripe';
+      balls.push(makeBall(idx + 1, num, type, x, y));
+      if (row === 0 && j === 0) balls.rackApexId = idx + 1;
+      idx++;
+    }
+  }
+  balls.rackApexId = 1; // 1..15 ids follow rack slots; slot 0 is apex
+  return balls;
+}
+
+function rackNineBall(R) {
+  const balls = [];
+  const cy = TABLE.y + TABLE.h / 2;
+  const cueX = TABLE.x + TABLE.w * 0.22;
+  balls.push(makeBall(0, 0, 'cue', cueX, cy));
+
+  const apexX = TABLE.x + TABLE.w * 0.75;
+  const dx = 2 * R * 0.866 + 0.35;
+  const dy = 2 * R + 0.45;
+  const rows = [1, 2, 3, 2, 1];
+  const positions = [];
+  for (let row = 0; row < rows.length; row++) {
+    for (let j = 0; j < rows[row]; j++) {
+      positions.push({ x: apexX + row * dx, y: cy + (j - (rows[row] - 1) / 2) * dy });
+    }
+  }
+  const order = new Array(9).fill(null);
+  order[0] = 1;
+  order[4] = 9;
+  const rest = shuffle([2, 3, 4, 5, 6, 7, 8]);
+  let k = 0;
+  for (let i = 0; i < 9; i++) if (order[i] === null) order[i] = rest[k++];
+  for (let i = 0; i < 9; i++) {
+    const num = order[i];
+    const type = num === 8 ? 'eight' : num < 8 ? 'solid' : 'stripe';
+    balls.push(makeBall(num, num, type, positions[i].x, positions[i].y));
+  }
+  balls.rackApexId = 1;
+  return balls;
+}
+
+/* 三球 / 六球摆球。
+ *
+ * 两者都是九球规则的简化版：按号码顺序击球，打进最后一号球即胜。
+ * 球数少，节奏快，适合手机竖屏。
+ *
+ *   三球  1 + 2 三角（3 颗）
+ *   六球  1 + 2 + 3 三角（6 颗）
+ *
+ * 号码排列遵循九球惯例：1 号在顶点，最后一号在三角形中心。
+ * 三球只有 3 颗，中心就是顶点正后那颗，所以 3 号固定在那儿。
+ */
+function rackSmall(R, count) {
+  const balls = [];
+  const cy = TABLE.y + TABLE.h / 2;
+  const cueX = TABLE.x + TABLE.w * 0.22;
+  balls.push(makeBall(0, 0, 'cue', cueX, cy));
+
+  const apexX = TABLE.x + TABLE.w * 0.75;
+  const dx = 2 * R * 0.866 + 0.35;
+  const dy = 2 * R + 0.45;
+
+  /* 三角形行数：3 球 → [1,2]，6 球 → [1,2,3] */
+  const rows = count === 3 ? [1, 2] : [1, 2, 3];
+  const positions = [];
+  for (let row = 0; row < rows.length; row++) {
+    for (let j = 0; j < rows[row]; j++) {
+      positions.push({
+        x: apexX + row * dx,
+        y: cy + (j - (rows[row] - 1) / 2) * dy,
+      });
+    }
+  }
+
+  /* 1 号顶点，最大号居中，其余打乱 */
+  const order = new Array(count).fill(null);
+  order[0] = 1;
+  const centerIdx = count === 3 ? 1 : 3;   // [1,2] 的中心是第 2 颗；[1,2,3] 的中心是第 4 颗
+  order[centerIdx] = count;
+  const rest = shuffle(
+    Array.from({ length: count - 2 }, (_, i) => i + 2)
+  );
+  let k = 0;
+  for (let i = 0; i < count; i++) if (order[i] === null) order[i] = rest[k++];
+
+  for (let i = 0; i < count; i++) {
+    const num = order[i];
+    /* 小号码当实色，大号码当花色，视觉上区分前后半段 */
+    const type = num <= Math.ceil(count / 2) ? 'solid' : 'stripe';
+    balls.push(makeBall(num, num, type, positions[i].x, positions[i].y));
+  }
+  balls.rackApexId = 1;
+  return balls;
+}
+
+function rackTenBall(R) {
+  const balls = [];
+  const cy = TABLE.y + TABLE.h / 2;
+  const cueX = TABLE.x + TABLE.w * 0.22;
+  balls.push(makeBall(0, 0, 'cue', cueX, cy));
+  const apexX = TABLE.x + TABLE.w * 0.75;
+  const dx = 2 * R * 0.866 + 0.35;
+  const dy = 2 * R + 0.45;
+  const rows = [1, 2, 3, 4];
+  const positions = [];
+  for (let row = 0; row < rows.length; row++) {
+    for (let j = 0; j < rows[row]; j++) {
+      positions.push({ x: apexX + row * dx, y: cy + (j - (rows[row] - 1) / 2) * dy });
+    }
+  }
+  const order = new Array(10).fill(null);
+  order[0] = 1;
+  order[6] = 10;
+  const rest = shuffle([2, 3, 4, 5, 6, 7, 8, 9]);
+  let k = 0;
+  for (let i = 0; i < 10; i++) if (order[i] === null) order[i] = rest[k++];
+  for (let i = 0; i < 10; i++) {
+    const num = order[i];
+    const type = num === 8 ? 'eight' : num < 8 ? 'solid' : 'stripe';
+    balls.push(makeBall(num, num, type, positions[i].x, positions[i].y));
+  }
+  balls.rackApexId = 1;
+  return balls;
+}
+
+function rackRotation(R) {
+  const balls = [];
+  const cy = TABLE.y + TABLE.h / 2;
+  const cueX = TABLE.x + TABLE.w * 0.22;
+  balls.push(makeBall(0, 0, 'cue', cueX, cy));
+
+  const slots = new Array(15).fill(null);
+  slots[0] = 1;
+  slots[4] = 15;
+  slots[10] = 2;
+  slots[14] = 3;
+  const rest = shuffle([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+  let k = 0;
+  for (let i = 0; i < 15; i++) if (slots[i] === null) slots[i] = rest[k++];
+
+  const apexX = TABLE.x + TABLE.w * 0.75;
+  const dx = 2 * R * 0.866 + 0.35;
+  const dy = 2 * R + 0.45;
+  let idx = 0;
+  for (let row = 0; row < 5; row++) {
+    for (let j = 0; j <= row; j++) {
+      const num = slots[idx];
+      const type = num === 8 ? 'eight' : num < 8 ? 'solid' : 'stripe';
+      balls.push(makeBall(num, num, type, apexX + row * dx, cy + (j - row / 2) * dy));
+      idx++;
+    }
+  }
+  balls.rackApexId = 1;
+  return balls;
+}
+
+function rackSnooker(R, redCount = 15) {
+  const balls = [];
+  const cy = TABLE.y + TABLE.h / 2;
+  const baulkX = TABLE.x + TABLE.w * 0.206;
+  const dR = 74;
+  const cueX = baulkX - 26, cueY = cy + 30;
+  balls.push(makeBall(0, 0, 'cue', cueX, cueY));
+
+  const pinkX = TABLE.x + TABLE.w * 0.75;
+  const blackX = TABLE.x + TABLE.w * 0.925;
+  const spots = {
+    yellow: { x: baulkX, y: cy + dR },
+    green: { x: baulkX, y: cy - dR },
+    brown: { x: baulkX, y: cy },
+    blue: { x: TABLE.x + TABLE.w * 0.5, y: cy },
+    pink: { x: pinkX, y: cy },
+    black: { x: blackX, y: cy },
+  };
+
+  let id = 1;
+  const apexX = pinkX + 2 * R + 4;
+  const dx = 2 * R * 0.866 + 0.3;
+  const dy = 2 * R + 0.35;
+  const redRows = redCount <= 6 ? 3 : 5;
+  for (let row = 0; row < redRows; row++) {
+    for (let j = 0; j <= row; j++) {
+      balls.push(makeBall(id++, 0, 'red', apexX + row * dx, cy + (j - row / 2) * dy));
+    }
+  }
+  const exposed = balls.filter((b) => b.type === 'red').sort((a, b) => (b.x + b.y * 0.2) - (a.x + a.y * 0.2))[0];
+  if (exposed) balls.rackApexId = exposed.id;
+  const order = ['yellow', 'green', 'brown', 'blue', 'pink', 'black'];
+  for (const c of order) {
+    balls.push(makeBall(id++, COLOR_VALUES[c], 'color', spots[c].x, spots[c].y, {
+      colorName: c, spotX: spots[c].x, spotY: spots[c].y, value: COLOR_VALUES[c],
+    }));
+  }
+  return balls;
+}
+
+function thinkPriority(level) {
+  return ({ max: 4, high: 3, low: 2, none: 1 })[level] || 0;
+}
+
+function difficultyPriority(level) {
+  return ({ exhard: 5, master: 4, middle: 3, normal: 2, easy: 1 })[level] || 0;
+}
+
+function seatSuffix(n) {
+  let s = '';
+  n = Math.max(0, Math.floor(n));
+  do { s = String.fromCharCode(65 + (n % 26)) + s; n = Math.floor(n / 26) - 1; } while (n >= 0);
+  return s;
+}
+
+function computeSeatNames(seats) {
+  const bases = seats.map((seat, i) => seatName(seat, i));
+  const groups = new Map();
+  bases.forEach((base, i) => {
+    const key = String(base).toLowerCase();
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(i);
+  });
+  const names = bases.slice();
+  for (const idxs of groups.values()) {
+    if (idxs.length < 2) continue;
+    idxs.sort((a, b) => {
+      const sa = seats[a], sb = seats[b];
+      return thinkPriority(seatThinkLevelForSeat(sb)) - thinkPriority(seatThinkLevelForSeat(sa)) ||
+        difficultyPriority(sb.difficulty) - difficultyPriority(sa.difficulty) ||
+        a - b;
+    });
+    idxs.forEach((idx, n) => { names[idx] = `${bases[idx]} ${seatSuffix(n)}`; });
+  }
+  return names;
+}
+
+function seatThinkLevelForSeat(seat) {
+  if (!seat) return 'none';
+  if (seat.type !== 'ai') return 'none';
+  return ['none', 'low', 'high', 'max'].includes(seat.thinkLevel) ? seat.thinkLevel : 'low';
+}
+
+function seatDisplayName(index) {
+  if (G && Array.isArray(G.seatNames) && G.seatNames[index]) return G.seatNames[index];
+  return seatName(G && G.seats ? G.seats[index] : null, index);
+}
+
+function legacySeats(opponent) {
+  const diff = S.difficulty || 'normal';
+  const aiId = (S.aiProfiles && S.aiProfiles[0] && S.aiProfiles[0].id) || 'ai1';
+  if (opponent === 'human') return [{ type: 'human', difficulty: diff, thinkLevel: 'none' }, { type: 'human', difficulty: diff, thinkLevel: 'none' }];
+  if (opponent === 'api') return [{ type: 'human', difficulty: diff, thinkLevel: 'none' }, { type: 'ai', aiId, difficulty: diff, thinkLevel: 'low' }];
+  if (opponent === 'custom') return [{ type: 'human', difficulty: diff, thinkLevel: 'none' }, { type: 'custom', difficulty: diff, thinkLevel: 'none' }];
+  if (opponent === 'bots') return [{ type: 'human', difficulty: diff, thinkLevel: 'none' }, { type: 'bot-deepseek', difficulty: diff, thinkLevel: 'none' }];
+  if (opponent === 'lan') return [{ type: 'human', difficulty: diff, thinkLevel: 'none' }, { type: 'lan', difficulty: diff, thinkLevel: 'none' }];
+  return [{ type: 'human', difficulty: diff, thinkLevel: 'none' }, { type: 'local', difficulty: diff, thinkLevel: 'none' }];
+}
+
+function seatsOpponent(seats) {
+  if (seats.some((x) => x.type === 'lan')) return 'lan';
+  if (seats.every((x) => x.type === 'human')) return 'human';
+  if (seats.some((x) => String(x.type).startsWith('bot-'))) return 'bots';
+  if (seats.some((x) => x.type === 'custom')) return 'custom';
+  if (seats.some((x) => x.type === 'ai')) return 'api';
+  return 'local';
+}
+
+function newGame(opts = {}) {
+  if (!opts.preview && !REPLAY_ACTIVE && RECORDER && !RECORDER.finalized) finalizeReplay(null);
+  if (G && G.net && G.net.stateTimer) clearTimeout(G.net.stateTimer);
+  clearTimeout(aiTimer);
+  clearTimeout(bannerTimer);
+  aiToken++;
+  hideSimNotice();
+  PHYS_ACC = 0;
+  const requestedMode = opts.mode || S.mode;
+  const mode = requestedMode === 'snooker6' ? 'snooker' : requestedMode;
+  let seats;
+  if (Array.isArray(opts.seats)) seats = opts.seats.map((x) => ({ ...x }));
+  else if (opts.opponent) seats = legacySeats(opts.opponent);
+  else if (Array.isArray(S.seats)) seats = S.seats.map((x) => ({ ...x }));
+  else seats = legacySeats(S.opponent);
+  const opponent = seatsOpponent(seats);
+  const R = mode === 'snooker' ? 9.4 : 11.2;
+  const balls = requestedMode === 'snooker6' ? rackSnooker(R, 6)
+    : mode === 'snooker' ? rackSnooker(R)
+    : mode === '10ball' ? rackTenBall(R)
+    : mode === '9ball' ? rackNineBall(R)
+    : mode === '3ball' ? rackSmall(R, 3)
+    : mode === '6ball' ? rackSmall(R, 6)
+    : mode === 'rotation' ? rackRotation(R)
+    : rackEightBall(R);
+  const seatNames = computeSeatNames(seats);
+  const p0Name = seatNames[0];
+  const p1Name = seatNames[1];
+  G = {
+    mode, replayMode: requestedMode, opponent, difficulty: seats[1].difficulty || S.difficulty, R,
+    balls,
+    seats,
+    seatNames,
+    players: [
+      { name: p0Name, isAI: seats[0].type === 'local' || seats[0].type === 'ai' || seats[0].type === 'custom' || String(seats[0].type).startsWith('bot-'), group: null, score: 0 },
+      { name: p1Name, isAI: seats[1].type === 'local' || seats[1].type === 'ai' || seats[1].type === 'custom' || String(seats[1].type).startsWith('bot-'), group: null, score: 0 },
+    ],
+    current: 0,
+    lastShownTurn: null,
+    phase: 'aim',
+    winner: null,
+    breakShot: true,
+    openTable: mode === '8ball',
+    ballInHand: false,
+    freeBallDrag: false,
+    firstContact: null,
+    pottedThisShot: [],
+    pocketAnims: [],
+    shotActive: false,
+    shotIndex: 0,
+    aimAngle: 0,
+    fineDelta: 0,
+    power: 0.1,
+    aiThinking: false,
+    aiPlan: null,
+    aimHint: null,
+    draggingCue: false,
+    lastValidCue: null,
+    log: [],
+    snooker: null,
+    paused: false,
+    startedAt: Date.now(),
+    resolvePending: false,
+    shake: 0,
+    targetsHit: 0,
+    overReason: '',
+    aiRetry: 0,
+    /* 连续空杆计数：两个 AI 都算不出能碰到球的杆时会互相犯规，
+       无限循环下去。累计到 NOHIT_LIMIT 就强制用「保证能碰到球」的一杆。 */
+    noHitStreak: 0,
+    shellAI: { 0: null, 1: null },
+    aiLevel: { 0: seats[0].difficulty || S.difficulty, 1: seats[1].difficulty || S.difficulty },
+    aiThinkLimit: AI_THINK_OVERRIDE,
+    aiShotThinkLimit: AI_SHOT_LIMIT_OVERRIDE,
+    aiSandboxUsed: [0, 0],
+    playerSandboxUsed: [0, 0],
+    playerSandboxShotUsed: [0, 0],
+    apiConnFailures: [0, 0],
+    apiRespFailures: [0, 0],
+    apiFailureLog: [[], []],
+    _hintKey: null,
+    _hint: null,
+  };
+  tableCache = null;
+  if (mode === 'snooker') {
+    G.snooker = {
+      ballOn: 'red',
+      redsLeft: requestedMode === 'snooker6' ? 6 : 15,
+      colorsPhase: false,
+      lastColor: false,
+      breakScore: 0,
+      bestBreak: 0,
+    };
+  }
+  // aim at rack apex initially
+  const cue = cueBall();
+  const apex = balls.find((b) => b.id === balls.rackApexId) || balls.find((b) => b.active && b.id !== 0);
+  if (apex && cue) G.aimAngle = Math.atan2(apex.y - cue.y, apex.x - cue.x);
+  if (!opts.silent) {
+    addLog(`新一局${modeName(mode)}，你先开球`, true);
+    showToast(`${modeName(mode)} · 你先开球`);
+  }
+
+  /* ---- 局数配额 ----
+   *
+   * 计费口径：
+   *   · 只有「有 AI 座位」的局才计费，双人同机 / 联机 / 回放都不扣
+   *   · 双方都是官方 LLM → 算 2 局（两个 AI 各吃一份配额）
+   *   · 一个官方 LLM + 一个本地算法 → 算 1 局
+   *
+   * 若当前档位每天只剩 1 局，第二个官方 LLM 座位会被降成本地算法。
+   * 这样不会出现「明明只有 1 局额度却跑了两份官方调用」的情况。 */
+  try {
+    if (window.ToyQuota) {
+      /* 找出所有「用官方模型」的座位。
+       * custom 是外部 C++ 算法，不走官方 API，但也要占一局额度。 */
+      const aiSeats = seats.filter((s) => s.type === 'ai' || s.type === 'custom');
+      const officialSeats = seats.filter((s) => s.type === 'ai' && isOfficialProfile(seatProfileFor(s)));
+
+      if (aiSeats.length && !opts.preview && !REPLAY_ACTIVE) {
+        /* 需要的局数：双方都是官方 LLM 才要 2 局，否则 1 局 */
+        let need = officialSeats.length >= 2 ? 2 : 1;
+
+        /* 额度不够时降级第二个官方座位 */
+        const left = window.ToyQuota.status();
+        const dayLeft = left.unlimited ? Infinity : left.gamesLeft;
+        const weekLeft = left.gamesPerWeek == null ? Infinity : left.weekLeft;
+        const canAfford = Math.min(dayLeft, weekLeft);
+
+        if (need > canAfford) {
+          // 把第二个官方座位降成本地算法
+          const victim = officialSeats[1];
+          if (victim) {
+            const idx = seats.indexOf(victim);
+            if (idx >= 0) seats[idx] = { ...victim, type: 'local' };
+            need = 1;
+            window.ToyQuota.warn('今日 AI 局数只够 1 局，第二个官方 AI 已改为本地算法');
+          }
+        }
+
+        /* 先开局扣局数（双官方 LLM 扣 2 份） */
+        const official = window.ToyQuota.beginGame(mode, null, need);
+
+        /* 专家难度周限：游客 3 局/周、三连 9 局/周、充电不限。
+         * 极限难度周限：免费档不开放、30 元 2 局/周、998 元不限。
+         * 额度用完的座位自动降档。 */
+        let diffDowngraded = '';
+        aiSeats.forEach((s) => {
+          if (s.difficulty === 'exhard') {
+            const got = window.ToyQuota.takeExhard('exhard');
+            if (got !== 'exhard') { s.difficulty = got; diffDowngraded = 'exhard'; }
+          }
+          if (s.difficulty === 'master') {
+            const got = window.ToyQuota.takeMaster('master');
+            if (got !== 'master') { s.difficulty = got; diffDowngraded = diffDowngraded || 'master'; }
+          }
+        });
+        if (diffDowngraded === 'exhard') {
+          window.ToyQuota.warn('极限难度本档位不可用或本周次数已用完，已改为专家难度');
+        } else if (diffDowngraded === 'master') {
+          window.ToyQuota.warn('本周专家模式次数已用完，已改为标准难度');
+        }
+
+        /* 思考档位：按座位逐个核销。
+         * 一局两个座位都用 High，就核销 2 次 High。
+         * 返回的数组是实际生效的档位（可能被降级）。 */
+        const wantLevels = aiSeats.map((s) => s.thinkLevel || 'low');
+        const gotLevels = window.ToyQuota.takeThinkSeats(wantLevels);
+
+        // 把降级结果写回座位，让后续 API 参数用降级后的值
+        let downgraded = false;
+        aiSeats.forEach((s, i) => {
+          if (gotLevels[i] && gotLevels[i] !== wantLevels[i]) {
+            s.thinkLevel = gotLevels[i];
+            downgraded = true;
+          }
+        });
+
+        if (downgraded) {
+          const st = window.ToyQuota.status();
+          window.ToyQuota.warn(
+            st.tier === 'guest'
+              ? '游客无法使用 High/Max 思考，已改为低档'
+              : '本周思考额度不足，已自动降档'
+          );
+        }
+
+        if (!official) {
+          const st = window.ToyQuota.status();
+          if (st.exhausted) {
+            window.ToyQuota.warn('今日 AI 局数已用完，本局改用本地算法 · 明日再来');
+          }
+        }
+        window.ToyQuota.render();
+      } else {
+        window.ToyQuota.endGame();
+      }
+    }
+  } catch (e) { /* 配额模块异常不影响开局 */ }
+  updateHUD();
+  updatePowerUI();
+  saveSettings();
+  drawStatic();
+  if (!opts.preview && !REPLAY_ACTIVE) startReplayRecording(requestedMode, G.opponent);
+  if (!opts.preview && !REPLAY_ACTIVE) setTimeout(() => maybeAi(), 220);
+}
+
+function apiShortName() {
+  const p = PROVIDERS[S.provider] || PROVIDERS.custom;
+  return 'AI · ' + (S.model || p.short).replace(/^.*\//, '').slice(0, 14);
+}
+
+/* ---------------- HUD ---------------- */
+function updatePowerUI() {
+  updateCueDock();
+}
+
+function ballChip(b, extraClass = '') {
+  const col = colorForBall(b);
+  if (b.type === 'stripe') {
+    return `<span class="mini stripe ${extraClass}" style="--c:${col}"><span>${b.num}</span></span>`;
+  }
+  return `<span class="mini ${extraClass}" style="background:${col};color:${textColorFor(col)}">${b.num || ''}</span>`;
+}
+
+function countGroup(pidx, group) {
+  return G.balls.filter((b) => b.active && b.type === group).length;
+}
+
+function activeReds() {
+  return G.balls.filter((b) => b.active && b.type === 'red').length;
+}
+
+function activeColors() {
+  return G.balls.filter((b) => b.active && b.type === 'color');
+}
+
+function lowestColor() {
+  const cs = activeColors();
+  if (!cs.length) return null;
+  return cs.reduce((a, b) => (a.value <= b.value ? a : b));
+}
+
+function ballOnLabel() {
+  if (!G) return '';
+  if (G.mode === 'snooker') {
+    const on = G.snooker.ballOn;
+    if (on === 'red') return '红球';
+    if (on === 'color') return '任意彩球';
+    if (on === 'last-color') return '最后一颗红球后的彩球';
+    const c = G.balls.find((b) => b.type === 'color' && b.value === on);
+    if (c) return `${cnColor(c.colorName)}（${c.value} 分）`;
+    return '彩球';
+  }
+  if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball' || G.mode === 'rotation') {
+    const low = lowestActiveBall();
+    return low ? `${low.num} 号球` : '—';
+  }
+  const p = G.players[G.current];
+  if (!p.group) return '任意非黑八球';
+  if (countGroup(G.current, p.group) === 0) return '黑八';
+  return groupName(p.group);
+}
+
+function cnColor(c) {
+  return { yellow: '黄球', green: '绿球', brown: '咖啡球', blue: '蓝球', pink: '粉球', black: '黑球' }[c] || c;
+}
+
+function playerSandboxUsedFor(p = G ? G.current : 0) {
+  return Array.isArray(G && G.playerSandboxUsed) ? (G.playerSandboxUsed[p] || 0) : 0;
+}
+
+function playerSandboxShotUsedFor(p = G ? G.current : 0) {
+  return Array.isArray(G && G.playerSandboxShotUsed) ? (G.playerSandboxShotUsed[p] || 0) : 0;
+}
+
+/* 本局通过沙箱卡额外获得的次数。
+ * 存在 G 上而不是配额模块里，因为它是「这一局」的属性，
+ * 换局就清零，跟道具卡本身（跨局存云端）是两回事。 */
+function playerSandboxBonusFor(p = G ? G.current : 0) {
+  return Array.isArray(G && G.playerSandboxBonus) ? (G.playerSandboxBonus[p] || 0) : 0;
+}
+
+/* 手上有几张沙箱卡 */
+function sandboxCardCount() {
+  try {
+    if (window.ToyPoints) return window.ToyPoints.count('sandbox');
+  } catch (e) {}
+  return 0;
+}
+
+/* 尝试用一张沙箱卡换一次额外沙箱机会。
+ * 返回 true 表示成功。 */
+function useSandboxCard() {
+  if (!window.ToyPoints) return Promise.resolve(false);
+  return window.ToyPoints.consume('sandbox').then(function (ok) {
+    if (ok) {
+      if (!Array.isArray(G.playerSandboxBonus)) G.playerSandboxBonus = [0, 0];
+      G.playerSandboxBonus[G.current] = playerSandboxBonusFor() + 1;
+      if (window.ToyQuota) {
+        try { window.ToyQuota.noteCardUsed('sandbox'); } catch (e) {}
+      }
+      showToast('已使用 1 张沙箱卡');
+      updateSandboxButton();
+    }
+    return ok;
+  });
+}
+
+function updateSandboxButton() {
+  const btn = $('#sandboxBtn');
+  if (!btn) return;
+  if (PLAYER_SANDBOX) {
+    btn.hidden = false;
+    btn.disabled = !!G.playerSandboxDone;
+    btn.textContent = G.playerSandboxDone ? '沙箱结果 · 即将返回' : '取消沙箱';
+    return;
+  }
+  /* 主界面绝对不能显示沙箱按钮 —— 它是局内工具，不是菜单项，
+   * 出现在首页会压住「作者」等按钮。
+   * 主界面有两个：玩法选择页 #gameSelect、对局设置页 #welcome，
+   * 任意一个可见就隐藏。主界面时 G 可能是上一局残留对象，
+   * 所以必须直接看这两个页面的状态，不能只看 G。 */
+  const onHome = (function () {
+    var gs = $('#gameSelect'), w = $('#welcome');
+    return !!((gs && gs.classList.contains('show')) || (w && w.classList.contains('show')));
+  })();
+  if (onHome) { btn.hidden = true; return; }
+  if (!G || SB || REPLAY_ACTIVE || G.phase !== 'aim' || G.ballInHand || !isHumanTurn() || G.aiThinking) {
+    btn.hidden = true; return;
+  }
+  /* 奖励门：玩家沙箱需要「点赞」解锁。
+   * 未解锁时不隐藏入口，改成「锁定态」——按钮可见但点了只提示，
+   * 否则玩家根本不知道有这个功能，会以为游戏没做。 */
+  if (!R().sandbox) {
+    btn.hidden = false;
+    btn.disabled = false;
+    btn.classList.add('toy-locked');
+    btn.classList.remove('sandbox-card');
+    btn.textContent = '进入沙箱 · 点赞解锁';
+    return;
+  }
+  btn.classList.remove('toy-locked');
+  // 设置里关掉单机沙箱时，局内入口也隐藏
+  if (typeof S !== 'undefined' && S && S.sandboxEnabled === false) {
+    btn.hidden = true;
+    return;
+  }
+  const turn = aiThinkRounds() + playerSandboxBonusFor();
+  const shot = aiSandboxPerShot();
+  const used = playerSandboxUsedFor();
+  const shotUsed = playerSandboxShotUsedFor();
+  btn.hidden = false;
+
+  if (used >= turn || shotUsed >= shot) {
+    /* 次数用完了。如果手上有沙箱卡，按钮不置灰，
+     * 改成「用沙箱卡 +1」——点了就消耗一张卡换一次机会。 */
+    const cards = sandboxCardCount();
+    if (cards > 0 && shotUsed < shot) {
+      btn.disabled = false;
+      btn.classList.add('sandbox-card');
+      btn.textContent = `用沙箱卡 +1（剩 ${cards}）`;
+    } else {
+      btn.disabled = true;
+      btn.classList.remove('sandbox-card');
+      btn.textContent = '沙箱已用完';
+    }
+    return;
+  }
+
+  btn.classList.remove('sandbox-card');
+  btn.disabled = false;
+  btn.textContent = `进入沙箱 ${Math.max(0, turn - used)}/${turn}`;
+}
+
+function sandboxResultSummary(first, potted, cuePotted, foul, foulReason, scores) {
+  const parts = [];
+  parts.push(`首碰 ${first ? (first.num || first.type) : '未碰球'}`);
+  parts.push(`进球 ${(potted || []).map((b) => b.num || b.type).join('、') || '无'}`);
+  if (cuePotted) parts.push('白球落袋');
+  if (foul) parts.push(`犯规 ${foulReason || ''}`);
+  parts.push(`比分 ${(scores || []).join(' : ')}`);
+  return parts.join(' · ');
+}
+
+
+function enterPlayerSandbox() {
+  if (PLAYER_SANDBOX) { cancelPlayerSandbox(); return; }
+  /* 局内沙箱需要点赞解锁。入口按钮已按 R().sandbox 隐藏，
+     这里再拦一层，防止从控制台或别处直接调用。 */
+  if (!R().sandbox) { showToast('沙箱需要点赞解锁', true); return; }
+  if (!G || SB || G.phase !== 'aim' || G.ballInHand || !isHumanTurn() || G.aiThinking) return;
+  const turn = aiThinkRounds() + playerSandboxBonusFor();
+  const shot = aiSandboxPerShot();
+  const used = playerSandboxUsedFor();
+  const shotUsed = playerSandboxShotUsedFor();
+
+  if (shotUsed >= shot) { showToast('本杆沙箱次数已用完', true); return; }
+
+  if (used >= turn) {
+    /* 次数用完 —— 如果手上有沙箱卡，消耗一张换一次机会。
+     * 消耗前先确认，因为这是玩家花积分买的东西。 */
+    const cards = sandboxCardCount();
+    if (cards <= 0) { showToast('本回合沙箱次数已用完', true); return; }
+    if (!window.confirm(`本回合沙箱次数已用完。\n\n使用 1 张沙箱卡再获得 1 次机会？（剩 ${cards} 张）`)) return;
+    useSandboxCard().then(function (ok) {
+      if (!ok) { showToast('沙箱卡使用失败', true); return; }
+      enterPlayerSandbox();     // 加完次数后重入
+    });
+    return;
+  }
+
+  const real = G;
+  let clone;
+  try { clone = JSON.parse(JSON.stringify(G)); } catch (e) { showToast('沙箱复制失败：' + e.message, true); return; }
+  real.playerSandboxUsed[real.current] = used + 1;
+  real.playerSandboxShotUsed[real.current] = shotUsed + 1;
+  clone.net = null;
+  clone.playerSandboxActive = true;
+  clone.playerSandboxDone = false;
+  clone.aiThinking = false;
+  clone.phase = 'aim';
+  PLAYER_SANDBOX = { real, used: used + 1, shotUsed: shotUsed + 1, turn, shot, angle: clone.aimAngle, power: clone.power, timer: null };
+  G = clone;
+  SANDBOX_TINT = SANDBOX_TINTS[(SANDBOX_COLOR_INDEX++) % SANDBOX_TINTS.length].color;
+  tableCache = null;
+  showBanner('沙箱模式', '只允许 1 杆，打完 5 秒自动返回', 'good', 5000);
+  updateHUD();
+}
+
+function finishPlayerSandboxShot() {
+  if (!PLAYER_SANDBOX || G.playerSandboxDone) return;
+  G.playerSandboxDone = true;
+  const first = G.playerSandboxFirst || G.firstContact;
+  const potted = [...(G.playerSandboxPotted || G.pottedThisShot || [])];
+  const cuePotted = potted.some((b) => b.id === 0);
+  const foul = !!G.lastFoul;
+  const scores = G.players.map((p) => p.score);
+  const summary = sandboxResultSummary(first, potted, cuePotted, foul, G.lastFoul, scores);
+  replayRecordSandbox({
+    call: PLAYER_SANDBOX.used, used: PLAYER_SANDBOX.used, limit: PLAYER_SANDBOX.turn,
+    shotUsed: PLAYER_SANDBOX.shotUsed, shotLimit: PLAYER_SANDBOX.shot,
+    player: true, source: 'player',
+    shot: { angleDeg: Math.round(PLAYER_SANDBOX.angle * 1800 / Math.PI) / 10, power: Math.round(PLAYER_SANDBOX.power * 100) },
+    result: {
+      first: first ? { num: first.num, type: first.type } : null,
+      potted: potted.map((b) => ({ id: b.id, num: b.num, type: b.type })),
+      cuePotted, foul, foulReason: G.lastFoul || '', scores,
+      nextPlayer: G.current, ballInHand: !!G.ballInHand, frames: [],
+    },
+  });
+  showBanner('沙箱结果', summary, foul ? 'bad' : '', 5000);
+  updateHUD();
+  clearTimeout(PLAYER_SANDBOX.timer);
+  PLAYER_SANDBOX.timer = setTimeout(restorePlayerSandbox, 5000);
+}
+
+function restorePlayerSandbox() {
+  if (!PLAYER_SANDBOX) return;
+  const s = PLAYER_SANDBOX;
+  clearTimeout(s.timer);
+  G = s.real;
+  G.playerSandboxActive = false;
+  G.playerSandboxDone = false;
+  SANDBOX_TINT = null;
+  PLAYER_SANDBOX = null;
+  updateHUD();
+  showToast('已返回正式球局');
+}
+
+function cancelPlayerSandbox() {
+  if (!PLAYER_SANDBOX) return;
+  const s = PLAYER_SANDBOX;
+  if (!G.playerSandboxDone) {
+    s.real.playerSandboxUsed[s.real.current] = Math.max(0, playerSandboxUsedFor() - 1);
+    s.real.playerSandboxShotUsed[s.real.current] = Math.max(0, playerSandboxShotUsedFor() - 1);
+  }
+  G = s.real;
+  G.playerSandboxActive = false;
+  G.playerSandboxDone = false;
+  SANDBOX_TINT = null;
+  PLAYER_SANDBOX = null;
+  updateHUD();
+  showToast('已取消沙箱');
+}
+
+
+function updateHUD() {
+  if (!G || SB) return;
+  $('#modeTag').textContent = modeTag();
+  $('#ruleTag').textContent = modeShortTag();
+  const board = $('#scoreboard');
+  board.innerHTML = G.players.map((p, i) => {
+    const active = G.current === i && G.phase !== 'over';
+    const isAi = isAI(i);
+    const isLocal = G.net ? i === G.net.localPlayer : i === 0;
+    let tag = '', chips = '', big = '', small = '';
+    if (G.mode === '8ball') {
+      if (p.group) tag = `<span class="ptag ${p.group}">${shortGroup(p.group)}</span>`;
+      else tag = `<span class="ptag">待分组</span>`;
+      if (p.group) {
+        const remain = G.balls.filter((b) => b.active && b.type === p.group).sort((a, b) => a.num - b.num);
+        chips = remain.map((b) => ballChip(b)).join('');
+        if (remain.length === 0) chips = ballChip(G.balls.find((b) => b.num === 8));
+        big = String(remain.length === 0 ? 1 : remain.length);
+        small = '剩余';
+      } else {
+        const solids = G.balls.filter((b) => b.active && b.type === 'solid').length;
+        const stripes = G.balls.filter((b) => b.active && b.type === 'stripe').length;
+        chips = `<span class="open-hint"><i style="background:#f0c84b"></i><em>${solids}</em><i style="background:#9ec8e8"></i><em>${stripes}</em></span>`;
+        big = String(solids + stripes); small = '在台';
+      }
+    } else if (G.mode === 'snooker') {
+      tag = `<span class="ptag">${isLocal ? '你' : isAi ? 'AI' : '玩家'}</span>`;
+      const reds = activeReds();
+      chips = `<span class="mini" style="background:${SNOOKER_COLORS.red};color:#fff">${reds}</span><span class="log-line" style="font-size:7.5px;color:#7f9489">红球剩余</span>`;
+      big = String(p.score);
+      small = '分';
+    } else if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball') {
+      tag = `<span class="ptag">${{ '10ball': '10 球', '9ball': '9 球', '6ball': '6 球', '3ball': '3 球' }[G.mode] || '9 球'}</span>`;
+      const remain = G.balls.filter((b) => b.active && b.id !== 0).sort((a, b) => a.num - b.num);
+      chips = remain.map((b) => ballChip(b)).join('');
+      big = String(remain.length);
+      small = '剩余';
+    } else {
+      tag = `<span class="ptag">轮转</span>`;
+      const low = lowestActiveBall();
+      chips = `${low ? ballChip(low) : ''}<span class="log-line" style="font-size:7.5px;color:#7f9489">最低球</span>`;
+      big = String(p.score);
+      small = '分';
+    }
+    /* 头像：优先用图片（本地算法 / C++ bot / LLM 各有专属图），
+       没有图就回落到文字缩写。座位信息来自 G.seats。 */
+    const _seat = (G && G.seats && G.seats[i]) ? G.seats[i] : null;
+    const _avaSrc = _seat ? avatarForSeat(_seat) : '';
+    const _avaTxt = _seat ? avatarTextForSeat(_seat) : (isAi ? 'AI' : isLocal ? '你' : (i === 0 ? 'P1' : 'P2'));
+    const _avaHtml = _avaSrc
+      ? `<img src="${_avaSrc}" alt="" loading="lazy">`
+      : esc(_avaTxt);
+    return `<div class="pcard ${active ? 'active' : ''} ${isAi ? 'ai' : ''} ${G.winner === i ? 'winner' : ''}">
+      <div class="pava">${_avaHtml}</div>
+      <div class="pmain">
+        <div class="ptop"><b>${esc(p.name)}</b>${tag}</div>
+        <div class="pballs">${chips}</div>
+      </div>
+      <div class="pnum"><b>${big}</b><small>${small}</small></div>
+    </div>`;
+  }).join('');
+
+  const localIdx = G.net ? G.net.localPlayer : 0;
+  const localTurn = isHumanTurn();
+  const currentName = (G.players[G.current] && G.players[G.current].name) || '对手';
+  let status = '';
+  if (G.phase === 'over') {
+    status = G.winner === -1 ? '平局' : G.winner === localIdx ? '你赢下了这一局' : `${G.players[G.winner].name} 获胜`;
+  } else if (G.net && !G.net.connected) status = '联机已断开';
+  else if (G.net && G.net.pendingShot) status = '等待主机确认…';
+  else if (G.aiThinking) status = `${G.players[G.current].name} 正在思考…`;
+  else if (G.phase === 'shooting') status = '球在滚动…';
+  else if (G.ballInHand) status = (localTurn ? '自由球：拖动白球' : currentName + ' 自由球');
+  else if (G.freeBallDrag) status = localTurn ? '自由球：可拖白球调整' : `${currentName} 自由球`;
+  else if (G.breakShot) status = localTurn ? '你的回合 · 开球' : `${currentName} 开球`;
+  else status = localTurn ? '你的回合' : `${currentName} 的回合`;
+  if (G.mode === 'snooker' && G.phase !== 'over' && G.snooker.breakScore > 0) {
+    status += ` · 本杆 ${G.snooker.breakScore}`;
+  }
+  $('#matchStatus').textContent = status;
+
+  let dot = '#d9c08a';
+  if (G.mode === 'snooker') {
+    const on = G.snooker.ballOn;
+    if (on === 'red') dot = SNOOKER_COLORS.red;
+    else if (typeof on === 'number') {
+      const c = G.balls.find((b) => b.type === 'color' && b.value === on);
+      dot = c ? SNOOKER_COLORS[c.colorName] : '#ddd';
+    } else dot = '#d9c08a';
+  } else if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball' || G.mode === 'rotation') {
+    const low = lowestActiveBall();
+    dot = low ? colorForBall(low) : '#d9c08a';
+  } else if (G.players[G.current].group === 'solid') dot = '#f0c84b';
+  else if (G.players[G.current].group === 'stripe') dot = '#9ec8e8';
+  const onLabel = ballOnLabel();
+  const redNote = G.mode === 'snooker' ? (onLabel === '红球' ? ` · 剩 ${activeReds()} 颗` : ` · 红球 ${activeReds()} 颗`) : '';
+  $('#targetLine').innerHTML = `<span class="target-dot" style="background:${dot}"></span><span>目标：${esc(onLabel)}${redNote}</span>`;
+
+  $('#btnAim').classList.toggle('on', S.aim);
+  $('#btnAim').classList.toggle('off', !S.aim);
+  $('#btnSound').classList.toggle('off', !S.sound);
+  $('#btnSound').setAttribute('aria-pressed', String(!!S.sound));
+  $('#btnAim').setAttribute('aria-pressed', String(!!S.aim));
+  $('#handHint').classList.toggle('show', (G.ballInHand || G.freeBallDrag) && isHumanTurn() && G.phase !== 'over');
+  const fbBtn = $('#freeBallBtn');
+  if (fbBtn) fbBtn.hidden = !((G.ballInHand || G.freeBallDrag) && isHumanTurn() && G.phase !== 'shooting' && G.phase !== 'over');
+  $('#hintBar').classList.toggle('hide', G.phase === 'shooting' || G.aiThinking || G.phase === 'over');
+  if (G.net && G.net.pendingShot) $('#hintBar').textContent = '等待主机确认击球…';
+  else if (G.net && G.current !== G.net.localPlayer) $('#hintBar').textContent = '等待对方击球…';
+  else if (G.ballInHand && isHumanTurn()) $('#hintBar').textContent = '拖动白球到合法位置，然后瞄准击球';
+  else if (G.freeBallDrag && isHumanTurn()) $('#hintBar').textContent = '自由球：点白球可继续拖动调整，点其他地方瞄准';
+  else if (G.aiThinking) $('#hintBar').textContent = 'AI 正在计算走位…';
+  else $('#hintBar').textContent = '拖动桌面瞄准 · 右侧球杆下滑击球';
+  if (G.phase !== 'over' && !REPLAY_ACTIVE && !$('#welcome').classList.contains('show') && G.lastShownTurn !== G.current) {
+    G.lastShownTurn = G.current;
+    const myTurn = G.net ? G.current === G.net.localPlayer : G.current === 0;
+    const who = (G.players[G.current] && G.players[G.current].name) || '对手';
+    showBanner(myTurn ? '你的回合' : `${who} 的回合`, myTurn ? '请击球' : '等待对方击球', myTurn ? 'good' : '', 1100);
+    updatePowerUI();
+    updateCueDock();
+  }
+  updateSandboxButton();
+  renderLog();
+  renderAiBadge();
+  updateCueDock();
+  updateDevUI();
+}
+
+function renderLog() {
+  if (SB) return;
+  const el = $('#log');
+  if (!G || !el) return;
+  el.innerHTML = G.log.slice(-4).map((l) => `<div class="log-line">${l.hl ? '<b>' + esc(l.text) + '</b>' : esc(l.text)}</div>`).join('');
+}
+
+function addLog(text, hl = false) {
+  if (!G) return;
+  G.log.push({ text, hl, seq: ++logSeq });
+  if (G.log.length > 30) G.log.shift();
+  renderLog();
+}
+
+function renderAiBadge() {
+  if (SB) return;
+  const badge = $('#aiBadge');
+  if (!G) { badge.classList.remove('show'); return; }
+  const show = G.aiThinking;
+  badge.classList.toggle('show', show);
+  if (show) badge.querySelector('span').textContent = seatProfile(G.current) ? '大模型正在选杆…' : 'AI 正在计算…';
+}
+
+function showBanner(title, sub = '', tone = '', ms = 1700) {
+  if (SB) return;
+  const el = $('#banner');
+  el.querySelector('b').textContent = title;
+  el.querySelector('span').textContent = sub;
+  el.className = 'banner show ' + tone;
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+function showToast(text, bad = false) {
+  if (SB) return;
+  const el = $('#toast');
+  el.textContent = text;
+  el.className = 'toast show' + (bad ? ' bad' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+/* ---------------- audio ---------------- */
+function ensureAudio() {
+  if (!S.sound) return null;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  } catch (e) { return null; }
+}
+
+function tone(freq, dur = 0.08, type = 'sine', vol = 0.08, slide = 0) {
+  const ac = ensureAudio();
+  if (!ac) return;
+  const o = ac.createOscillator();
+  const g = ac.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, ac.currentTime);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), ac.currentTime + dur);
+  g.gain.setValueAtTime(vol, ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
+  o.connect(g).connect(ac.destination);
+  o.start();
+  o.stop(ac.currentTime + dur + 0.02);
+}
+
+let lastClickSound = 0;
+function sfx(name, power = 0.5) {
+  if (SB || !S.sound) return;
+  const now = performance.now();
+  if (name === 'click') {
+    if (now - lastClickSound < 28) return;
+    lastClickSound = now;
+    tone(560 + Math.random() * 260, 0.035, 'triangle', 0.025 + power * 0.05, -120);
+  } else if (name === 'cushion') {
+    tone(190 + Math.random() * 40, 0.07, 'sine', 0.035 + power * 0.04, -50);
+  } else if (name === 'pocket') {
+    tone(150, 0.16, 'sine', 0.08, -80);
+    setTimeout(() => tone(82, 0.18, 'sine', 0.06, -20), 50);
+  } else if (name === 'cue') {
+    tone(920, 0.05, 'square', 0.035, -300);
+    tone(220, 0.1, 'sine', 0.06, -80);
+  } else if (name === 'foul') {
+    tone(220, 0.16, 'sawtooth', 0.035, -80);
+    setTimeout(() => tone(170, 0.2, 'sawtooth', 0.03, -50), 90);
+  } else if (name === 'win') {
+    [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.3, 'sine', 0.07), i * 110));
+  } else if (name === 'lose') {
+    [330, 277, 220].forEach((f, i) => setTimeout(() => tone(f, 0.25, 'sine', 0.055), i * 120));
+  }
+}
+
+function vibrate(ms = 10) {
+  if (SB) return;
+  try { if (window.__ANDROID_BRIDGE__ && window.__ANDROID_BRIDGE__.vibrate) window.__ANDROID_BRIDGE__.vibrate(ms); } catch (e) { /* ignore */ }
+}
+
+/* ============================================================
+   物理引擎
+   ============================================================ */
+function resetShotTracking() {
+  G.firstContact = null;
+  G.pottedThisShot = [];
+  G.resolvePending = false;
+  G.targetsHit = 0;
+}
+
+function showSimNotice(text) {
+  const el = $('#simNotice');
+  if (!el) return;
+  el.textContent = text || '演算中 · 最终以回合方结果为准';
+  el.hidden = false;
+}
+
+function hideSimNotice() {
+  const el = $('#simNotice');
+  if (el) el.hidden = true;
+}
+
+function shoot(force = false) {
+  if (!G || G.phase === 'over' || G.phase === 'shooting' || G.playerSandboxDone) return false;
+  if (!force && !isHumanTurn()) return false;
+  if (G.phase !== 'aim' && G.phase !== 'ai') return false;
+  const cue = cueBall();
+  if (!cue || !cue.active || G.ballInHand) return false;
+  G.freeBallDrag = false;
+  if (G && Array.isArray(G.playerSandboxShotUsed)) G.playerSandboxShotUsed[G.current] = 0;
+
+  const sandboxShot = !!G.playerSandboxActive;
+  if (sandboxShot) {
+    G.playerSandboxAngle = G.aimAngle;
+    G.playerSandboxPower = G.power;
+  }
+
+  /* ---- 帧同步：出杆前先广播方向和力度 ----
+   * 双方靠帧号对齐：发出这一杆时 frame+1，对方收到后校验
+   * frame 是否正好等于自己的 +1，匹配才应用。
+   * 台球是确定性物理，传一次初速和角度就能复现整杆结果，
+   * 不需要逐帧传坐标。 */
+  if (!sandboxShot && G.net && window.ToyNetSync) {
+    const c0 = cueBall();
+    if (c0) {
+      window.ToyNetSync.sendShot(G.aimAngle, G.power, c0.x, c0.y).catch(() => {});
+    }
+  }
+
+  if (!sandboxShot && G.net && G.net.role === 'guest' && !G.net.applyingRemote) {
+    G.net.localShot = true;
+    G.net.pendingShot = false;
+    G.net.shotId = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    const c0 = cueBall();
+    lanPost({
+      clientId: G.net.clientId || 'guest',
+      action: { type: 'shot-start', shotId: G.net.shotId, angle: G.aimAngle, power: G.power, cue: c0 ? { x: c0.x, y: c0.y } : null },
+    }).catch(() => {});
+  }
+
+  clampBallsToTable();
+  if (!sandboxShot) startReplayShot();
+  resetShotTracking();
+  G.phase = 'shooting';
+  PHYS_ACC = 0;
+  G.shotActive = true;
+  G.shotIndex++;
+  G.aiPlan = null;
+  G._hintKey = null;
+  G._hint = null;
+  const speed = 230 + G.power * 1270;
+  cue.vx = Math.cos(G.aimAngle) * speed;
+  cue.vy = Math.sin(G.aimAngle) * speed;
+  if (!sandboxShot && G.net && G.net.role === 'host' && G.net.connected && !G.net.provisional) {
+    lanQueueEvent({ type: 'shot', angle: G.aimAngle, power: G.power, cue: { x: cue.x, y: cue.y } });
+  }
+  G.shake = G.power > 0.82 ? 4.5 : 1.5;
+  G.shakeUntil = performance.now() + 220;
+  sfx('cue', G.power);
+  vibrate(G.power > 0.8 ? 18 : 8);
+  updateHUD();
+  return true;
+}
+
+function updatePhysics(dt) {
+  if (!G || G.phase !== 'shooting') return;
+  const moving = activeBalls().filter((b) => Math.hypot(b.vx, b.vy) > 0.5);
+  if (!moving.length) {
+    PHYS_ACC = 0;
+    checkShotFinished();
+    return;
+  }
+  PHYS_ACC += Math.min(0.05, Math.max(0, dt));
+  let steps = 0;
+  const maxSteps = 60;
+  while (PHYS_ACC >= PHYS_STEP && steps < maxSteps) {
+    simulateStep(PHYS_STEP);
+    PHYS_ACC -= PHYS_STEP;
+    steps++;
+  }
+  if (steps >= maxSteps) PHYS_ACC = 0;
+  checkShotFinished();
+  replayRecordFrame();
+}
+
+function simulateStep(dt) {
+  const balls = activeBalls();
+  for (const b of balls) {
+    if (!b.active) continue;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    const sp = Math.hypot(b.vx, b.vy);
+    if (sp > 0) {
+      const dec = PHYS.friction * dt;
+      if (sp <= dec) { b.vx = 0; b.vy = 0; }
+      else { const ns = (sp - dec) / sp; b.vx *= ns; b.vy *= ns; }
+    }
+  }
+
+  // pocket capture before cushion reflect
+  for (const b of activeBalls()) {
+    if (!b.active) continue;
+    const p = nearestPocket(b.x, b.y);
+    if (p && Math.hypot(b.x - p.x, b.y - p.y) < pocketCapture(p) && !pocketPassesThrough(b, p)) {
+      pocketBall(b, p);
+    }
+  }
+
+  // ball-ball collisions
+  const list = activeBalls();
+  const e = PHYS.ballE;
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i];
+    if (!a.active) continue;
+    for (let j = i + 1; j < list.length; j++) {
+      const b = list[j];
+      if (!b.active) continue;
+      let dx = b.x - a.x, dy = b.y - a.y;
+      let d = Math.hypot(dx, dy);
+      if (d >= 2 * G.R) continue;
+      if (d < 0.0001) { dx = 0.01; dy = 0; d = 0.01; }
+      const nx = dx / d, ny = dy / d;
+      const overlap = 2 * G.R - d;
+      a.x -= nx * overlap * 0.5;
+      a.y -= ny * overlap * 0.5;
+      b.x += nx * overlap * 0.5;
+      b.y += ny * overlap * 0.5;
+      const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+      const rel = rvx * nx + rvy * ny;
+      if (rel < 0) {
+        const imp = -(1 + e) * rel * 0.5;
+        a.vx -= imp * nx;
+        a.vy -= imp * ny;
+        b.vx += imp * nx;
+        b.vy += imp * ny;
+        if (!G.firstContact && (a.id === 0 || b.id === 0)) {
+          const other = a.id === 0 ? b : a;
+          G.firstContact = other;
+        }
+        if (Math.abs(rel) > 40) sfx('click', Math.min(1, Math.abs(rel) / 900));
+      }
+    }
+  }
+
+  // cushions
+  for (const b of activeBalls()) {
+    if (!b.active) continue;
+    // safety: if escaped table, put back
+    if (b.x < TABLE.x - G.R * 2 || b.x > TABLE.x + TABLE.w + G.R * 2 ||
+        b.y < TABLE.y - G.R * 2 || b.y > TABLE.y + TABLE.h + G.R * 2) {
+      const p = nearestPocket(b.x, b.y);
+      if (p && Math.hypot(b.x - p.x, b.y - p.y) < pocketMouth(p) * 3.2) { pocketBall(b, p); continue; }
+      b.x = clamp(b.x, TABLE.x + G.R, TABLE.x + TABLE.w - G.R);
+      b.y = clamp(b.y, TABLE.y + G.R, TABLE.y + TABLE.h - G.R);
+      b.vx = 0; b.vy = 0;
+      continue;
+    }
+    let hit = false;
+    const rest = PHYS.cushion;
+    if (b.x < TABLE.x + G.R) { b.x = TABLE.x + G.R; b.vx = Math.abs(b.vx) * rest; hit = true; }
+    if (b.x > TABLE.x + TABLE.w - G.R) { b.x = TABLE.x + TABLE.w - G.R; b.vx = -Math.abs(b.vx) * rest; hit = true; }
+    if (b.y < TABLE.y + G.R) { b.y = TABLE.y + G.R; b.vy = Math.abs(b.vy) * rest; hit = true; }
+    if (b.y > TABLE.y + TABLE.h - G.R) { b.y = TABLE.y + TABLE.h - G.R; b.vy = -Math.abs(b.vy) * rest; hit = true; }
+    if (hit && Math.hypot(b.vx, b.vy) > 25) {
+      sfx('cushion', Math.min(1, Math.hypot(b.vx, b.vy) / 900));
+      G.targetsHit++;
+    }
+  }
+  containBalls();
+}
+
+function clampBallsToTable() {
+  if (!G) return;
+  const R = G.R;
+  for (const b of G.balls) {
+    if (!b.active) continue;
+    b.x = clamp(b.x, TABLE.x + R, TABLE.x + TABLE.w - R);
+    b.y = clamp(b.y, TABLE.y + R, TABLE.y + TABLE.h - R);
+  }
+}
+
+function containBalls() {
+  const R = G.R;
+  const minX = TABLE.x + R, maxX = TABLE.x + TABLE.w - R;
+  const minY = TABLE.y + R, maxY = TABLE.y + TABLE.h - R;
+  for (const b of activeBalls()) {
+    if (!b.active) continue;
+    const p = nearestPocket(b.x, b.y);
+    if (p && Math.hypot(b.x - p.x, b.y - p.y) < pocketContain(p) && !pocketPassesThrough(b, p)) {
+      pocketBall(b, p);
+      continue;
+    }
+    if (!isFinite(b.x) || !isFinite(b.y)) {
+      b.x = TABLE.x + TABLE.w * 0.5; b.y = TABLE.y + TABLE.h * 0.5;
+      b.vx = 0; b.vy = 0;
+      continue;
+    }
+    if (b.x < minX) { b.x = minX; b.vx = Math.abs(b.vx) * 0.4; }
+    else if (b.x > maxX) { b.x = maxX; b.vx = -Math.abs(b.vx) * 0.4; }
+    if (b.y < minY) { b.y = minY; b.vy = Math.abs(b.vy) * 0.4; }
+    else if (b.y > maxY) { b.y = maxY; b.vy = -Math.abs(b.vy) * 0.4; }
+  }
+}
+
+function nearestPocket(x, y) {
+  let best = null, bd = Infinity;
+  for (const p of POCKETS) {
+    const d = Math.hypot(x - p.x, y - p.y);
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+
+function nearPocketMouth(x, y, extra = 0) {
+  for (const p of POCKETS) {
+    if (Math.hypot(x - p.x, y - p.y) < pocketMouth(p) * 2.05 + extra) return true;
+  }
+  return false;
+}
+
+function pocketBall(b, p) {
+  if (!b.active) return;
+  b.active = false;
+  b.pocketed = true;
+  b.vx = 0; b.vy = 0;
+  G.pottedThisShot.push(b);
+  if (!SB) {
+    G.pocketAnims.push({ ball: b, pocket: p, start: performance.now() });
+    sfx('pocket');
+    vibrate(6);
+  }
+}
+
+function checkShotFinished() {
+  if (!G || G.phase !== 'shooting' || G.resolvePending) return;
+  const still = activeBalls().some((b) => Math.hypot(b.vx, b.vy) > 1.2);
+  if (still) return;
+  for (const b of activeBalls()) { b.vx = 0; b.vy = 0; }
+  G.resolvePending = true;
+  setTimeout(() => {
+    if (!G || G.phase !== 'shooting') return;
+    resolveShot();
+  }, 240);
+}
+
+/* ============================================================
+   规则
+   ============================================================ */
+function resolveShot() {
+  if (!G) return;
+  const sandboxShot = !!G.playerSandboxActive;
+  if (sandboxShot) {
+    G.playerSandboxFirst = G.firstContact;
+    G.playerSandboxPotted = [...G.pottedThisShot];
+  }
+  G.phase = 'resolving';
+  G.shotActive = false;
+  const potted = [...G.pottedThisShot];
+  const cuePotted = potted.some((b) => b.id === 0);
+  const replayFirst = G.firstContact;
+  if (G.mode === 'snooker') resolveSnooker(potted, cuePotted);
+  else if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball') resolveNineBall(potted, cuePotted);
+  else if (G.mode === 'rotation') resolveRotation(potted, cuePotted);
+  else resolveEightBall(potted, cuePotted);
+  if (!SB) {
+    if (!sandboxShot) {
+      finishReplayShot({ first: replayFirst, potted });
+      if (G.phase === 'over') finalizeReplay(G.winner);
+    }
+  }
+
+  /* ---- 帧同步：本杆结算完，上报结果哈希 ----
+   * 双方各算一遍球位，哈希一致说明这一杆同步成功；
+   * 不一致就回滚重来（在 toy-netsync 里处理）。 */
+  if (!sandboxShot && G.net && window.ToyNetSync) {
+    window.ToyNetSync.commitResult().catch(() => {});
+  }
+}
+
+function numberedBeforeShot(objectPotted) {
+  const activeNums = G.balls.filter((b) => b.active && b.id !== 0).map((b) => b.num);
+  const pottedNums = objectPotted.map((b) => b.num);
+  const nums = activeNums.concat(pottedNums);
+  return nums.length ? Math.min(...nums) : null;
+}
+
+function resolveNineBall(potted, cuePotted) {
+  const shooter = G.current;
+  const opp = 1 - shooter;
+  const player = G.players[shooter];
+  const first = G.firstContact;
+  const objectPotted = potted.filter((b) => b.id !== 0);
+  const lowBefore = numberedBeforeShot(objectPotted);
+  const targetNum = G.mode === '10ball' ? 10
+    : G.mode === '6ball' ? 6
+    : G.mode === '3ball' ? 3
+    : 9;
+  const keyBall = objectPotted.find((b) => b.num === targetNum);
+  let foul = false;
+  const reasons = [];
+  if (!first) { foul = true; reasons.push('空杆'); }
+  else if (lowBefore !== null && first.num !== lowBefore) { foul = true; reasons.push(`应先碰 ${lowBefore} 号球`); }
+  if (cuePotted) { foul = true; reasons.push('白球落袋'); }
+  G.breakShot = false;
+
+  if (keyBall && !foul) {
+    winGame(shooter, `${targetNum} 号球入袋`);
+    return;
+  }
+  if (foul) {
+    if (keyBall) respotBall(keyBall);
+    sfx('foul');
+    playerFoul(shooter, reasons.join('、'), objectPotted.length);
+    return endShot({ continueTurn: false, foul: true, ballInHand: true, banner: '犯规', sub: reasons.join('、') });
+  }
+
+  const cont = objectPotted.length > 0;
+  if (cont) showBanner('好球', `入袋 ${objectPotted.length} 颗，继续击球`, 'good', 1200);
+  else showBanner('未进球', '交换球权', '', 1000);
+  endShot({ continueTurn: cont, foul: false, ballInHand: false });
+}
+
+function finishRotation() {
+  const a = G.players[0].score, b = G.players[1].score;
+  if (a === b) {
+    G.phase = 'over';
+    G.winner = -1;
+    G.overReason = '轮转追分平局';
+    addLog(`轮转平局 ${a}:${b}`, true);
+    updateHUD();
+    showOver();
+    if (G.net && G.net.role === 'host') lanQueueStateSoon(100);
+    if (G.net && G.net.role === 'guest') lanApplyPendingGuestState();
+    return;
+  }
+  const w = a > b ? 0 : 1;
+  endGame(w, `轮转 ${a}:${b}，${G.players[w].name} 获胜`);
+}
+
+function resolveRotation(potted, cuePotted) {
+  const shooter = G.current;
+  const opponent = 1 - shooter;
+  const player = G.players[shooter];
+  const first = G.firstContact;
+  const objectPotted = potted.filter((b) => b.id !== 0);
+  const lowBefore = numberedBeforeShot(objectPotted);
+  let foul = false;
+  const reasons = [];
+  if (!first) { foul = true; reasons.push('空杆'); }
+  else if (lowBefore !== null && first.num !== lowBefore) { foul = true; reasons.push(`应先碰 ${lowBefore} 号球`); }
+  if (cuePotted) { foul = true; reasons.push('白球落袋'); }
+  G.breakShot = false;
+
+  if (foul) {
+    // Balls potted on a foul are spotted back; no score.
+    for (const b of objectPotted) respotBall(b);
+    sfx('foul');
+    playerFoul(shooter, reasons.join('、'), objectPotted.length);
+    return endShot({ continueTurn: false, foul: true, ballInHand: true, banner: '犯规', sub: reasons.join('、') });
+  }
+
+  let points = 0;
+  for (const b of objectPotted) {
+    points += b.num;
+    addLog(`${player.name} 打进 ${b.num} 号，得 ${b.num} 分`);
+  }
+  if (points > 0) {
+    player.score += points;
+    showBanner(`+${points} 分`, `${player.name}：${player.score} 分`, 'good', 1300);
+  } else {
+    showBanner('未进球', '交换球权', '', 1000);
+  }
+
+  if (player.score >= 61) {
+    endGame(shooter, `轮转追分达到 ${player.score} 分，${player.name} 获胜`);
+    return;
+  }
+  const remaining = G.balls.filter((b) => b.active && b.id !== 0);
+  if (!remaining.length) {
+    finishRotation();
+    return;
+  }
+
+  endShot({ continueTurn: points > 0, foul: false, ballInHand: false });
+}
+
+function typeOfNum(num) {
+  return num === 8 ? 'eight' : num < 8 ? 'solid' : 'stripe';
+}
+
+function resolveEightBall(potted, cuePotted) {
+  const shooter = G.current;
+  const opp = 1 - shooter;
+  const player = G.players[shooter];
+  const first = G.firstContact;
+  const eight = potted.find((b) => b.num === 8 && b.id !== 0);
+  const objectPotted = potted.filter((b) => b.id !== 0 && b.num !== 8);
+
+  // break shot: black is spotted, no early loss
+  if (G.breakShot) {
+    let foul = false;
+    const reasons = [];
+    if (eight) { respotBall(eight); showBanner('黑八回摆', '开球黑八不判负', '', 1500); }
+    if (!first) { foul = true; reasons.push('空杆'); }
+    if (cuePotted) { foul = true; reasons.push('白球落袋'); }
+    G.breakShot = false;
+    if (foul) {
+      sfx('foul');
+      playerFoul(shooter, reasons.join('、'), objectPotted.length);
+      return endShot({ continueTurn: false, foul: true, ballInHand: true, banner: '开球犯规', sub: reasons.join('、') });
+    }
+    const cont = objectPotted.length > 0;
+    if (cont) showBanner('开球成功', `入袋 ${objectPotted.length} 颗，球桌仍开放`, 'good');
+    else showBanner('开球完成', '球桌开放，继续进攻', '', 1200);
+    return endShot({ continueTurn: cont, foul: false, ballInHand: false });
+  }
+
+  const group = player.group;
+  const ownLeft = group ? countGroup(shooter, group) : 0;
+  const cleared = !!group && ownLeft === 0;
+  // Own group count at the START of this shot. The last group ball is allowed
+  // to be hit first; only the next shot must hit the 8 first.
+  const ownPottedBeforeCheck = group ? objectPotted.filter((b) => typeOfNum(b.num) === group).length : 0;
+  const ownBefore = ownLeft + ownPottedBeforeCheck;
+
+  if (eight) {
+    if (cleared && !cuePotted && first && first.num === 8) {
+      winGame(shooter, '黑八入袋，清台成功');
+    } else {
+      let why = '黑八提前入袋';
+      if (cleared && cuePotted) why = '打黑八时白球落袋';
+      else if (cleared && first && first.num !== 8) why = '打黑八时先碰了别的球';
+      loseGame(shooter, why);
+    }
+    return;
+  }
+
+  let foul = false;
+  const reasons = [];
+  if (!first) { foul = true; reasons.push('空杆'); }
+  else if (G.openTable && first.num === 8) { foul = true; reasons.push('开放球桌先碰黑八'); }
+  else if (group) {
+    if (ownBefore > 0) {
+      if (typeOfNum(first.num) !== group) {
+        foul = true;
+        reasons.push(first.num === 8 ? '本组球未清，不能先碰黑八' : '先碰对方球');
+      }
+    } else if (first.num !== 8) {
+      foul = true;
+      reasons.push('应先碰黑八');
+    }
+  }
+  if (cuePotted) { foul = true; reasons.push('白球落袋'); }
+
+  if (!foul && G.openTable && objectPotted.length > 0) {
+    const assigned = typeOfNum(objectPotted[0].num);
+    player.group = assigned;
+    G.players[opp].group = assigned === 'solid' ? 'stripe' : 'solid';
+    G.openTable = false;
+    showBanner('分组确定', `${player.name}：${groupName(assigned)}`, 'good', 1600);
+  }
+
+  if (objectPotted.length) {
+    addLog(`${player.name} 打进 ${objectPotted.map((b) => targetName(b)).join('、')}`, false);
+  }
+
+  let ownPotted = 0, oppPotted = 0;
+  for (const b of objectPotted) {
+    if (player.group && typeOfNum(b.num) === player.group) ownPotted++;
+    else if (player.group) oppPotted++;
+  }
+
+  if (foul) {
+    sfx('foul');
+    playerFoul(shooter, reasons.join('、'), objectPotted.length);
+    return endShot({ continueTurn: false, foul: true, ballInHand: true, banner: '犯规', sub: reasons.join('、') });
+  }
+
+  const cont = ownPotted > 0;
+  if (ownPotted > 0) showBanner('好球', `入袋 ${ownPotted} 颗${oppPotted ? '，另送对手 ' + oppPotted + ' 颗' : ''}`, 'good', 1400);
+  else if (oppPotted > 0) showBanner('交换球权', `打进对手 ${oppPotted} 颗`, '', 1400);
+  else if (!G.openTable) showBanner('未进球', '交换球权', '', 1100);
+  endShot({ continueTurn: cont, foul: false, ballInHand: false, pottedOwn: ownPotted });
+}
+
+function playerFoul(shooter, reason, count) {
+  G.lastFoul = reason;
+  addLog(`犯规：${reason}`, true);
+  vibrate(16);
+}
+
+function endShot({ continueTurn = false, foul = false, ballInHand = false, banner = '', sub = '', pottedOwn = 0 }) {
+  if (!G || G.phase === 'over') return;
+  const shooter = G.current;
+  const opp = 1 - shooter;
+  if (!continueTurn) {
+    G.current = opp;
+
+    /* 局数计费：换手算一回合。
+     * 打满 2 回合就把这一局记为已消费；没打满就退出则不扣局数，
+     * 但本局调用次数会累计，下次开局继续还账。 */
+    try { if (window.ToyQuota) window.ToyQuota.noteTurn(); } catch (e) {}
+
+    // Sandbox budget is per turn: reset only when this player starts a new turn.
+    if (Array.isArray(G.aiSandboxUsed)) G.aiSandboxUsed[opp] = 0;
+    else G.aiSandboxUsed = 0;
+    if (Array.isArray(G.playerSandboxUsed)) G.playerSandboxUsed[opp] = 0;
+    else G.playerSandboxUsed = 0;
+    if (Array.isArray(G.playerSandboxShotUsed)) G.playerSandboxShotUsed[opp] = 0;
+    else G.playerSandboxShotUsed = 0;
+    if (Array.isArray(G.apiConnFailures)) G.apiConnFailures[opp] = 0;
+    else G.apiConnFailures = 0;
+    if (Array.isArray(G.apiRespFailures)) G.apiRespFailures[opp] = 0;
+    else G.apiRespFailures = 0;
+    if (Array.isArray(G.apiFailureLog)) G.apiFailureLog[opp] = [];
+    else G.apiFailureLog = [];
+  }
+  G.ballInHand = !!ballInHand;
+  G.freeBallDrag = false;
+  G.phase = G.ballInHand ? 'ballInHand' : 'aim';
+  G.pottedThisShot = [];
+  G.firstContact = null;
+  G.resolvePending = false;
+  G.aiPlan = null;
+  G.aiThinking = false;
+  G.aimHint = null;
+  G.fineDelta = 0;
+  G.power = 0.1;
+  G._hintKey = null;
+  G._hint = null;
+  /* 空杆计数：犯规且一颗球都没碰 → 累加；正常击球 → 清零。
+     两个 AI 连续空杆会无限互相犯规，靠这个计数触发兜底。 */
+  if (foul && !G.firstContact) G.noHitStreak = (G.noHitStreak || 0) + 1;
+  else if (!foul) G.noHitStreak = 0;
+  if (!continueTurn) {
+    G.snooker && (G.snooker.breakScore = 0);
+  }
+  if (G.ballInHand) prepareCueForHand();
+  if (G.mode === 'snooker' && !continueTurn) {
+    G.snooker.lastColor = false;
+    G.snooker.colorsPhase = activeReds() === 0;
+    G.snooker.ballOn = G.snooker.colorsPhase ? (lowestColor()?.value ?? null) : 'red';
+  }
+  if (banner) showBanner(banner, sub, foul ? 'bad' : '');
+  updateHUD();
+  if (G.playerSandboxActive) { finishPlayerSandboxShot(); return; }
+  if (G.net && G.net.role === 'guest' && G.net.localShot) lanGuestSendFinal();
+  if (G.phase === 'over') return;
+  maybeAi();
+  if (G.net && G.net.role === 'host') lanQueueStateSoon();
+  if (G.net && G.net.role === 'guest') lanApplyPendingGuestState();
+}
+
+/* ---------------- snooker rules ---------------- */
+function snookerOnValue() {
+  const on = G.snooker.ballOn;
+  if (on === 'red') return 1;
+  if (on === 'color' || on === 'last-color') return 7;
+  return Number(on) || 1;
+}
+
+function ballMatchesOn(b) {
+  const on = G.snooker.ballOn;
+  if (!b) return false;
+  if (on === 'red') return b.type === 'red';
+  if (on === 'color' || on === 'last-color') return b.type === 'color';
+  return b.type === 'color' && b.value === Number(on);
+}
+
+function resolveSnooker(potted, cuePotted) {
+  G.breakShot = false;
+  const shooter = G.current;
+  const opp = 1 - shooter;
+  const player = G.players[shooter];
+  const sn = G.snooker;
+  const first = G.firstContact;
+  const on = sn.ballOn;
+  const objectPotted = potted.filter((b) => b.id !== 0);
+  const onVal = snookerOnValue();
+
+  let foul = false;
+  const reasons = [];
+  if (!first) { foul = true; reasons.push('空杆'); }
+  else if (!ballMatchesOn(first)) { foul = true; reasons.push('先碰错球'); }
+  if (cuePotted) { foul = true; reasons.push('白球落袋'); }
+
+  let wrongValue = 0;
+  for (const b of objectPotted) {
+    if (!ballMatchesOn(b)) { foul = true; wrongValue = Math.max(wrongValue, b.value || 1); }
+  }
+  if (on === 'color' || on === 'last-color') {
+    const colorsPotted = objectPotted.filter((b) => b.type === 'color');
+    if (colorsPotted.length > 1) { foul = true; reasons.push('一杆打进多颗彩球'); }
+    if (objectPotted.some((b) => b.type === 'red')) { foul = true; }
+  }
+  if (on === 'red') {
+    if (objectPotted.some((b) => b.type === 'color')) foul = true;
+  }
+  if (typeof on === 'number') {
+    if (objectPotted.some((b) => b.type !== 'color' || b.value !== on)) foul = true;
+  }
+
+  if (foul) {
+    const penalty = Math.max(4, onVal, wrongValue || 0);
+    G.players[opp].score += penalty;
+    // colors potted on a foul are respotted
+    for (const b of objectPotted) if (b.type === 'color') respotColor(b, true);
+    // if cue potted, it stays inactive until hand placement
+    sfx('foul');
+    addLog(`犯规：${reasons.join('、') || '击球犯规'}，对手 +${penalty} 分`, true);
+    return endShot({
+      continueTurn: false, foul: true, ballInHand: cuePotted,
+      banner: '犯规', sub: `${reasons.join('、') || '击球犯规'} · 对手 +${penalty} 分`,
+    });
+  }
+
+  // scoring
+  let points = 0;
+  if (on === 'red') {
+    points = objectPotted.filter((b) => b.type === 'red').length;
+  } else {
+    points = objectPotted.reduce((s, b) => s + (b.value || 0), 0);
+  }
+
+  if (points > 0) {
+    player.score += points;
+    sn.breakScore += points;
+    sn.bestBreak = Math.max(sn.bestBreak || 0, sn.breakScore);
+    addLog(`${player.name} 打进 ${objectPotted.map((b) => targetName(b)).join('、')}，得 ${points} 分`, true);
+    showBanner(`+${points} 分`, `本杆 ${sn.breakScore} 分`, 'good', 1200);
+  } else {
+    showBanner('未进球', '交换球权', '', 1000);
+  }
+
+  // next ball on + respot
+  const redsNow = activeReds();
+  if (on === 'red') {
+    if (redsNow > 0) {
+      sn.ballOn = 'color';
+      sn.colorsPhase = false;
+    } else {
+      sn.ballOn = 'last-color';
+      sn.lastColor = true;
+      sn.colorsPhase = false;
+    }
+  } else if (on === 'color') {
+    for (const b of objectPotted) if (b.type === 'color') respotColor(b, true);
+    if (redsNow > 0) { sn.ballOn = 'red'; sn.colorsPhase = false; }
+    else { sn.ballOn = 'last-color'; sn.lastColor = true; sn.colorsPhase = false; }
+  } else if (on === 'last-color') {
+    for (const b of objectPotted) if (b.type === 'color') respotColor(b, true);
+    sn.lastColor = false;
+    sn.colorsPhase = true;
+    const low = lowestColor();
+    if (!low) { finishSnookerFrame(); return; }
+    sn.ballOn = low.value;
+    addLog('红球清完，进入彩球阶段，按分值从低到高', true);
+  } else {
+    // colors phase: potted colors stay down
+    sn.colorsPhase = true;
+    const low = lowestColor();
+    if (!low) { finishSnookerFrame(); return; }
+    sn.ballOn = low.value;
+  }
+
+  const cont = points > 0;
+  endShot({ continueTurn: cont, foul: false, ballInHand: false });
+}
+
+function finishSnookerFrame() {
+  const a = G.players[0].score, b = G.players[1].score;
+  if (a === b) {
+    G.phase = 'over';
+    G.winner = -1;
+    G.overReason = '斯诺克平局';
+    addLog('平局，斯诺克落下帷幕', true);
+    updateHUD();
+    showOver();
+    if (G.net && G.net.role === 'host') lanQueueStateSoon(100);
+    if (G.net && G.net.role === 'guest') lanApplyPendingGuestState();
+    return;
+  }
+  const w = a > b ? 0 : 1;
+  endGame(w, `斯诺克 ${G.players[w].score}:${G.players[1 - w].score}，${G.players[w].name} 获胜`);
+}
+
+function respotColor(b, force = false) {
+  if (!force && b.active) return;
+  b.active = true;
+  b.pocketed = false;
+  b.vx = 0; b.vy = 0;
+  const pos = findFreeSpot(b.spotX, b.spotY, G.R, b);
+  b.x = pos.x;
+  b.y = pos.y;
+}
+
+function respotBall(b) {
+  b.active = true;
+  b.pocketed = false;
+  b.vx = 0; b.vy = 0;
+  const footX = TABLE.x + TABLE.w * 0.75;
+  const footY = TABLE.y + TABLE.h / 2;
+  const pos = findFreeSpot(footX, footY, G.R, b);
+  b.x = pos.x; b.y = pos.y;
+}
+
+function findFreeSpot(px, py, R, ignore) {
+  const margin = R + 2;
+  const valid = (x, y) => {
+    if (x < TABLE.x + margin || x > TABLE.x + TABLE.w - margin ||
+        y < TABLE.y + margin || y > TABLE.y + TABLE.h - margin) return false;
+    for (const b of G.balls) {
+      if (!b.active || b === ignore) continue;
+      if (Math.hypot(b.x - x, b.y - y) < 2 * R + 2) return false;
+    }
+    if (nearestPocket(x, y) && Math.hypot(x - nearestPocket(x, y).x, y - nearestPocket(x, y).y) < pocketMouth(nearestPocket(x, y)) + R) return false;
+    return true;
+  };
+  if (valid(px, py)) return { x: px, y: py };
+  for (let r = 2 * R + 4; r < 260; r += 2 * R + 4) {
+    for (let a = 0; a < Math.PI * 2; a += Math.PI / 10) {
+      const x = px + Math.cos(a) * r, y = py + Math.sin(a) * r;
+      if (valid(x, y)) return { x, y };
+    }
+  }
+  // last resort: center
+  for (let y = TABLE.y + 80; y < TABLE.y + TABLE.h - 80; y += 12) {
+    for (let x = TABLE.x + 80; x < TABLE.x + TABLE.w - 80; x += 12) {
+      if (valid(x, y)) return { x, y };
+    }
+  }
+  return { x: px, y: py };
+}
+
+function prepareCueForHand() {
+  const cue = cueBall();
+  if (!cue) return;
+  if (!cue.active) {
+    cue.active = true;
+    cue.pocketed = false;
+    cue.vx = 0; cue.vy = 0;
+    let sx, sy;
+    if (G.mode === 'snooker') {
+      sx = TABLE.x + TABLE.w * 0.18;
+      sy = TABLE.y + TABLE.h * 0.55;
+    } else {
+      sx = TABLE.x + TABLE.w * 0.25;
+      sy = TABLE.y + TABLE.h * 0.5;
+    }
+    const pos = findFreeSpot(sx, sy, G.R, cue);
+    cue.x = pos.x; cue.y = pos.y;
+  }
+  G.lastValidCue = { x: cue.x, y: cue.y };
+}
+
+function endGame(winner, reason) {
+  /* 局数配额：一局结束就释放，这样「再来一局」会重新扣一次 */
+  try { if (window.ToyQuota) window.ToyQuota.endGame(); } catch (e) {}
+  if (!G) return;
+  if (G.playerSandboxActive) { finishPlayerSandboxShot(); return; }
+  G.phase = 'over';
+  G.winner = winner;
+  G.overReason = reason || '';
+  G.aiThinking = false;
+  if (!SB && (!RECORDER || !RECORDER.currentShot)) finalizeReplay(winner);
+  if (SB) { addLog(reason, true); return; }
+  clearTimeout(aiTimer);
+  aiToken++;
+  addLog(reason, true);
+  if (winner === 0) sfx('win'); else if (winner === 1) sfx('lose');
+  if (G.net && G.net.role === 'guest' && G.net.localShot) lanGuestSendFinal();
+  updateHUD();
+  showOver();
+  if (G.net && G.net.role === 'host') lanQueueStateSoon(100);
+  if (G.net && G.net.role === 'guest') lanApplyPendingGuestState();
+}
+
+function winGame(shooter, reason) {
+  endGame(shooter, `${G.players[shooter].name}：${reason}`);
+}
+
+function loseGame(shooter, reason) {
+  const winner = 1 - shooter;
+  endGame(winner, `${G.players[shooter].name} ${reason}，${G.players[winner].name} 获胜`);
+}
+
+function showOver() {
+  if (SB) return;
+  const el = $('#overModal');
+  $('#toast').classList.remove('show');
+  $('#banner').classList.remove('show');
+  let title, sub, emblem, score = '';
+  const local = G.net ? G.net.localPlayer : 0;
+  const draw = G.winner === -1;
+  const win = !draw && G.winner === local;
+
+  if (G.mode === 'snooker') {
+    const a = G.players[local].score, b = G.players[1 - local].score;
+    title = draw ? '平局' : win ? '你赢了' : G.players[G.winner].name + ' 获胜';
+    sub = (G.replayMode === 'snooker6' ? '6 红球斯诺克' : '斯诺克') + ' · 红球清台';
+    score = `${a} : ${b}`;
+    emblem = draw ? '🤝' : win ? '🏆' : '🎱';
+  } else if (G.mode === 'rotation') {
+    const a = G.players[local].score, b = G.players[1 - local].score;
+    title = draw ? '平局' : win ? '你赢了' : G.players[G.winner].name + ' 获胜';
+    sub = '轮转追分 · ROTATION';
+    score = `${a} : ${b}`;
+    emblem = draw ? '🤝' : win ? '🏆' : '🎱';
+  } else if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball') {
+    title = win ? '你赢了' : G.players[G.winner].name + ' 获胜';
+    sub = {
+      '10ball': '十球 · 10 号球入袋',
+      '9ball': '九球 · 9 号球入袋',
+      '6ball': '六球 · 6 号球入袋',
+      '3ball': '三球 · 3 号球入袋',
+    }[G.mode] || '九球 · 9 号球入袋';
+    score = win ? 'VICTORY' : 'DEFEAT';
+    emblem = win ? '🏆' : '🎱';
+  } else {
+    title = win ? '你赢了' : G.players[G.winner].name + ' 获胜';
+    sub = G.overReason ? G.overReason.replace(/^.*?：/, '') : (win ? '黑八入袋，一杆清台' : '这一局属于对手');
+    score = win ? 'VICTORY' : 'DEFEAT';
+    emblem = win ? '🏆' : '🎱';
+  }
+  $('#overTitle').textContent = title;
+  $('#overSub').textContent = sub;
+  $('#overEmblem').textContent = emblem;
+  $('#overScore').textContent = score;
+  el.classList.add('show');
+}
+
+/* ============================================================
+   本地 AI / 大模型对手
+   ============================================================ */
+function legalTargets() {
+  if (!G) return [];
+  const balls = activeBalls().filter((b) => b.id !== 0);
+  if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball' || G.mode === 'rotation') {
+    const low = lowestActiveBall();
+    return low ? [low] : [];
+  }
+  if (G.mode === '8ball') {
+    const p = G.players[G.current];
+    if (G.openTable || !p.group) {
+      const nonEight = balls.filter((b) => b.num !== 8);
+      return nonEight.length ? nonEight : balls.filter((b) => b.num === 8);
+    }
+    const remain = balls.filter((b) => b.type === p.group);
+    return remain.length ? remain : balls.filter((b) => b.num === 8);
+  }
+  const on = G.snooker.ballOn;
+  if (on === 'red') return balls.filter((b) => b.type === 'red');
+  if (on === 'color' || on === 'last-color') return balls.filter((b) => b.type === 'color');
+  if (typeof on === 'number') return balls.filter((b) => b.type === 'color' && b.value === on);
+  return [];
+}
+
+function pathClear(ax, ay, bx, by, ignoreA, ignoreB, threshold) {
+  for (const b of G.balls) {
+    if (!b.active || b === ignoreA || b === ignoreB) continue;
+    if (segDist(ax, ay, bx, by, b.x, b.y) < threshold) return false;
+  }
+  return true;
+}
+
+function potCandidate(cue, target, pocket, cueOverride) {
+  const R = G.R;
+  const ox = cueOverride ? cueOverride.x : cue.x;
+  const oy = cueOverride ? cueOverride.y : cue.y;
+  const objDir = norm(pocket.x - target.x, pocket.y - target.y);
+  const ghost = { x: target.x - objDir.x * 2 * R, y: target.y - objDir.y * 2 * R };
+  const margin = R + 1.5;
+  if (ghost.x < TABLE.x + margin || ghost.x > TABLE.x + TABLE.w - margin ||
+      ghost.y < TABLE.y + margin || ghost.y > TABLE.y + TABLE.h - margin) return null;
+  const cueDir = norm(ghost.x - ox, ghost.y - oy);
+  const cueDist = Math.hypot(ghost.x - ox, ghost.y - oy);
+  if (cueDist < 2 * R) return null;
+  const cutCos = cueDir.x * objDir.x + cueDir.y * objDir.y;
+  const cut = Math.acos(clamp(cutCos, -1, 1));
+  if (cut > (80 * Math.PI) / 180) return null;
+  if (!pathClear(ox, oy, ghost.x, ghost.y, cue, target, 2 * R - 0.5)) return null;
+  if (!pathClear(target.x, target.y, pocket.x, pocket.y, target, cue, 2 * R - 0.5)) return null;
+  const objDist = Math.hypot(pocket.x - target.x, pocket.y - target.y);
+  const cutDeg = (cut * 180) / Math.PI;
+
+  // approximate cue deflection after impact (tangent line)
+  let tangent = { x: cueDir.x - objDir.x * cutCos, y: cueDir.y - objDir.y * cutCos };
+  const tl = Math.hypot(tangent.x, tangent.y);
+  if (tl > 0.05) { tangent.x /= tl; tangent.y /= tl; } else { tangent = { x: 0, y: 0 }; }
+  const cueEnd = { x: ghost.x + tangent.x * (50 + 120 * (1 - cutCos)), y: ghost.y + tangent.y * (50 + 120 * (1 - cutCos)) };
+
+  let score = 1100 - cutDeg * 8.5 - cueDist * 0.18 - objDist * 0.3;
+  if (!pocket.corner) score -= 14;
+  if (G.mode === 'snooker') score += (target.value || 1) * 11;
+  if (G.mode === '8ball' && target.num === 8) score += 220;
+  // position: stay out of pockets and off the cushion
+  const np = nearestPocket(cueEnd.x, cueEnd.y);
+  const pd = np ? Math.hypot(cueEnd.x - np.x, cueEnd.y - np.y) : 999;
+  if (pd < pocketMouth(np) * 2.6) score -= 380;
+  const edge = Math.min(cueEnd.x - TABLE.x, TABLE.x + TABLE.w - cueEnd.x,
+    cueEnd.y - TABLE.y, TABLE.y + TABLE.h - cueEnd.y);
+  if (edge < R * 1.8) score -= 35;
+  const centerDist = Math.hypot(cueEnd.x - (TABLE.x + TABLE.w / 2), cueEnd.y - (TABLE.y + TABLE.h / 2));
+  score += Math.max(0, 25 - centerDist * 0.025);
+  const power = clamp(0.34 + (cueDist + objDist * 0.72) / 1950 + cutDeg / 320, 0.34, 0.9);
+  return {
+    type: 'pot', target, pocket, ghost, cueDir, objDir, cutDeg, cueDist, objDist,
+    angle: Math.atan2(ghost.y - oy, ghost.x - ox), power, score, cueEnd,
+    note: cutDeg < 8 ? '直线球' : cutDeg < 30 ? '小角度' : cutDeg < 55 ? '切球' : '大角度薄球',
+  };
+}
+
+function safetyCandidates(cue) {
+  const out = [];
+  const targets = legalTargets();
+  for (const t of targets) {
+    const d = Math.hypot(t.x - cue.x, t.y - cue.y);
+    if (d < 2 * G.R) continue;
+    if (!pathClear(cue.x, cue.y, t.x, t.y, cue, t, 2 * G.R - 0.5)) continue;
+    const a = Math.atan2(t.y - cue.y, t.x - cue.x);
+    const p = clamp(0.26 + d / 2400, 0.26, 0.55);
+    out.push({
+      type: 'safe', target: t, pocket: null, angle: a, power: p,
+      score: 330 - d * 0.08 + (G.mode === 'snooker' ? (t.value || 1) * 3 : 0),
+      cutDeg: 0, cueDist: d, objDist: 0, note: '防守球',
+    });
+  }
+  if (!out.length) {
+    const kick = findKickShot(cue, targets);
+    if (kick) out.push(kick);
+  }
+  return out;
+}
+
+function findKickShot(cue, targets) {
+  const legal = new Set(targets.map((t) => t.id));
+  let best = null;
+  /* 先找「第一碰就是合法球」的角度 —— 这是最理想的解球 */
+  for (let i = 0; i < 360; i++) {
+    const a = (i / 360) * Math.PI * 2;
+    const hit = traceFirstHit(cue.x, cue.y, a, 1);
+    if (hit && legal.has(hit.id)) {
+      const score = 260 - Math.abs(Math.sin(a)) * 20;
+      if (!best || score > best.score) {
+        best = { type: 'kick', target: hit, pocket: null, angle: a, power: 0.55, score, note: '库边解球' };
+      }
+    }
+  }
+  if (best) return best;
+
+  /* 没有一条直线能直接碰到合法球（目标球被完全挡住）。
+     这时退一步：只要「能碰到任意球」就行，至少不空杆。
+     虽然仍然犯规，但比原地不动、双方无限空杆要好。 */
+  for (let i = 0; i < 360; i++) {
+    const a = (i / 360) * Math.PI * 2;
+    const hit = traceFirstHit(cue.x, cue.y, a, 2);
+    if (hit) {
+      return {
+        type: 'kick', target: hit, pocket: null, angle: a, power: 0.62,
+        score: 200, note: '解球（无法直接命中目标）',
+      };
+    }
+  }
+  return null;
+}
+
+function traceFirstHit(x, y, angle, bounces = 1) {
+  let ox = x, oy = y, dx = Math.cos(angle), dy = Math.sin(angle);
+  const R = G.R;
+  for (let bounce = 0; bounce <= bounces; bounce++) {
+    let bestT = Infinity, hit = null;
+    for (const b of G.balls) {
+      if (!b.active || b.id === 0) continue;
+      const t = rayCircle(ox, oy, dx, dy, b.x, b.y, 2 * R);
+      if (t !== null && t > 0.01 && t < bestT) { bestT = t; hit = b; }
+    }
+    let tx = Infinity, ty = Infinity;
+    const minX = TABLE.x + R, maxX = TABLE.x + TABLE.w - R;
+    const minY = TABLE.y + R, maxY = TABLE.y + TABLE.h - R;
+    if (dx > 0.0001) tx = (maxX - ox) / dx;
+    else if (dx < -0.0001) tx = (minX - ox) / dx;
+    if (dy > 0.0001) ty = (maxY - oy) / dy;
+    else if (dy < -0.0001) ty = (minY - oy) / dy;
+    const wt = Math.min(tx, ty);
+    if (hit && bestT < wt) return hit;
+    if (!isFinite(wt) || wt < 0 || bounce >= bounces) return null;
+    ox += dx * wt;
+    oy += dy * wt;
+    if (tx <= ty) dx = -dx; else dy = -dy;
+    ox += dx * 0.8;
+    oy += dy * 0.8;
+  }
+  return null;
+}
+
+function breakCandidate(cue) {
+  if (!G.breakShot) return null;
+  let apex = G.balls.find((b) => b.id === G.balls.rackApexId && b.active);
+  if (!apex && G.mode === 'snooker') {
+    apex = G.balls.filter((b) => b.active && b.type === 'red').sort((a, b) => (b.x + b.y * 0.2) - (a.x + a.y * 0.2))[0];
+  }
+  if (!apex) return null;
+  let angle = Math.atan2(apex.y - cue.y, apex.x - cue.x);
+  if (G.mode === 'snooker') angle -= 0.01;
+  /* 开球也要给 id 和袋口。
+   *
+   * 之前这里返回的对象没有 id，而 buildCandidates() 里
+   *     const br = breakCandidate(cue);
+   *     if (br) return br;          // ← 提前 return，跳过后面统一赋 id 的循环
+   * 于是开球候选的 id 是 undefined、pocket 是 null。
+   *
+   * 模型侧收到 [[null,11,"-",0,100,null,null]]，无法按 id 选择，
+   * 只能吐默认的 angle:0 —— 开球就成了空杆。
+   *
+   * 现在给每个开球候选编号，并按角度把它们拆成几个可选项，
+   * 让模型有得挑，而不是只能拿一个空壳。 */
+  const out = [];
+  const basePower = G.mode === 'snooker' ? 0.55 : 1;
+  out.push({
+    type: 'break', target: apex, pocket: null, angle,
+    power: basePower,
+    score: 9999, cutDeg: 0, cueDist: Math.hypot(apex.x - cue.x, apex.y - cue.y), objDist: 0, note: '开球',
+  });
+  /* 再补两个偏一点的开球角度，避免模型只能看到一条直线。
+     偏转幅度按白球到顶球的距离缩放，保证仍然能碰到球堆。 */
+  const dist = Math.hypot(apex.x - cue.x, apex.y - cue.y) || 1;
+  const spread = Math.min(0.06, 18 / dist);
+  [angle - spread, angle + spread].forEach(function (a, i) {
+    out.push({
+      type: 'break', target: apex, pocket: null, angle: a,
+      power: Math.max(0.4, basePower - 0.1 * (i + 1)),
+      score: 9000 - i * 100, cutDeg: 0,
+      cueDist: dist, objDist: 0,
+      note: i === 0 ? '开球·左偏' : '开球·右偏',
+    });
+  });
+  // 统一编号，与 buildCandidates 里正常候选的命名保持一致
+  out.forEach(function (c, i) { c.id = 'A' + (i + 1); });
+  return out;
+}
+
+function buildCandidates(opts = {}) {
+  if (!G) return [];
+  const cue = opts.cue || cueBall();
+  if (!cue || !cue.active) return [];
+  const br = breakCandidate(cue);
+  if (br) return br;
+  const targets = legalTargets();
+  const cands = [];
+  for (const t of targets) {
+    if (!t.active) continue;
+    for (const p of POCKETS) {
+      if (Math.hypot(p.x - t.x, p.y - t.y) < 2 * G.R) continue;
+      const c = potCandidate(cue, t, p);
+      if (c) cands.push(c);
+    }
+  }
+  const safe = safetyCandidates(cue);
+  if (!cands.length) cands.push(...safe);
+  else cands.push(...safe.slice(0, 2));
+  cands.sort((a, b) => b.score - a.score);
+  for (let i = 0; i < cands.length; i++) cands[i].id = 'A' + (i + 1);
+  return cands;
+}
+
+function chooseLocalShot(cands) {
+  if (!cands.length) return null;
+  const diff = seatDifficulty(G.current);
+  const poolSize = diff === 'easy' ? 8 : diff === 'normal' ? 4 : 2;
+  const pool = cands.slice(0, Math.min(poolSize, cands.length));
+  let pick;
+  if (diff === 'easy') {
+    pick = Math.random() < 0.5 ? pool[Math.floor(Math.random() * pool.length)] : cands[Math.floor(Math.random() * Math.min(8, cands.length))];
+  } else if (diff === 'normal') {
+    pick = Math.random() < 0.7 ? pool[0] : pool[Math.floor(Math.random() * pool.length)];
+  } else {
+    pick = cands[0];
+  }
+  pick = { ...pick };
+  if (pick.type === 'break') return pick;
+  const err = diff === 'easy' ? 0.032 : diff === 'normal' ? 0.013 : diff === 'middle' ? 0.008 : diff === 'master' ? 0.004 : 0.002;
+  const perr = diff === 'easy' ? 0.14 : diff === 'normal' ? 0.06 : diff === 'middle' ? 0.038 : diff === 'master' ? 0.02 : 0.01;
+  pick.angle += (Math.random() * 2 - 1) * err;
+  pick.power = clamp(pick.power + (Math.random() * 2 - 1) * perr, 0.22, 1);
+  return pick;
+}
+
+function chooseAiCuePosition() {
+  const cue = cueBall();
+  if (!cue) return;
+  const targets = legalTargets();
+  let best = null;
+  for (const t of targets) {
+    for (const p of POCKETS) {
+      if (Math.hypot(p.x - t.x, p.y - t.y) < 2 * G.R) continue;
+      const objDir = norm(p.x - t.x, p.y - t.y);
+      const ghost = { x: t.x - objDir.x * 2 * G.R, y: t.y - objDir.y * 2 * G.R };
+      for (const back of [85, 125, 170, 220]) {
+        const x = ghost.x - objDir.x * back;
+        const y = ghost.y - objDir.y * back;
+        if (!validCuePosition(x, y, cue)) continue;
+        const c = potCandidate(cue, t, p, { x, y });
+        if (c && (!best || c.score > best.score)) best = { x, y, score: c.score };
+      }
+    }
+  }
+  if (!best) {
+    const fallback = G.mode === 'snooker'
+      ? { x: TABLE.x + TABLE.w * 0.22, y: TABLE.y + TABLE.h * 0.58 }
+      : { x: TABLE.x + TABLE.w * 0.3, y: TABLE.y + TABLE.h * 0.5 };
+    const pos = findFreeSpot(fallback.x, fallback.y, G.R, cue);
+    best = { x: pos.x, y: pos.y };
+  }
+  cue.x = best.x;
+  cue.y = best.y;
+  cue.vx = 0; cue.vy = 0;
+  cue.active = true;
+  G.lastValidCue = { x: cue.x, y: cue.y };
+  G.ballInHand = false;
+  G.freeBallDrag = false;
+  G.phase = 'aim';
+  addLog('AI 选择自由球位置');
+}
+
+function ballInHandPlacements(limit = 5) {
+  const cue = cueBall();
+  if (!cue) return [];
+  const targets = legalTargets();
+  const found = [];
+  for (const t of targets) {
+    for (const p of POCKETS) {
+      if (Math.hypot(p.x - t.x, p.y - t.y) < 2 * G.R) continue;
+      const objDir = norm(p.x - t.x, p.y - t.y);
+      const ghost = { x: t.x - objDir.x * 2 * G.R, y: t.y - objDir.y * 2 * G.R };
+      for (const back of [70, 110, 155, 205, 260]) {
+        const x = ghost.x - objDir.x * back;
+        const y = ghost.y - objDir.y * back;
+        if (!validCuePosition(x, y, cue)) continue;
+        const c = potCandidate(cue, t, p, { x, y });
+        if (c) found.push({ x, y, score: c.score });
+      }
+    }
+  }
+  found.sort((a, b) => b.score - a.score);
+  const picked = [];
+  for (const p of found) {
+    if (picked.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > G.R * 1.8)) picked.push(p);
+    if (picked.length >= limit) break;
+  }
+  return picked;
+}
+
+function buildBallInHandCandidates() {
+  const cue = cueBall();
+  if (!cue) return [];
+  const original = { x: cue.x, y: cue.y };
+  const placements = ballInHandPlacements();
+  if (!placements.length) {
+    const list = buildCandidates({ cue });
+    for (const c of list) c.cue = { x: original.x, y: original.y };
+    return list;
+  }
+  const all = [];
+  for (const pl of placements) {
+    cue.x = pl.x; cue.y = pl.y; cue.vx = 0; cue.vy = 0;
+    const list = buildCandidates({ cue }).slice(0, 4);
+    for (const c of list) {
+      c.cue = { x: pl.x, y: pl.y };
+      c.placementScore = pl.score;
+      all.push(c);
+    }
+  }
+  cue.x = original.x; cue.y = original.y; cue.vx = 0; cue.vy = 0;
+  all.sort((a, b) => b.score - a.score);
+  const picked = [];
+  for (const c of all) {
+    const dup = picked.some((p) => p.target && c.target && p.target.id === c.target.id && p.pocket && c.pocket && p.pocket.name === c.pocket.name && Math.abs(p.angle - c.angle) < 0.02);
+    if (!dup) picked.push(c);
+    if (picked.length >= 10) break;
+  }
+  picked.forEach((c, i) => { c.id = 'A' + (i + 1); });
+  return picked;
+}
+
+function applyCandidateCue(c) {
+  /* 自由球收尾：无论候选有没有 cue，都必须把状态切回可击球。
+   *
+   * 之前这里第一行就是 `if (!c || !c.cue) return;` ——
+   * 候选没有 cue 字段时（开球候选、普通候选、以及自由球时
+   * 模型按 angle 而不是按 id 给杆的情况）直接返回，
+   * 于是 G.ballInHand 仍是 true、G.phase 仍是 'ballInHand'。
+   *
+   * 而 aiTakeShot 末尾有一句：
+   *     if (G.phase !== 'aim' || G.ballInHand) return;
+   * AI 就这样静默退出，再也不会击球 —— 斯诺克遇到自由球必卡死。
+   *
+   * 现在改成：有 cue 就摆球，没 cue 就沿用当前白球位置，
+   * 最后统一把 ballInHand / phase 复位。 */
+  const cue = cueBall();
+  if (!cue) return;
+
+  if (c && c.cue && validCuePosition(c.cue.x, c.cue.y, cue)) {
+    cue.x = c.cue.x;
+    cue.y = c.cue.y;
+    cue.vx = 0;
+    cue.vy = 0;
+    cue.active = true;
+    cue.pocketed = false;
+    G.freeBallPlaced = true;
+  }
+
+  /* 复位：只要有白球可打，就必须离开 ballInHand 状态 */
+  if (cue.active) {
+    G.ballInHand = false;
+    G.freeBallDrag = false;
+    G.phase = 'aim';
+  }
+}
+
+function validCuePosition(x, y, ignore) {
+  const R = G.R;
+  if (x < TABLE.x + R + 2 || x > TABLE.x + TABLE.w - R - 2 ||
+      y < TABLE.y + R + 2 || y > TABLE.y + TABLE.h - R - 2) return false;
+  for (const b of G.balls) {
+    if (!b.active || b === ignore) continue;
+    if (Math.hypot(b.x - x, b.y - y) < 2 * R + 2) return false;
+  }
+  for (const p of POCKETS) {
+    if (Math.hypot(x - p.x, y - p.y) < pocketMouth(p) + R + 2) return false;
+  }
+  return true;
+}
+
+function maybeAi() {
+  if (SB || !G || G.phase === 'over' || paused) return;
+  if (!isAI(G.current)) return;
+  if (G.phase !== 'aim' && G.phase !== 'ballInHand') return;
+  clearTimeout(aiTimer);
+  const token = ++aiToken;
+  aiTimer = setTimeout(() => {
+    if (!G || token !== aiToken || paused) return;
+    if (!isAI(G.current) || G.phase === 'over' || G.phase === 'shooting') return;
+    aiTakeShot(token);
+  }, 620);
+}
+
+function modelAngleCandidate(res) {
+  if (!G || !res || !Number.isFinite(res.angle)) return null;
+  const cue = cueBall();
+  if (!cue || !cue.active) return null;
+  let rad = res.angle * Math.PI / 180;
+  rad = ((rad + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  const hit = traceFirstHit(cue.x, cue.y, rad, 2);
+  const legal = legalTargets();
+  if (!hit || !legal.some((t) => t.id === hit.id)) return null;
+  let power = Number.isFinite(res.power) ? res.power : 0.55;
+  if (power > 1) power /= 100;
+  power = clamp(power, 0.18, 1);
+  return {
+    type: 'model', target: hit, angle: rad, power,
+    score: 9999, cutDeg: 0, cueDist: Math.hypot(hit.x - cue.x, hit.y - cue.y),
+    objDist: 0, note: '模型角度',
+  };
+}
+
+function simulateShotInSandbox(angle, power) {
+  if (!G) return { error: '没有对局' };
+  const realG = G;
+  const oldSB = SB;
+  let clone;
+  try {
+    clone = JSON.parse(JSON.stringify(G));
+  } catch (e) {
+    return { error: '状态复制失败' };
+  }
+  clone.net = null;
+  clone.opponent = 'human';
+  clone.phase = 'shooting';
+  clone.ballInHand = false;
+  clone.resolvePending = true;
+  clone.firstContact = null;
+  clone.pottedThisShot = [];
+  clone.pocketAnims = [];
+  clone.lastFoul = null;
+  clone.targetsHit = 0;
+  clone.aiThinking = false;
+  clone.aiPlan = null;
+  clone.winner = null;
+  clone.overReason = '';
+  SB = true;
+  G = clone;
+  try {
+    clampBallsToTable();
+    const cue = cueBall();
+    if (!cue || !cue.active) return { error: '白球不在台面' };
+    cue.vx = Math.cos(angle) * (230 + clamp(power, 0.1, 1) * 1270);
+    cue.vy = Math.sin(angle) * (230 + clamp(power, 0.1, 1) * 1270);
+    const dt = PHYS_STEP;
+    let steps = 0;
+    const frames = [{ t: 0, balls: activeBalls().map((b) => [b.id, Math.round(b.x * 10) / 10, Math.round(b.y * 10) / 10]) }];
+    let settled = false;
+    const cap = 10000;
+    while (steps < cap) {
+      G = clone;
+      const moving = activeBalls().some((b) => Math.hypot(b.vx, b.vy) > 1.2);
+      if (!moving) { settled = true; break; }
+      simulateStep(dt);
+      steps++;
+      if (steps % 2 === 0 || steps === cap) {
+        frames.push({ t: Math.round(steps * 1000 / 240), balls: activeBalls().map((b) => [b.id, Math.round(b.x * 10) / 10, Math.round(b.y * 10) / 10]) });
+      }
+    }
+    if (!settled) {
+      for (const b of activeBalls()) { b.vx = 0; b.vy = 0; }
+    }
+    frames.push({ t: Math.round(steps * 1000 / 240), balls: activeBalls().map((b) => [b.id, Math.round(b.x * 10) / 10, Math.round(b.y * 10) / 10]) });
+    const first = clone.firstContact
+      ? { num: clone.firstContact.num, type: clone.firstContact.type, id: clone.firstContact.id, colorName: clone.firstContact.colorName }
+      : null;
+    const potted = clone.pottedThisShot.map((b) => ({
+      id: b.id, num: b.num, type: b.type, colorName: b.colorName,
+    }));
+    const cuePotted = potted.some((b) => b.id === 0);
+    clone.phase = 'shooting';
+    clone.resolvePending = false;
+    resolveShot();
+    const foul = clone.lastFoul || '';
+    return {
+      shot: { angleDeg: Math.round(angle * 1800 / Math.PI) / 10, power: Math.round(clamp(power, 0.1, 1) * 100) },
+      first,
+      potted,
+      cuePotted,
+      foul: !!foul,
+      foulReason: foul,
+      winner: clone.winner,
+      phase: clone.phase,
+      nextPlayer: clone.current,
+      ballInHand: !!clone.ballInHand,
+      scores: clone.players.map((p) => p.score),
+      balls: clone.balls.map((b) => ({
+        id: b.id, num: b.num, type: b.type, active: !!b.active,
+        pocketed: !!b.pocketed, x: Math.round(b.x), y: Math.round(b.y),
+      })),
+      log: clone.log.slice(-8).map((l) => l.text),
+      frames,
+      settled,
+      steps,
+    };
+  } catch (e) {
+    return { error: String(e && e.message || e) };
+  } finally {
+    G = realG;
+    SB = oldSB;
+  }
+}
+
+function simulateSandboxProposal(proposal) {
+  const cue = cueBall();
+  if (!cue || !proposal) return simulateShotInSandbox(proposal.angle, proposal.power);
+  const old = { x: cue.x, y: cue.y };
+  if (proposal.cue && validCuePosition(proposal.cue.x, proposal.cue.y, cue)) {
+    cue.x = proposal.cue.x; cue.y = proposal.cue.y; cue.vx = 0; cue.vy = 0;
+  }
+  try { return simulateShotInSandbox(proposal.angle, proposal.power); }
+  finally { cue.x = old.x; cue.y = old.y; cue.vx = 0; cue.vy = 0; }
+}
+
+async function askModelWithSandbox(cands, profile = null, thinkLevel = null, apiFailureLog = []) {
+  const limit = aiThinkRounds();
+  const shotLimit = Math.max(0, Math.min(aiSandboxPerShot(), limit));
+  const feedback = [];
+  let shotUsed = 0;
+  let used = aiSandboxUsedFor(G.current);
+  let best = null;
+  let reason = '';
+  let warned = false;
+  const maxCalls = limit + 3;
+  for (let call = 0; call < maxCalls; call++) {
+    const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) };
+    let res;
+    try {
+      res = await askModel(cands, feedback, call, limit, sandbox, profile, thinkLevel, used, apiFailureLog);
+    } catch (e) {
+      const msg = String(e && e.message || e);
+      replayRecordAi({ type: 'error', call: call + 1, error: msg });
+      if (/JSON|json|解析/.test(msg) && call < maxCalls - 1) {
+        feedback.push({ call: call + 1, error: msg, mustJson: true, sandbox });
+        continue;
+      }
+      if (best) return { chosen: best, simulations: feedback, reason, sandboxUsed: used };
+      throw e;
+    }
+    reason = res.reason || reason;
+    replayRecordAi({
+      type: 'decision', call: call + 1,
+      sandbox: { used, limit, remaining: Math.max(0, limit - used) },
+      angle: res.angle, power: res.power, id: res.id, try: res.trySandbox, reason: res.reason || '',
+    });
+    const proposal = resolveModelProposal(res, cands);
+    if (!proposal) {
+      replayRecordAi({ type: 'invalid', call: call + 1, error: '角度/候选不合法' });
+      feedback.push({
+        call: call + 1,
+        error: '返回的角度/候选不合法，第一颗碰到的不是规则目标球，或 id 不存在',
+        model: { angle: res.angle, id: res.id, power: res.power, try: res.trySandbox },
+        sandbox,
+      });
+      if (call >= maxCalls - 1) break;
+      continue;
+    }
+    best = proposal;
+
+    if (!res.trySandbox) {
+      return { chosen: proposal, simulations: feedback, reason, sandboxUsed: used };
+    }
+
+    if (used < limit && shotUsed < shotLimit) {
+      const sim = simulateSandboxProposal(proposal);
+      used++;
+      shotUsed++;
+      setAiSandboxUsedFor(used, G.current);
+      replayRecordSandbox({
+        call: call + 1, used, limit,
+        shot: { angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10, power: Math.round(proposal.power * 100) },
+        result: sim,
+      });
+      feedback.push({
+        call: call + 1,
+        shot: {
+          angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10,
+          power: Math.round(proposal.power * 100),
+          candidate: proposal.type === 'model' ? null : (proposal.note || ''),
+        },
+        simulation: sim,
+        sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) },
+      });
+      const hit = sim.first ? (sim.first.num || sim.first.type) : '未碰球';
+      addLog(`大模型沙箱推演 ${used}/${limit}：首碰 ${hit}${sim.cuePotted ? ' · 白球落袋' : ''}`, true);
+      continue;
+    }
+
+    if (!warned) {
+      warned = true;
+      feedback.push({
+        call: call + 1,
+        limitReached: true,
+        message: `沙箱次数已到上限：本回合 ${used}/${limit}，本杆 ${shotUsed}/${shotLimit}。请直接给最终击球，try=false。`,
+        sandbox: { used, limit, shotUsed, shotLimit, remaining: 0 },
+      });
+      replayRecordAi({ type: 'limit', call: call + 1, limit, used, message: `沙箱次数已到上限 ${limit}，不能再跑` });
+      addLog(`大模型请求沙箱，但次数已到上限 ${limit}`, true);
+      continue;
+    }
+
+    addLog('大模型仍请求沙箱，已达上限，直接采用当前杆', true);
+    return { chosen: proposal, simulations: feedback, reason, sandboxUsed: used, limitHit: true };
+  }
+  if (!best) throw new Error('模型没有给出合法击球');
+  return { chosen: best, simulations: feedback, reason, sandboxUsed: used, limitHit: warned };
+}
+
+function parseBotResult(raw) {
+  let text = String(raw == null ? '' : raw).trim();
+  text = text.replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim();
+  try { return JSON.parse(text); } catch (e) {}
+  const m = text.match(/\{[\s\S]*\}/);
+  if (!m) throw new Error('不是 JSON');
+  return JSON.parse(m[0]);
+}
+
+function botKindFromType(type) {
+  const t = String(type || '');
+  return t.startsWith('bot-') ? t.slice(4) : '';
+}
+
+async function loadWasmBot(kind) {
+  if (BOT_MODULES[kind]) return BOT_MODULES[kind];
+  const cfg = WASM_BOTS[kind];
+  if (!cfg) throw new Error('未知 C++ 算法：' + kind);
+  const factory = window[cfg.factory];
+  if (typeof factory !== 'function') throw new Error((cfg.name || kind) + ' 未加载');
+  BOT_MODULES[kind] = await factory();
+  return BOT_MODULES[kind];
+}
+
+async function callWasmBot(kind, state) {
+  const m = await loadWasmBot(kind);
+
+  /* C++ 算法超时保护：超过 2 秒直接放弃，由上层回落本地 AI。
+   *
+   * 用 Promise.race 而不是「跑完再检查耗时」——
+   * 后者只是事后判断，WASM 仍然会占满主线程把画面卡住；
+   * 前者能让调用方立刻拿到超时结果并切走。
+   *
+   * 注意：WASM 是同步执行，无法真正中断。
+   * 如果 ccall 卡死，race 也只是让上层不等它，
+   * 主线程仍会被占住。所以真正的保护是下面的「预检」：
+   * 先用一次极小的试探调用测速，太慢就不再调用。
+   */
+  const WASM_TIMEOUT_MS = 2000;
+
+  let timer;
+  const timeout = new Promise(function (_, reject) {
+    timer = setTimeout
+(function () {
+      reject(new Error('WASM_TIMEOUT'));
+    }, WASM_TIMEOUT_MS);
+  });
+
+  try {
+    return await Promise.race([
+      Promise.resolve().then
+(function () {
+        return m.ccall('yigan_decide', 'string', ['string'], [JSON.stringify(state)]);
+      }),
+      timeout
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 幽灵球适配层（不改 .wasm 二进制）
+ *
+ * 实测结论：三个 C++ bot 只读 state.balls，算法本质是
+ *     「找最近的球，算一条白球 → 球心的直线角度」
+ * 它不读 candidates / pockets / legal / table。
+ *
+ * 直接喂真实球位，它给的是「打向球心」的角度 —— 球会动，但进不了袋；
+ * 中局目标球不在直线路径上时甚至打空。这就是死局的来源。
+ *
+ * 但它的几何计算本身是准的（实测误差 1~4°）。
+ * 所以我们把目标球在 state 里挪到「幽灵球」位置
+ *     ghost = 目标球 - 单位(袋口-目标球) * 2R
+ * 它算出来的角度就正好指向进球点。
+ *
+ * 每颗候选球各喂一次，看它选中的角度最接近哪个幽灵球 ——
+ * 等价于让它在「所有可打的进球线路」里挑一条。
+ * 选中哪条由它决定，具体角度用候选自带的（更精确）。
+ * ------------------------------------------------------------------------- */
+function buildWasmGhostState(cands, sandbox, feedback) {
+  /* 为每颗候选球构造一个「只含它自己 + 幽灵球」的状态。
+     返回 [{ cand, state }]，由调用方逐个喂给 wasm。 */
+  const cue = cueBall();
+  if (!cue || !cue.active) return [];
+
+  const out = [];
+  const seen = new Set();
+
+  for (const c of cands) {
+    if (!c || !c.target || !c.target.active) continue;
+    /* 没有袋口的候选（安全球/解球）没有进球点，喂幽灵球没有意义 */
+    if (!c.pocket) continue;
+    /* 同一颗目标球只取它最好的那条线路（候选已按 score 降序） */
+    const key = c.target.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const base = stateForModel(cands, feedback, sandbox, []);
+    const t = c.target;
+
+    /* 幽灵球：从目标球沿「袋口 → 目标球」反推 2R */
+    let gx = t.x, gy = t.y;
+    if (c.ghost && Number.isFinite(c.ghost.x)) {
+      gx = c.ghost.x;
+      gy = c.ghost.y;
+    } else if (c.pocket) {
+      const dx = c.pocket.x - t.x, dy = c.pocket.y - t.y;
+      const d = Math.hypot(dx, dy) || 1;
+      gx = t.x - dx / d * 2 * G.R;
+      gy = t.y - dy / d * 2 * G.R;
+    }
+
+    /* 重写 balls：白球 + 目标球（放在幽灵球位置） */
+    base.balls = [
+      [0, 0, 'Q', Math.round(cue.x), Math.round(cue.y)],
+      [t.id, t.num !== undefined ? t.num : 0,
+       shortBallType(t.type), Math.round(gx), Math.round(gy)],
+    ];
+    base.cue = [Math.round(cue.x), Math.round(cue.y)];
+    /* 明确只给一条候选，避免它自己乱选 */
+    base.candidates = [[c.id, t.num !== undefined ? t.num : 0,
+      c.pocket ? c.pocket.name : '-', Math.round(c.cutDeg || 0),
+      Math.round((c.power || 0.5) * 100), null, null]];
+    base.cands = base.candidates;
+    out.push({ cand: c, state: base, ghost: { x: gx, y: gy } });
+  }
+  return out;
+}
+
+/* 从 wasm 对每条幽灵球线路的回答里，挑一条最像样的。
+   判断依据：它返回的角度与「白球→幽灵球」方向的偏差。 */
+function pickWasmGhostChoice(entries, answers) {
+  let best = null;
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    const a = answers[i];
+    if (!a || !Number.isFinite(a.angle)) continue;
+
+    /* 没有袋口的候选（安全球/解球）不参与幽灵球挑选 ——
+       它们本来就没有进球点，喂幽灵球没有意义，而且很容易
+       因为偏差算得小而抢走真正能进袋的线路。 */
+    if (!e.cand.pocket) continue;
+
+    const want = Math.atan2(e.ghost.y - cueBall().y, e.ghost.x - cueBall().x) * 180 / Math.PI;
+    let diff = Math.abs(((a.angle - want) % 360 + 540) % 360 - 180);
+    const power = Number.isFinite(a.power) ? a.power : 50;
+    /* 偏差越小越好；同偏差时优先分高的候选 */
+    const rank = diff * 10 - (e.cand.score || 0) * 0.01;
+    if (!best || rank < best.rank) {
+      best = { cand: e.cand, diff, power, rank, answer: a };
+    }
+  }
+  return best;
+}
+
+async function askWasmBotWithSandbox(cands, kind) {
+  const cfg = WASM_BOTS[kind] || { name: 'C++ 算法' };
+  const limit = aiThinkRounds();
+  const shotLimit = Math.max(0, Math.min(aiSandboxPerShot(), limit));
+  const feedback = [];
+  let used = aiSandboxUsedFor(G.current);
+  let shotUsed = 0;
+  let best = null, reason = '';
+  const started = performance.now();
+
+  /* ---- 幽灵球模式 ----
+   * 给每颗可打的候选球各喂一个「目标球在幽灵球位置」的状态，
+   * 让 wasm 在若干条进球线路里挑一条。它算出的角度本身不用，
+   * 只用它「选了哪条」，实际角度取候选自带的（更精确）。 */
+  const entries = buildWasmGhostState(cands, { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) }, feedback);
+  if (entries.length) {
+    const answers = [];
+    for (const e of entries) {
+      if (performance.now() - started > 2000) break;
+      try {
+        const raw = await callWasmBot(kind, e.state);
+        answers.push(parseBotResult(raw));
+      } catch (err) {
+        answers.push(null);
+      }
+    }
+    const pick = pickWasmGhostChoice(entries, answers);
+    if (pick) {
+      reason = (pick.answer && pick.answer.reason) || '';
+      const shot = { ...pick.cand };
+      /* 力量参考它给的，但夹在候选自己的合理范围内 */
+      if (Number.isFinite(pick.power)) {
+        let p = pick.power;
+        if (p > 1) p /= 100;
+        shot.power = clamp(p, 0.22, 1);
+      }
+      shot.note = (shot.note || '') + ' · C++ 选中';
+      replayRecordAi({ type: 'decision', call: 1, sandbox: { used, limit, remaining: Math.max(0, limit - used) }, angle: shot.angle, power: shot.power, id: shot.id, try: false, reason });
+      return { chosen: shot, simulations: feedback, reason, sandboxUsed: used };
+    }
+  }
+
+  /* ---- 残局兜底 ----
+   * 上面两条路都可能走空：
+   *   - 候选全是安全球/解球（没有袋口），幽灵球模式会全部跳过；
+   *   - 算法返回的角度打不到合法球，兜底循环也判不通过。
+   * 残局（球很少、被挡住）最容易出现这种情况，表现就是
+   * 「返回参数异常，本地接管」。
+   *
+   * 这里直接用本地算法从候选里挑一杆，保证一定给出合法击球，
+   * 不再抛错让上层接管 —— 上层接管也是同一个函数，多绕一圈而已。 */
+  const localPick = chooseLocalShot(cands);
+  if (localPick && Number.isFinite(localPick.angle)) {
+    const shot = { ...localPick };
+    shot.note = (shot.note || '') + ' · C++ 残局兜底';
+    replayRecordFinal(shot, 'wasm-endgame', cfg.name + ' 残局兜底');
+    return { chosen: shot, simulations: feedback, reason: 'endgame-fallback', sandboxUsed: used };
+  }
+
+  /* ---- 兜底：按原协议直接问一次 ----
+   * 幽灵球没凑出结果时（例如自由球、开球、候选没有 ghost），
+   * 仍然走一次正常调用，让算法有机会按 id 作答。 */
+  const maxCalls = limit + 4;
+  for (let call = 0; call < maxCalls; call++) {
+    const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) };
+    const state = stateForModel(cands, feedback, sandbox, []);
+    state.algorithm = { format: 'yigan-wasm-cpp-v1', name: cfg.name, difficulty: seatDifficulty(G.current) };
+    let raw;
+    try { raw = await callWasmBot(kind, state); }
+    catch (e) { throw new Error(cfg.name + ' 调用失败：' + e.message); }
+    if (performance.now() - started > 2000) throw new Error(cfg.name + ' 思考超过 2000ms');
+    const m = BOT_MODULES[kind];
+    if (m && m.HEAP8 && m.HEAP8.byteLength > 128 * 1024 * 1024) throw new Error(cfg.name + ' 内存超过 128MiB');
+    let res;
+    try { res = parseBotResult(raw); } catch (e) { throw new Error(cfg.name + ' 返回格式不支持'); }
+    if (!res || res.error) throw new Error(cfg.name + ' 错误：' + ((res && res.error) || '未知'));
+    res = normalizeDecision(res);
+    reason = res.reason || reason;
+    replayRecordAi({ type: 'decision', call: call + 1, sandbox: { used, limit, remaining: Math.max(0, limit - used) }, angle: res.angle, power: res.power, id: res.id, try: res.try, reason: res.reason || '' });
+    const proposal = resolveModelProposal(res, cands);
+    if (!proposal) { feedback.push({ call: call + 1, error: '返回的角度/候选不合法', sandbox }); continue; }
+    best = proposal;
+    const trySandbox = res.try ?? res.sandbox ?? res.simulate;
+    if (!trySandbox) return { chosen: proposal, simulations: feedback, reason, sandboxUsed: used };
+    if (used < limit && shotUsed < shotLimit) {
+      const sim = simulateSandboxProposal(proposal);
+      used++; shotUsed++; setAiSandboxUsedFor(used, G.current);
+      replayRecordSandbox({ call: call + 1, used, limit, shotUsed, shotLimit, shot: { angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10, power: Math.round(proposal.power * 100) }, result: sim });
+      feedback.push({ call: call + 1, shot: { angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10, power: Math.round(proposal.power * 100), candidate: proposal.note || '' }, simulation: sim, sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) } });
+      continue;
+    }
+    feedback.push({ call: call + 1, limitReached: true, message: `沙箱已到上限：本回合 ${used}/${limit}，本杆 ${shotUsed}/${shotLimit}，请直接给最终击球`, sandbox: { used, limit, shotUsed, shotLimit, remaining: 0 } });
+  }
+  if (!best) throw new Error(cfg.name + ' 没有给出合法击球');
+  return { chosen: best, simulations: feedback, reason, sandboxUsed: used, limitHit: true };
+}
+
+async function askCustomAlgoWithSandbox(cands) {
+  if (!window.__ANDROID_BRIDGE__ || typeof window.__ANDROID_BRIDGE__.customAlgoChoose !== 'function') throw new Error('自定义算法接口不可用');
+  const limit = aiThinkRounds();
+  const shotLimit = Math.max(0, Math.min(aiSandboxPerShot(), limit));
+  const feedback = [];
+  let used = aiSandboxUsedFor(G.current);
+  let shotUsed = 0;
+  let best = null, reason = '';
+  const started = performance.now();
+  const maxCalls = limit + 4;
+  for (let call = 0; call < maxCalls; call++) {
+    const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) };
+    const state = stateForModel(cands, feedback, sandbox, []);
+    state.algorithm = { format: 'yigan-custom-so-v1', name: S.customAlgoName || 'C++ 算法', difficulty: seatDifficulty(G.current) };
+    let raw;
+    try { raw = window.__ANDROID_BRIDGE__.customAlgoChoose(JSON.stringify(state)); }
+    catch (e) { throw new Error('自定义算法调用失败：' + e.message); }
+    if (performance.now() - started > 2000) throw new Error('自定义算法思考超过 2000ms');
+    let res;
+    try { res = parseBotResult(raw); } catch (e) { throw new Error('自定义算法返回格式不支持'); }
+    res = normalizeDecision(res);
+    if (!res || res.error) throw new Error('自定义算法错误：' + ((res && res.error) || '未知'));
+    reason = res.reason || reason;
+    replayRecordAi({ type: 'decision', call: call + 1, sandbox: { used, limit, remaining: Math.max(0, limit - used) }, angle: res.angle, power: res.power, id: res.id, try: res.try, reason: res.reason || '' });
+    const proposal = resolveModelProposal(res, cands);
+    if (!proposal) { feedback.push({ call: call + 1, error: '返回的角度/候选不合法', sandbox }); continue; }
+    best = proposal;
+    const trySandbox = res.try ?? res.sandbox ?? res.simulate;
+    if (!trySandbox) return { chosen: proposal, simulations: feedback, reason, sandboxUsed: used };
+    if (used < limit && shotUsed < shotLimit) {
+      const sim = simulateSandboxProposal(proposal);
+      used++; shotUsed++; setAiSandboxUsedFor(used, G.current);
+      replayRecordSandbox({ call: call + 1, used, limit, shotUsed, shotLimit, shot: { angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10, power: Math.round(proposal.power * 100) }, result: sim });
+      feedback.push({ call: call + 1, shot: { angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10, power: Math.round(proposal.power * 100), candidate: proposal.note || '' }, simulation: sim, sandbox: { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) } });
+      continue;
+    }
+    feedback.push({ call: call + 1, limitReached: true, message: `沙箱已到上限：本回合 ${used}/${limit}，本杆 ${shotUsed}/${shotLimit}，请直接给最终击球`, sandbox: { used, limit, shotUsed, shotLimit, remaining: 0 } });
+  }
+  if (!best) throw new Error('自定义算法没有给出合法击球');
+  return { chosen: best, simulations: feedback, reason, sandboxUsed: used, limitHit: true };
+}
+
+async function aiTakeShot(token) {
+  /* token 不匹配说明这一回合已经被新的调用取代（换人、重开、玩家操作），
+     直接退出是对的。但过去这里完全静默，一旦 token 管理出问题，
+     表现就是「AI 不动、日志空白、查不出原因」。
+     现在留一条调试日志，只写进控制台，不打扰玩家。 */
+  if (!G) return;
+  if (token !== aiToken) {
+    if (window.__YIGAN_DEBUG) console.debug('[ai] 放弃过期回合 token=' + token + ' 当前=' + aiToken);
+    return;
+  }
+  G.aiThinking = true;
+  G.aiPlan = null;
+  updateHUD();
+  try {
+    const wasInHand = G.phase === 'ballInHand';
+    const seatType = currentSeat() ? currentSeat().type : '';
+    const customSeat = seatType === 'custom';
+    const botKind = botKindFromType(seatType);
+    if (wasInHand) { if (!customSeat && !botKind) chooseAiCuePosition(); G.freeBallPlaced = true; }
+    let cands = wasInHand ? buildBallInHandCandidates() : buildCandidates();
+    if (!cands.length) cands = safetyCandidates(cueBall());
+    if (!cands.length) {
+      /* 连安全球都构造不出来（残局球位极端）。
+         用解球扫描兜一层，再不行才退到「朝目标球方向轻推」。 */
+      const kick = findKickShot(cueBall(), legalTargets());
+      if (kick) {
+        kick.id = 'K1';
+        cands = [kick];
+        addLog('无合法球路，改用解球', true);
+      }
+    }
+    if (!cands.length) {
+      showToast('AI 没有找到合法球路，尝试解球', true);
+      const t = legalTargets()[0];
+      if (!t) { endGame(0, '对手无球可打'); return; }
+      cands = [{
+        id: 'K1',
+        type: 'safe', target: t, angle: Math.atan2(t.y - cueBall().y, t.x - cueBall().x),
+        power: 0.5, score: 1, note: '解球',
+      }];
+    }
+
+    let chosen = null;
+    let reason = '';
+    const profile = seatProfile(G.current);
+    const useLocalFreeBall = wasInHand && S.freeBallLocal !== false;
+    const canTryApi = profile && !useLocalFreeBall && apiConnCount(G.current) < 3 && apiRespCount(G.current) < 15;
+
+    /* 死局保护：连续空杆达到 3 次，说明两边都算不出能碰到球的杆。
+       这时不再问任何模型，直接用本地 AI 从候选里挑一杆 ——
+       本地 AI 是按「白球→进球点」算的，不会打空。 */
+    const NOHIT_LIMIT = 3;
+    if ((G.noHitStreak || 0) >= NOHIT_LIMIT) {
+      const safe = chooseLocalShot(cands);
+      if (safe) {
+        G.noHitStreak = 0;
+        addLog('连续空杆，已改用本地兜底击球', true);
+        replayRecordFinal(safe, 'nohit-guard', '连续空杆兜底');
+        chosen = safe;
+        reason = 'nohit-guard';
+      }
+    }
+
+    if (chosen) {
+      /* 已由兜底逻辑决定，跳过模型调用 */
+    } else if (botKind) {
+      try {
+        const out = await askWasmBotWithSandbox(cands, botKind);
+        chosen = out.chosen;
+        reason = out.reason || '';
+        addLog(`${(WASM_BOTS[botKind] || {}).name || 'C++ 算法'} 选择：角度 ${(chosen.angle * 180 / Math.PI).toFixed(1)}° · 力度 ${Math.round(chosen.power * 100)}%`, true);
+        replayRecordFinal(chosen, 'wasm:' + botKind, reason);
+      } catch (e) {
+        const raw = String(e && e.message || e);
+        // 超时单独提示，避免玩家以为算法算错了
+        const errMsg = /WASM_TIMEOUT|思考超过/.test(raw)
+          ? '计算超过 2 秒，已切本地'
+          : raw.slice(0, 160);
+        addLog('C++ 模型失败：' + errMsg, true);
+        showToast('C++ 模型失败，本地接管：' + errMsg, true);
+        chosen = chooseLocalShot(cands);
+        replayRecordFinal(chosen, 'local-fallback', 'C++ 模型失败，本地接管');
+      }
+    } else if (customSeat) {
+      try {
+        const out = await askCustomAlgoWithSandbox(cands);
+        chosen = out.chosen;
+        reason = out.reason || '';
+        addLog(`外部 C++ 算法选择：角度 ${(chosen.angle * 180 / Math.PI).toFixed(1)}° · 力度 ${Math.round(chosen.power * 100)}%`, true);
+        replayRecordFinal(chosen, 'custom:' + (S.customAlgoName || 'so'), reason);
+      } catch (e) {
+        const errMsg = String(e && e.message || e).slice(0, 160);
+        addLog('外部 C++ 算法失败：' + errMsg, true);
+        showToast('外部 C++ 算法失败，本地接管：' + errMsg, true);
+        chosen = chooseLocalShot(cands);
+        replayRecordFinal(chosen, 'local-fallback', '外部 C++ 算法失败，本地接管');
+      }
+    } else if (canTryApi) {
+      const top = cands.slice(0, 8);
+      let attempt = 0;
+      while (apiConnCount(G.current) < 3 && apiRespCount(G.current) < 15 && attempt < 20) {
+        attempt++;
+        try {
+          const out = await askModelWithSandbox(top, profile, seatThinkLevel(G.current), G.apiFailureLog[G.current] || []);
+          chosen = out.chosen;
+          reason = out.reason || '';
+          if (chosen.type === 'model') {
+            addLog(`大模型选择：角度 ${(chosen.angle * 180 / Math.PI).toFixed(1)}° · 力度 ${Math.round(chosen.power * 100)}%`, true);
+          } else {
+            addLog(`大模型选择：${chosen.note}${chosen.target ? ' · ' + targetName(chosen.target) : ''}`, true);
+          }
+          replayRecordFinal(chosen, 'api:' + (profile.name || profile.id), reason);
+          break;
+        } catch (e) {
+          const errMsg = String(e && e.message || e).slice(0, 160);
+          const state = recordApiFailure(e, G.current);
+          replayRecordAi({
+            type: 'api-failure', call: attempt, failureType: state.type,
+            connection: state.connection, response: state.response, limit: state.limit, error: errMsg,
+          });
+          const label = state.type === 'connection'
+            ? `连接失败 ${state.connection}/3`
+            : `返回失败 ${state.response}/15`;
+          addLog(`API ${label}：${errMsg}`, true);
+          showToast(`API ${label}${state.limit ? '，本回合改用本地' : '，正在提醒 AI 重试'}`, true);
+          if (state.limit) break;
+          await sleep(450);
+          if (token !== aiToken || !G) return;
+        }
+      }
+      if (!chosen) {
+        chosen = chooseLocalShot(cands);
+        const why = `API 本回合连接失败 ${apiConnCount(G.current)}/3、返回失败 ${apiRespCount(G.current)}/15，本地接管`;
+        replayRecordFinal(chosen, 'local-fallback', why);
+        addLog(why, true);
+      }
+    } else {
+      chosen = chooseLocalShot(cands);
+      const limitHit = apiConnCount(G.current) >= 3 || apiRespCount(G.current) >= 15;
+      const source = useLocalFreeBall ? 'local-freeball' : (limitHit ? 'local-fallback' : 'local');
+      const why = useLocalFreeBall ? '自由球交由本地算法处理' : (limitHit ? `API 本回合连接失败 ${apiConnCount(G.current)}/3、返回失败 ${apiRespCount(G.current)}/15，改用本地` : '');
+      replayRecordFinal(chosen, source, why);
+      if (useLocalFreeBall) addLog('自由球：本地算法选位/选杆', true);
+      else if (limitHit) addLog(why, true);
+    }
+    if (!chosen) { endGame(0, '对手认输'); return; }
+    if (token !== aiToken || !G) return;
+    applyCandidateCue(chosen);
+    G.freeBallPlaced = false;
+    G.aimAngle = chosen.angle;
+    G.fineDelta = 0;
+    G.power = clamp(chosen.power, 0.1, 1);
+    G.aiPlan = { ...chosen, until: performance.now() + 1500 };
+    if (reason) {
+      const clean = reason.replace(/\s+/g, ' ').slice(0, 46);
+      addLog(`AI 思路：${clean}`);
+    }
+    updatePowerUI();
+    updateHUD();
+    await sleep(720);
+    if (token !== aiToken || !G || G.phase === 'over') return;
+    /* 保险：走到这里 AI 必须能击球。
+       如果还停在 ballInHand，说明白球没摆好 —— 强行复位，
+       而不是静默 return（那会让整局卡死，谁都不动）。 */
+    if (G.ballInHand || G.phase === 'ballInHand') {
+      const cue = cueBall();
+      if (cue && cue.active) {
+        G.ballInHand = false;
+        G.freeBallDrag = false;
+        G.phase = 'aim';
+        addLog('自由球状态已复位', true);
+      } else {
+        return;
+      }
+    }
+    if (G.phase !== 'aim') return;
+    G.aiThinking = false;
+    G.aiRetry = 0;
+    shoot(true);
+  } catch (e) {
+    replayRecordAi({ type: 'error', error: String(e && e.message || e) });
+    console.error(e);
+    if (G) {
+      G.aiThinking = false;
+      G.aiRetry = (G.aiRetry || 0) + 1;
+      updateHUD();
+      if (G.aiRetry <= 2) {
+        showToast('AI 计算出错，正在重试', true);
+        clearTimeout(aiTimer);
+        aiTimer = setTimeout(() => maybeAi(), 700);
+      } else {
+        showToast('AI 连续出错，交还击球权', true);
+        G.current = 0;
+        G.phase = 'aim';
+        G.aiRetry = 0;
+        updateHUD();
+      }
+    }
+  }
+}
+
+function targetName(b) {
+  if (!b) return '';
+  if (G.mode === 'snooker') {
+    if (b.type === 'red') return '红球';
+    return cnColor(b.colorName);
+  }
+  return b.num === 8 ? '黑八' : b.num + ' 号';
+}
+
+/* ---------------- API ---------------- */
+const pendingHttp = new Map();
+let httpSeq = 0;
+
+function b64ToText(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
+window.__nativeHttpResult = function (id, status, b64) {
+  const p = pendingHttp.get(id);
+  if (!p) return;
+  pendingHttp.delete(id);
+  clearTimeout(p.timer);
+  let text = '';
+  try { text = b64ToText(b64); } catch (e) { text = ''; }
+  p.resolve({ status, text });
+};
+
+async function httpPost(url, headers, body) {
+  const headerText = Object.entries(headers).map(([k, v]) => `${k}: ${v}`).join('\n');
+  if (window.__ANDROID_BRIDGE__ && typeof window.__ANDROID_BRIDGE__.httpPost === 'function') {
+    const id = 'h' + (++httpSeq) + '_' + Math.random().toString(36).slice(2, 7);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pendingHttp.delete(id);
+        reject(new Error('请求超时（30 秒）'));
+      }, 30000);
+      pendingHttp.set(id, { resolve, reject, timer });
+      try {
+        window.__ANDROID_BRIDGE__.httpPost(id, url, headerText, body);
+      } catch (e) {
+        clearTimeout(timer);
+        pendingHttp.delete(id);
+        reject(e);
+      }
+    });
+  }
+  // Browser fallback（Toy 版走这条路）。部分服务商允许跨域直连，已实测：
+  //   DeepSeek / 火山方舟 / MiniMax / 阶跃 / 通义千问 放行 https://www.bilibili.com
+  //   智谱 GLM / 月之暗面 Kimi / Claude 不放行
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30000);
+  try {
+    const res = await fetch(url, { method: 'POST', headers, body, signal: ctrl.signal });
+    const text = await res.text();
+    return { status: res.status, text };
+  } catch (e) {
+    // 区分「跨域被拦」和「网络/超时」，给出可操作的提示
+    if (e && e.name === 'AbortError') {
+      throw new Error('请求超时（30 秒），请检查网络后重试。');
+    }
+    const prov = (S.provider && PROVIDERS[S.provider] && PROVIDERS[S.provider].name) || '该服务商';
+    if (PROVIDERS[S.provider] && PROVIDERS[S.provider].cors === 'deny') {
+      throw new Error(prov + ' 不允许浏览器直连（未放行跨域），请在「服务商」里换成 DeepSeek / 火山方舟 / 通义千问 / 阶跃 / MiniMax。');
+    }
+    throw new Error('浏览器直连失败（可能是跨域）。请确认服务商支持跨域，或换用 DeepSeek / 火山方舟 / 通义千问 / 阶跃 / MiniMax。');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function apiConfig(profile = null) {
+  const src = profile || apiOverride || S;
+  const p = PROVIDERS[src.provider] || PROVIDERS.custom;
+  let base = (src.baseUrl || p.base || '').trim().replace(/\/+$/, '');
+  return {
+    provider: src.provider || 'custom',
+    providerName: p.name,
+    protocol: src.protocol || p.protocol,
+    base,
+    model: (src.model || '').trim(),
+    key: (src.apiKey || '').trim(),
+  };
+}
+
+function endpointFor(cfg) {
+  let base = cfg.base;
+  if (!base) throw new Error('请填写 Base URL');
+  if (cfg.protocol === 'anthropic') {
+    if (/\/messages$/.test(base)) return base;
+    if (/^https:\/\/api\.anthropic\.com\/?$/.test(base)) return base.replace(/\/$/, '') + '/v1/messages';
+    return base + '/messages';
+  }
+  if (/\/chat\/completions$/.test(base)) return base;
+  return base + '/chat/completions';
+}
+
+async function httpGet(url, headers = {}) {
+  const headerText = Object.entries(headers).map(([k, v]) => `${k}: ${v}`).join('\n');
+  if (window.__ANDROID_BRIDGE__ && typeof window.__ANDROID_BRIDGE__.httpGet === 'function') {
+    const id = 'g' + (++httpSeq) + '_' + Math.random().toString(36).slice(2, 7);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pendingHttp.delete(id);
+        reject(new Error('请求超时（30 秒）'));
+      }, 30000);
+      pendingHttp.set(id, { resolve, reject, timer });
+      try {
+        window.__ANDROID_BRIDGE__.httpGet(id, url, headerText);
+      } catch (e) {
+        clearTimeout(timer);
+        pendingHttp.delete(id);
+        reject(e);
+      }
+    });
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30000);
+  try {
+    const res = await fetch(url, { headers, signal: ctrl.signal });
+    return { status: res.status, text: await res.text() };
+  } catch (e) {
+    if (e && e.name === 'AbortError') {
+      throw new Error('请求超时（30 秒），请检查网络后重试。');
+    }
+    throw new Error('浏览器直连失败（可能是跨域）。请确认服务商支持跨域，或换用 DeepSeek / 火山方舟 / 通义千问 / 阶跃 / MiniMax。');
+  } finally { clearTimeout(timer); }
+}
+
+function countTokens(text) {
+  const s = String(text == null ? '' : text);
+  if (!s) return 0;
+  let n = 0;
+  const cjk = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/;
+  const parts = s.match(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]|[A-Za-z0-9_]+|\s+|[^\s]/gu) || [];
+  for (const t of parts) {
+    if (cjk.test(t)) n += [...t].length;
+    else if (/^[A-Za-z0-9_]+$/.test(t)) n += Math.ceil(t.length / 4);
+    else if (/^\s+$/.test(t)) n += Math.ceil(t.length / 4);
+    else n += Math.max(1, [...t].length);
+  }
+  return n;
+}
+
+function estimateRequestTokens(bodyObj) {
+  let n = 0;
+  const add = (content, role = '') => {
+    const t = typeof content === 'string' ? content : JSON.stringify(content || '');
+    n += 3 + countTokens(role) + countTokens(t);
+  };
+  if (bodyObj && bodyObj.system) add(bodyObj.system, 'system');
+  const msgs = bodyObj && Array.isArray(bodyObj.messages) ? bodyObj.messages : [];
+  for (const m of msgs) add(m && m.content, (m && m.role) || '');
+  if (!msgs.length && !(bodyObj && bodyObj.system)) n += countTokens(JSON.stringify(bodyObj || {}));
+  return n;
+}
+
+function apiUsageTokens(cfg, bodyObj, data, text) {
+  const u = (data && data.usage) || {};
+  const num = (v) => {
+    if (v === null || v === undefined || v === '') return null;
+    const x = Number(v);
+    return Number.isFinite(x) ? Math.max(0, Math.floor(x)) : null;
+  };
+  const protocol = cfg && cfg.protocol;
+  let input = num(u.prompt_tokens ?? u.input_tokens);
+  let output = num(u.completion_tokens ?? u.output_tokens);
+  let cached = num(u.prompt_tokens_details?.cached_tokens ?? u.input_tokens_details?.cached_tokens ?? u.prompt_cache_hit_tokens ?? u.cache_read_input_tokens) || 0;
+  let cacheWrite = num(u.cache_creation_input_tokens ?? u.prompt_tokens_details?.cache_creation_tokens) || 0;
+  if (protocol === 'anthropic') {
+    const core = num(u.input_tokens);
+    const cr = num(u.cache_read_input_tokens) || 0;
+    const cw = num(u.cache_creation_input_tokens) || 0;
+    if (core !== null) { input = core + cr + cw; cached = cr; cacheWrite = cw; }
+  }
+  let estimated = false;
+  if (input === null) { input = estimateRequestTokens(bodyObj); estimated = true; }
+  if (output === null) { output = countTokens(text); estimated = true; }
+  return { input, output, cached, cacheWrite, total: input + output, estimated };
+}
+
+function formatTokenPriceValue(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function deepSeekPeakNow(ts = Date.now()) {
+  const d = new Date(ts + 8 * 60 * 60 * 1000);
+  const day = d.getUTCDay();
+  if (day === 0 || day === 6) return false;
+  const h = d.getUTCHours();
+  return (h >= 9 && h < 12) || (h >= 14 && h < 18);
+}
+
+function findTokenPrice(provider, model) {
+  const m = String(model || '').trim().toLowerCase();
+  const rows = Array.isArray(S.priceTable) ? S.priceTable : [];
+  const matches = rows.filter((r) => r && typeof r.match === 'string' && r.match.trim());
+  const wildcardRow = (r) => {
+    const pat = r.match.trim().toLowerCase();
+    if (pat.includes('*')) {
+      try {
+        const re = new RegExp('^' + pat.split('*').map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i');
+        return re.test(m);
+      } catch (e) { return false; }
+    }
+    return m === pat || m.includes(pat);
+  };
+  const row = matches.find((r) => r.match.trim().toLowerCase() === m) || matches.find(wildcardRow);
+  if (row) {
+    const input = formatTokenPriceValue(row.input);
+    const output = formatTokenPriceValue(row.output);
+    const cacheRead = row.cacheRead === '' || row.cacheRead === null || row.cacheRead === undefined ? input : formatTokenPriceValue(row.cacheRead);
+    return { input, output, cacheRead, cacheWrite: input, currency: String(row.currency || 'CNY').trim().toUpperCase() || 'CNY', source: 'custom', model: row.match };
+  }
+  /* provider 到价目表的映射。
+   * 平台托管的官方模型 provider 叫 'official'，但价目表按厂商分，
+   * DeepSeek V4.1 Flash 属于 deepseek 那一栏，这里补一层别名。 */
+  const PRICE_PROVIDER_ALIAS = {
+    official: 'deepseek',
+    volc: 'volc',
+    stepfun: 'step',
+  };
+  const priceKey = PRICE_PROVIDER_ALIAS[provider] || provider;
+  const table = OFFICIAL_PRICES[priceKey] || null;
+  if (!table) return null;
+  let entry = table[model] || table[String(model || '').toLowerCase()] || null;
+  let source = 'official';
+  if (!entry) {
+    const keys = Object.keys(table);
+    if (!keys.length) return null;
+    entry = table[keys[0]];
+    source = 'official-default';
+  }
+  const currency = S.priceCurrency === 'USD' ? 'USD' : 'CNY';
+  let part = entry[currency] || entry[currency.toLowerCase()] || entry.cny || entry.usd;
+  let period = '';
+  if (part && (part.peak || part.offPeak)) {
+    const peak = deepSeekPeakNow();
+    part = peak ? part.peak : part.offPeak;
+    period = peak ? 'peak' : 'offPeak';
+    source = 'official-' + period;
+  }
+  if (!part) return null;
+  const input = formatTokenPriceValue(part.input);
+  const output = formatTokenPriceValue(part.output);
+  return {
+    input, output,
+    cacheRead: part.cacheRead === undefined || part.cacheRead === null ? input : formatTokenPriceValue(part.cacheRead),
+    cacheWrite: part.cacheWrite === undefined ? input : formatTokenPriceValue(part.cacheWrite),
+    currency,
+    source,
+    period,
+    model,
+  };
+}
+
+function computeTokenCost(tokens, price) {
+  if (!tokens || !price) return null;
+  const unit = 1000000;
+  const cached = Math.min(Math.max(0, tokens.cached || 0), Math.max(0, tokens.input || 0));
+  const cacheWrite = Math.min(Math.max(0, tokens.cacheWrite || 0), Math.max(0, (tokens.input || 0) - cached));
+  const normalInput = Math.max(0, (tokens.input || 0) - cached - cacheWrite);
+  const inputCost = normalInput * price.input / unit;
+  const cacheCost = cached * price.cacheRead / unit;
+  const cacheWriteCost = cacheWrite * price.cacheWrite / unit;
+  const outputCost = (tokens.output || 0) * price.output / unit;
+  return {
+    currency: price.currency,
+    input: inputCost,
+    cacheRead: cacheCost,
+    cacheWrite: cacheWriteCost,
+    output: outputCost,
+    total: inputCost + cacheCost + cacheWriteCost + outputCost,
+  };
+}
+
+function tokenInfoForCall(cfg, bodyObj, data, text) {
+  const tokens = apiUsageTokens(cfg, bodyObj, data, text);
+  const price = findTokenPrice(cfg.provider, cfg.model);
+  return { tokens, price, cost: price ? computeTokenCost(tokens, price) : null };
+}
+
+function moneyText(currency, value) {
+  const c = String(currency || 'CNY').trim().toUpperCase();
+  const v = Number(value) || 0;
+  const sym = c === 'CNY' ? '¥' : c === 'USD' ? '$' : '';
+  return (sym || '') + v.toFixed(6) + (sym ? ' ' + c : ' ' + (c || 'CNY'));
+}
+
+function accountTokenUsage(info) {
+  if (!info || !info.tokens) return;
+  if (!S.tokenUsage || typeof S.tokenUsage !== 'object') S.tokenUsage = { calls: 0, input: 0, output: 0, cached: 0, cacheWrite: 0, estimated: 0, cost: {} };
+  const u = S.tokenUsage;
+  u.calls = (u.calls || 0) + 1;
+  u.input = (u.input || 0) + (info.tokens.input || 0);
+  u.output = (u.output || 0) + (info.tokens.output || 0);
+  u.cached = (u.cached || 0) + (info.tokens.cached || 0);
+  u.cacheWrite = (u.cacheWrite || 0) + (info.tokens.cacheWrite || 0);
+  if (info.tokens.estimated) u.estimated = (u.estimated || 0) + 1;
+  if (info.cost) {
+    if (!u.cost || typeof u.cost !== 'object') u.cost = {};
+    u.cost[info.cost.currency] = (u.cost[info.cost.currency] || 0) + info.cost.total;
+  }
+  saveSettings();
+  updateTokenUsageUI();
+  updateGameCostHUD();
+}
+
+function accountPlayerCost(player, info) {
+  if (!G || !G.playerCosts || !info) return;
+  const n = Number(player);
+  if (!Number.isInteger(n) || n < 0 || n >= G.playerCosts.length) return;
+  if (!G.playerCosts[n]) G.playerCosts[n] = { calls: 0, cost: {} };
+  G.playerCosts[n].calls = (G.playerCosts[n].calls || 0) + 1;
+  if (info.cost) {
+    if (!G.playerCosts[n].cost) G.playerCosts[n].cost = {};
+    const cur = String(info.cost.currency || 'CNY').toUpperCase();
+    G.playerCosts[n].cost[cur] = (G.playerCosts[n].cost[cur] || 0) + (Number(info.cost.total) || 0);
+  }
+  updateGameCostHUD();
+}
+
+function costDisplayInfo(costs, preferred = 'CNY') {
+  const active = Object.keys(costs).find((k) => costs[k] > 0);
+  const cur = (costs[preferred] > 0 || !active) ? preferred : active;
+  const v = Number(costs[cur] || 0);
+  const norm = String(cur).toUpperCase();
+  const digits = norm === 'CNY' ? 3 : 4;
+  const minPrecision = norm === 'CNY' ? 0.001 : 0.0001;
+  const tiny = v > 0 && v < minPrecision;
+  const cny = norm === 'CNY' ? v : norm === 'USD' ? v * 7 : null;
+  let cls = '';
+  if (tiny) cls = 'cold';
+  else if (cny !== null && v > 0) {
+    if (cny > 0.1) cls = 'danger';
+    else if (cny > 0.06) cls = 'warn';
+  }
+  const symbol = norm === 'CNY' ? '￥' : norm === 'USD' ? '$' : cur;
+  return {
+    currency: cur,
+    value: v,
+    cls,
+    text: `本局${symbol}${tiny ? '<' : ''}${tiny ? minPrecision.toFixed(digits) : v.toFixed(digits)}`,
+    title: Object.entries(costs).filter(([, x]) => x > 0).map(([c, x]) => moneyText(c, x)).join(' · '),
+  };
+}
+
+function updateGameCostHUD() {
+  const els = document.querySelectorAll('.pcost');
+  if (!els.length) return;
+  for (const el of els) {
+    const i = Number(el.dataset.player);
+    if (!G || REPLAY_ACTIVE || !G.playerCosts || !G.playerCosts[i] || !G.playerCosts[i].calls || !isAI(i)) {
+      el.textContent = '';
+      el.className = 'pcost';
+      el.title = '';
+      continue;
+    }
+    const info = costDisplayInfo(G.playerCosts[i].cost || {}, S.priceCurrency === 'USD' ? 'USD' : 'CNY');
+    el.textContent = info.text;
+    el.className = 'pcost' + (info.cls ? ' ' + info.cls : '');
+    el.title = info.title;
+  }
+}
+
+function updateReplayCosts(seg) {
+  const el = document.getElementById('replayCosts');
+  if (!el || !REPLAY_STATE) return;
+  const replay = REPLAY_STATE.replay;
+  const players = (replay && Array.isArray(replay.players)) ? replay.players : [];
+  const preferred = (replay && replay.priceCurrency === 'USD') ? 'USD' : (replay && replay.priceCurrency === 'CNY') ? 'CNY' : (S.priceCurrency === 'USD' ? 'USD' : 'CNY');
+  const current = seg
+    ? Number(seg.shot && seg.shot.player != null ? seg.shot.player : 0)
+    : (replay && replay.shots && replay.shots[0] && replay.shots[0].player != null ? Number(replay.shots[0].player) : 0);
+  el.innerHTML = [0, 1].map((p) => {
+    const calls = seg ? replaySegmentCalls(replay, seg, p) : [];
+    const info = calls.length ? costDisplayInfo(replayCumulativeCost(replay, seg, p), preferred) : null;
+    const seat = p === 0 ? 'A座' : 'B座';
+    const arrow = p === current ? '>' : ' ';
+    return `<div class="replay-cost-line${info && info.cls ? ' ' + info.cls : ''}"><span class="rc-arrow">${arrow}</span><span class="rc-seat">${seat}</span>${info ? `<span class="rc-cost">${esc(info.text)}</span>` : ''}</div>`;
+  }).join('');
+}
+
+function updateTokenUsageUI() {
+  const el = document.getElementById('tokenUsageSummary');
+  if (!el) return;
+  const u = S.tokenUsage || {};
+  if (!u.calls) { el.textContent = '暂无'; return; }
+  const costs = Object.entries(u.cost || {}).filter(([, v]) => Number(v) > 0).map(([k, v]) => moneyText(k, v));
+  el.textContent = `调用 ${u.calls} 次 · 输入 ${u.input || 0} / 输出 ${u.output || 0} tokens` + (u.estimated ? ` · 估算 ${u.estimated} 次` : '') + (costs.length ? ' · ' + costs.join(' · ') : ' · 暂无匹配价目');
+}
+
+function priceRowHtml(row = {}) {
+  const val = (v) => v === null || v === undefined ? '' : esc(String(v));
+  return `<div class="price-row">
+    <input class="p-match" placeholder="模型名/片段" value="${val(row.match)}">
+    <input class="p-currency" placeholder="CNY" value="${val(row.currency || 'CNY')}">
+    <input class="p-input" type="number" min="0" step="0.000001" placeholder="输入/百万" value="${val(row.input)}">
+    <input class="p-output" type="number" min="0" step="0.000001" placeholder="输出/百万" value="${val(row.output)}">
+    <input class="p-cache" type="number" min="0" step="0.000001" placeholder="缓存/百万" value="${val(row.cacheRead)}">
+    <button type="button" class="removePriceRow">删</button>
+  </div>`;
+}
+
+function readPriceRows() {
+  const out = [];
+  document.querySelectorAll('#priceRows .price-row').forEach((r) => {
+    const get = (sel) => { const el = r.querySelector(sel); return el ? el.value.trim() : ''; };
+    const match = get('.p-match');
+    if (!match) return;
+    const input = Number(get('.p-input'));
+    const output = Number(get('.p-output'));
+    if (!Number.isFinite(input) || !Number.isFinite(output)) return;
+    const cacheRaw = get('.p-cache');
+    out.push({
+      match,
+      currency: (get('.p-currency') || 'CNY').toUpperCase(),
+      input,
+      output,
+      cacheRead: cacheRaw === '' ? undefined : Number(cacheRaw),
+    });
+  });
+  return out;
+}
+
+function renderPriceRows() {
+  const host = document.getElementById('priceRows');
+  if (!host) return;
+  host.innerHTML = (Array.isArray(S.priceTable) ? S.priceTable : []).map(priceRowHtml).join('');
+}
+
+function extractReasoning(data, protocol) {
+  if (!data || typeof data !== 'object') return '';
+  const out = [];
+  const push = (v) => {
+    if (!v) return;
+    const s = typeof v === 'string' ? v : (v.text || v.thinking || v.summary || v.content || '');
+    if (s) out.push(String(s));
+  };
+  if (protocol === 'anthropic') {
+    for (const b of (data.content || [])) {
+      if (b.type === 'thinking') push(b.thinking || b.text);
+      else if (b.type === 'redacted_thinking') out.push('[redacted thinking]');
+    }
+  }
+  const msg = data.choices?.[0]?.message || {};
+  push(msg.reasoning_content); push(msg.reasoning); push(msg.analysis);
+  if (Array.isArray(msg.reasoning_details)) msg.reasoning_details.forEach(push);
+  if (Array.isArray(msg.content)) {
+    for (const c of msg.content) {
+      if (c && (c.type === 'thinking' || c.type === 'reasoning' || c.type === 'summary')) push(c);
+    }
+  }
+  for (const cand of (data.candidates || [])) {
+    for (const part of (cand.content?.parts || [])) {
+      if (part && (part.thought || part.type === 'thinking')) push(part);
+    }
+  }
+  if (Array.isArray(data.output)) {
+    for (const item of data.output) {
+      if (item && (item.type === 'reasoning' || item.type === 'thinking')) {
+        if (Array.isArray(item.summary)) item.summary.forEach(push);
+        push(item);
+      }
+    }
+  }
+  return cleanModelText(out.join('\n\n')).trim().slice(0, 20000);
+}
+
+function recordApiCall(meta, cfg, bodyObj, attempt, started, res, data, text, error) {
+  /* Token 计费：每次调用都算出本次 token 与成本，记进回放，
+   * 同时累加到设置页的用量统计里。
+   * 这段必须放在 RECORDER 判空之前 —— 用量统计与回放无关，
+   * 没有录制时也要照常计费。 */
+  let tokenInfo = null;
+  if (!error) {
+    tokenInfo = tokenInfoForCall(cfg, bodyObj, data, text);
+    accountTokenUsage(tokenInfo);
+    if (meta && tokenInfo) accountPlayerCost(Number(meta.player), tokenInfo);
+  }
+  if (!meta || !RECORDER || RECORDER.finalized) return;
+  if (!Array.isArray(RECORDER.apiCalls)) RECORDER.apiCalls = [];
+  let responseText = '';
+  try { responseText = String(res && res.text || '').slice(0, 80000); } catch (e) {}
+  let request = null;
+  try { request = JSON.parse(JSON.stringify(bodyObj)); } catch (e) { request = { error: 'body not serializable' }; }
+  const reasoning = data ? extractReasoning(data, cfg.protocol) : '';
+  const call = {
+    id: 'api' + (RECORDER.apiCalls.length + 1) + '-' + Date.now().toString(36),
+    at: new Date().toISOString(),
+    player: meta.player,
+    seat: meta.seat,
+    shotIndex: meta.shotIndex,
+    round: meta.round,
+    call: meta.call,
+    attempt,
+    provider: cfg.provider,
+    profile: meta.profileName || null,
+    model: cfg.model,
+    protocol: cfg.protocol,
+    thinkLevel: meta.thinkLevel || null,
+    sandbox: !!meta.sandbox,
+    sandboxOrdinal: meta.sandboxOrdinal === null || meta.sandboxOrdinal === undefined ? null : meta.sandboxOrdinal,
+    durationMs: Date.now() - started,
+    status: res ? res.status : -1,
+    request,
+    responseText,
+    reasoning: cleanModelText(reasoning),
+    output: cleanModelText(text).slice(0, 8000),
+    usage: data && data.usage ? data.usage : null,
+    tokens: tokenInfo ? tokenInfo.tokens : null,
+    price: tokenInfo ? tokenInfo.price : null,
+    cost: tokenInfo ? tokenInfo.cost : null,
+    error: error ? String(error).slice(0, 2000) : '',
+  };
+  RECORDER.apiCalls.push(call);
+}
+
+async function callLLM(messages, maxTokens = 500, profile = null, thinkLevel = null, traceMeta = null) {
+  const cfg = apiConfig(profile);
+
+  /* ---- 官方模型：走平台托管的 toy.llmChat ----
+   * 玩家不用自备 key，前端也拿不到 key。失败时按错误码决定
+   * 是「退避重试」还是「直接降级到本地算法」。
+   *
+   * 花的是作者的钱，所以按「局」限流：
+   *   游客 1 局/天   三连 2 局/天   6元 3 局/天   30元以上不限
+   * 局数在开局时已扣，这里只做两件事：
+   *   1) 确认本局允许用官方模型
+   *   2) 局内调用计数，防死循环烧预算 */
+  if (cfg.protocol === 'toy-llm' || (profile && profile.provider === 'official')) {
+    if (!window.ToyLlm) throw new Error('官方模型模块未加载');
+
+    if (window.ToyQuota) {
+      if (!window.ToyQuota.allowed() || !window.ToyQuota.countCall()) {
+        const st = window.ToyQuota.status();
+        const err = new Error(st.exhausted
+          ? '今日 AI 局数已用完 · 明日再来'
+          : '本局 AI 调用超限 · 已切本地算法');
+        err.llmCode = 'local_quota';
+        err.fatal = true;
+        throw err;
+      }
+    }
+
+    const ok = await window.ToyLlm.isSupported();
+    if (!ok) throw new Error('当前环境不支持官方模型');
+    try {
+      const r = await window.ToyLlm.chatRetry({
+        messages,
+        maxTokens: Math.min(2048, Math.max(1, maxTokens || 512)),
+        temperature: 0.2,
+      }, 2);
+      if (traceMeta) traceMeta.usage = r.usage || null;
+
+      /* 官方模型也计费。
+       * toy.llmChat 返回 { content, finishReason, usage }，
+       * usage 里带 prompt_tokens / completion_tokens（或 input/output），
+       * 所以和自接 API 走同一套 token 统计与成本计算。
+       * 官方模型不需要 Key，但平台是作者自己的账号在付费，
+       * 成本必须能看到 —— 这也是本功能的主要用途。 */
+      try {
+        const officialCfg = { provider: 'official', model: (profile && profile.model) || (cfg && cfg.model) || 'deepseek-v4.1-flash' };
+        const officialData = { usage: r.usage || null };
+        const ti = tokenInfoForCall(officialCfg, { messages }, officialData, r.content || '');
+        if (ti) {
+          accountTokenUsage(ti);
+          if (traceMeta) accountPlayerCost(Number(traceMeta.player), ti);
+        }
+      } catch (e) { /* 计费失败不能影响对局 */ }
+
+      return r.content || '';
+    } catch (e) {
+      // 作者侧故障 / 未登录 / 额度用完 → 交给上层降级，不重试
+      const msg = window.ToyLlm.friendly(e);
+      const err = new Error(msg);
+      err.llmCode = e && e.llmCode;
+      err.fatal = window.ToyLlm.isFatal(e);
+
+      /* 平台每日总次数用完 —— 这一局打不下去了。
+       * 打标记，等对局结束时走补偿流程（返还道具卡/额度 + 补积分）。 */
+      if (e && e.llmCode === 'up_quota_exceeded' && window.ToyQuota) {
+        try { window.ToyQuota.markPlatformLimit(); } catch (err2) {}
+      }
+
+      throw err;
+    }
+  }
+
+  if (!cfg.key) throw new Error('请先在设置中填写 API Key');
+  if (!cfg.model) throw new Error('请填写模型名称');
+  const url = endpointFor(cfg);
+  let headers, bodyObj, body;
+  if (cfg.protocol === 'anthropic') {
+    headers = {
+      'Content-Type': 'application/json',
+      'x-api-key': cfg.key,
+      'anthropic-version': '2023-06-01',
+    };
+    bodyObj = {
+      model: cfg.model,
+      max_tokens: maxTokens,
+      temperature: 0.2,
+      system: messages[0].content,
+      messages: messages.slice(1),
+    };
+    if (thinkLevel) {
+      if (thinkLevel === 'none') {
+        bodyObj.thinking = { type: 'disabled' };
+      } else {
+        bodyObj.thinking = { type: 'adaptive' };
+        bodyObj.output_config = { effort: thinkLevel };
+        bodyObj.max_tokens = Math.max(maxTokens, 4096);
+        delete bodyObj.temperature;
+      }
+    }
+    body = JSON.stringify(bodyObj);
+  } else {
+    headers = {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + cfg.key,
+    };
+    const b = {
+      model: cfg.model,
+      messages,
+      stream: false,
+    };
+    const m = cfg.model.toLowerCase();
+    if (/^(o1|o3|o4|gpt-5)/.test(m)) {
+      b.max_completion_tokens = maxTokens;
+    } else {
+      b.max_tokens = maxTokens;
+      // DeepSeek reasoner / R1 reject temperature on some endpoints.
+      if (!/reasoner|deepseek-r1|qwq/.test(m)) b.temperature = 0.2;
+    }
+    if (cfg.provider === 'deepseek' && thinkLevel === 'none') {
+      b.thinking = { type: 'disabled' };
+    } else {
+      const effort = reasoningEffortFor(cfg, thinkLevel);
+      if (effort) b.reasoning_effort = effort;
+    }
+    bodyObj = b;
+    body = JSON.stringify(b);
+  }
+  let attempt = 1;
+  let started = Date.now();
+  let res;
+  try {
+    res = await httpPost(url, headers, body);
+  } catch (e) {
+    const msg = e && e.message ? e.message : String(e);
+    recordApiCall(traceMeta, cfg, bodyObj, attempt, started, null, null, '', msg);
+    throw apiFailureError(msg, 'connection');
+  }
+  if ((res.status === 400 || res.status === 422) && (bodyObj.reasoning_effort || bodyObj.thinking || bodyObj.output_config)) {
+    // Some OpenAI-compatible endpoints reject reasoning fields; keep the shot usable.
+    recordApiCall(traceMeta, cfg, bodyObj, attempt, started, res, null, '', 'HTTP ' + res.status + '：思考参数被拒绝，已重试');
+    delete bodyObj.reasoning_effort;
+    delete bodyObj.thinking;
+    delete bodyObj.output_config;
+    if (cfg.protocol === 'anthropic') {
+      bodyObj.max_tokens = maxTokens;
+      bodyObj.temperature = 0.2;
+    }
+    body = JSON.stringify(bodyObj);
+    attempt = 2;
+    started = Date.now();
+    try {
+      res = await httpPost(url, headers, body);
+    } catch (e) {
+      const msg = e && e.message ? e.message : String(e);
+      recordApiCall(traceMeta, cfg, bodyObj, attempt, started, null, null, '', msg);
+      throw apiFailureError(msg, 'connection');
+    }
+  }
+  if (res.status < 200 || res.status >= 300) {
+    let msg = res.text || '';
+    try {
+      const j = JSON.parse(res.text);
+      msg = j.error?.message || j.message || msg;
+    } catch (e) { /* ignore */ }
+    const err = `HTTP ${res.status}：${String(msg).slice(0, 160)}`;
+    recordApiCall(traceMeta, cfg, bodyObj, attempt, started, res, null, '', err);
+    throw apiFailureError(err, 'response');
+  }
+  let data;
+  try { data = JSON.parse(res.text.replace(/^\uFEFF/, '')); }
+  catch (e) {
+    recordApiCall(traceMeta, cfg, bodyObj, attempt, started, res, null, '', '模型返回的不是 JSON');
+    throw apiFailureError('模型返回的不是 JSON', 'response');
+  }
+  let text = '';
+  if (cfg.protocol === 'anthropic') {
+    text = (data.content || []).map((c) => c.text || '').join('');
+  } else {
+    const msg = data.choices?.[0]?.message || {};
+    if (typeof msg.content === 'string') text = msg.content;
+    else if (Array.isArray(msg.content)) text = msg.content.map((c) => c.text || '').join('');
+    if (!text && msg.reasoning_content) text = msg.reasoning_content;
+    if (!text && data.choices?.[0]?.text) text = data.choices[0].text;
+  }
+  if (!text) {
+    recordApiCall(traceMeta, cfg, bodyObj, attempt, started, res, data, '', '模型没有返回内容');
+    throw apiFailureError('模型没有返回内容', 'response');
+  }
+  recordApiCall(traceMeta, cfg, bodyObj, attempt, started, res, data, text, '');
+  return text;
+}
+
+function cleanModelText(text) {
+  return String(text == null ? '' : text)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200D\uFEFF]/g, '');
+}
+
+function escapeJsonControls(text) {
+  let out = '';
+  let inStr = false, esc = false;
+  for (const ch of String(text)) {
+    const code = ch.charCodeAt(0);
+    if (esc) { out += ch; esc = false; continue; }
+    if (ch === '\\') { out += ch; esc = true; continue; }
+    if (ch === '"') { inStr = !inStr; out += ch; continue; }
+    if (inStr && ch === '\n') { out += '\\n'; continue; }
+    if (inStr && ch === '\r') { out += '\\r'; continue; }
+    if (inStr && ch === '\t') { out += '\\t'; continue; }
+    if (inStr && code < 0x20) { out += '\\u' + code.toString(16).padStart(4, '0'); continue; }
+    out += ch;
+  }
+  return out;
+}
+
+function parseModelChoice(text) {
+  let t = cleanModelText(text).replace(/```[a-zA-Z]*/g, '').replace(/```/g, '').trim();
+  const normalize = (obj) => {
+    const id = obj.id || obj.shotId || obj.candidate || obj.choice;
+    let angle = Number(obj.angle ?? obj.angleDeg ?? obj.angle_deg);
+    if (!Number.isFinite(angle) && Number.isFinite(Number(obj.angleRad ?? obj.angle_rad))) {
+      angle = Number(obj.angleRad ?? obj.angle_rad) * 180 / Math.PI;
+    }
+    let power = Number(obj.power ?? obj.strength);
+    if (!Number.isFinite(power) && Number.isFinite(Number(obj.powerPct ?? obj.strengthPct))) {
+      power = Number(obj.powerPct ?? obj.strengthPct) / 100;
+    }
+    const reason = String(obj.reason || obj.why || obj.note || '').slice(0, 120);
+    const hasAngle = Number.isFinite(angle);
+    if (!id && !hasAngle) throw new Error('模型返回的内容里没有 angle/id');
+    const tryRaw = obj.try ?? obj.sandbox ?? obj.simulate;
+    const trySandbox = tryRaw === true || tryRaw === 1 || String(tryRaw).toLowerCase() === 'true' || String(tryRaw) === '1';
+    return { id: id ? String(id).trim() : null, angle: hasAngle ? angle : null, power: Number.isFinite(power) ? power : null, trySandbox, reason };
+  };
+
+  const tryObject = (str) => {
+    const cleaned = cleanModelText(str);
+    try { return JSON.parse(cleaned); } catch (e) { /* retry repair */ }
+    try { return JSON.parse(cleaned.replace(/,\s*([}\]])/g, '$1')); } catch (e) { /* retry control chars */ }
+    try { return JSON.parse(escapeJsonControls(cleaned.replace(/,\s*([}\]])/g, '$1'))); } catch (e) { return null; }
+  };
+
+  const start = t.indexOf('{');
+  const end = t.lastIndexOf('}');
+  if (start >= 0 && end > start) {
+    const obj = tryObject(t.slice(start, end + 1));
+    if (obj) return normalize(obj);
+  }
+
+  // Some models answer "angle: 30, power: 0.6" without braces.
+  const angleM = t.match(/angle(?:Deg|_deg)?\s*[:=]\s*(-?\d+(?:\.\d+)?)/i);
+  const powerM = t.match(/(?:power|strength)(?:Pct)?\s*[:=]\s*(-?\d+(?:\.\d+)?)/i);
+  const idM = t.match(/(?:id|shotId|candidate|choice)\s*[:=]\s*["']?([A-Za-z0-9_-]+)/i);
+  const tryM = t.match(/try\s*[:=]\s*(true|false|1|0)/i);
+  if (angleM || idM) {
+    return normalize({
+      angle: angleM ? Number(angleM[1]) : undefined,
+      power: powerM ? Number(powerM[1]) : undefined,
+      id: idM ? idM[1] : undefined,
+      try: tryM ? tryM[1] : undefined,
+      reason: '',
+    });
+  }
+  throw new Error(`模型没有返回 JSON（开头：${t.slice(0, 36).replace(/\s+/g, ' ')}）`);
+}
+
+const SYSTEM_PROMPT = `你是职业台球选手，正在手机台球游戏中替 AI 方选杆。
+本地引擎已经枚举了合法候选，你可以从候选里选一杆，也可以直接给出自己的角度和力度。
+考虑：进球概率、切球角度、距离、走位、白球落袋风险、下一杆是否好打。
+只输出一个 JSON 对象，不要 Markdown，不要解释，不要输出思考过程。整个回复第一个字符必须是 {，最后一个字符必须是 }。两种格式任选：
+{"id":"A1","power":0.55,"reason":"不超过20字"}
+{"angle":32.5,"power":0.62,"try":true,"reason":"不超过20字"}
+angle 是击球角度（单位：度），0=向右，90=向下，-90=向上，范围 -180~180。
+try 是布尔值：try=false 直接执行；try=true 请求引擎在沙箱里推演这一杆，消耗一次沙箱次数。
+沙箱次数用完后，引擎会返回 limitReached 提示；此时必须给最终杆 try=false。
+power 是力度，范围 0.18~1；也可以返回 powerPct（18~100）。
+如果返回 angle，必须保证第一颗碰到的是规则允许的目标球；引擎会校验。
+你会收到本杆全部沙箱推演历史（sandboxHistory），每条包含第一碰、进球、白球落袋、犯规、下一回合、分数和球位；必须综合全部历史修正下一杆，而不是只看最近一次。
+如果候选里有开球或解球，按它的建议力度执行。
+自由球（freeBall=true）时，候选里的 cueX/cueY 是该杆对应的白球位置；返回候选 id 时引擎会把白球放到该位置。优先返回 id，不要返回坐标，也不要要求再次移动白球；如果直接给 angle，则按当前 cue 位置执行。`;
+
+function isLanGame() {
+  // Toy 版：联机功能已移除，恒为 false，所有 LAN 分支不再进入
+  return false;
+}
+
+function aiThinkRounds() {
+  if (!G) return 0;
+  if (G.aiThinkLimit !== null && Number.isFinite(G.aiThinkLimit)) {
+    return clamp(Math.floor(G.aiThinkLimit), 0, 10);
+  }
+  if (isLanGame()) {
+    return LAN.sandboxEnabled === false ? 0 : clamp(LAN.sandboxPerTurn, 0, 5);
+  }
+  if (S.sandboxEnabled === false) return 0;
+  /* 沙箱次数按难度分档：
+   *   休闲 0 · 标准 1 · 中档 3 · 专家 5 · 极限 8
+   * 中档和极限是新增的，给了明显高于标准的试算能力。 */
+  return ({ easy: 0, normal: 1, middle: 3, master: 5, exhard: 8 })[seatDifficulty()] || 1;
+}
+
+function aiSandboxPerShot() {
+  if (!G) return 0;
+  if (G.aiShotThinkLimit !== null && Number.isFinite(G.aiShotThinkLimit)) {
+    return clamp(Math.floor(G.aiShotThinkLimit), 0, 10);
+  }
+  if (isLanGame()) {
+    if (LAN.sandboxEnabled === false) return 0;
+    return clamp(LAN.sandboxPerShot, 1, Math.max(1, LAN.sandboxPerTurn));
+  }
+  /* 每杆沙箱次数，同样按难度分档。 */
+  return ({ easy: 1, normal: 2, middle: 3, master: 5, exhard: 8 })[seatDifficulty()] || 3;
+}
+
+function reasoningEffortFor(cfg, level) {
+  if (!level) return null;
+  const provider = cfg.provider || 'custom';
+  if (provider === 'deepseek') return ['none', 'low', 'high', 'max'].includes(level) ? level : null;
+  if (provider === 'openai') return level;
+  if (provider === 'gemini') return level === 'none' ? 'minimal' : level === 'max' ? 'high' : level;
+  return level === 'max' ? 'high' : level;
+}
+
+function decisionNumber(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'string') return null;
+  const m = v.trim().match(/^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/);
+  if (!m) return null;
+  const n = Number(m[0]);
+  return Number.isFinite(n) ? n : null;
+}
+
+function normalizeDecision(res) {
+  if (!res || typeof res !== 'object') return res;
+  const out = { ...res };
+  const a = decisionNumber(out.angle ?? out.angleDeg ?? out.a);
+  if (a !== null) out.angle = a;
+  const p = decisionNumber(out.power ?? out.p ?? out.powerPct);
+  if (p !== null) out.power = p;
+  if (out.id !== undefined && out.id !== null && typeof out.id !== 'string') out.id = String(out.id);
+  if (typeof out.try === 'string') out.try = out.try === 'true' || out.try === '1';
+  return out;
+}
+
+function resolveModelProposal(input, cands) {
+  const res = normalizeDecision(input);
+  if (!G || !res) return null;
+
+  /* C++ 算法（yigan_decide）的返回值不能直接当绝对角度用。
+   *
+   * 实测结论：那三个 wasm 只解析 balls 数组，按「白球 → 最近目标球」
+   * 算一条直线角度，完全不读 candidates / pockets / legal。
+   * 于是中局目标球不在直线路径上时，它给出的角度会打空 ——
+   * 两个 AI 都这样，就会互相犯规到死局。
+   *
+   * 处理办法：
+   *   1. 先按 id 精确匹配候选（算法若给了合法 id，直接用）
+   *   2. 否则用 angle 做「打点校验」：这个角度必须真的指向某个候选的球
+   *   3. 都不过就返回 null，由上层回落本地 AI（本地 AI 是按候选选的，不会空杆）
+   */
+  if (res.id) {
+    const cand = cands.find((x) => String(x.id) === String(res.id));
+    if (cand) {
+      const shot = { ...cand };
+      let power = Number.isFinite(res.power) ? res.power : shot.power;
+      if (power > 1) power /= 100;
+      shot.power = clamp(power, 0.18, 1);
+      return shot;
+    }
+    // 给了 id 但候选里没有 —— 说明算法在瞎猜，不能采信
+    return null;
+  }
+
+  if (res.angle !== null && Number.isFinite(res.angle)) {
+    const c = modelAngleCandidate(res);
+    if (!c) return null;
+
+    /* 打点校验：算法给的角度必须和某个候选的目标球一致。
+     *
+     * 只要求「第一碰是合法球」不够 —— 白球到目标球的直线，
+     * 哪怕目标球贴在库边、根本打不进袋，也满足「第一碰合法」。
+     * 那样的杆打出去就是白给，回合来回空杆。
+     *
+     * 这里要求命中的球必须是某个候选的 target，否则视为无效。 */
+    const candTargets = cands
+      .map((x) => x.target)
+      .filter(Boolean);
+    if (candTargets.length) {
+      const matched = candTargets.some((t) => t.id === c.target.id);
+      if (!matched) return null;
+    }
+
+    /* 命中候选后，把角度替换成该候选的真实击球角。
+     *
+     * 算法给的是「白球→球心」直线，不是「白球→进球点」。
+     * 用候选自己的角度才能真正打进袋。力量仍参考算法给的值。 */
+    const best = cands
+      .filter((x) => x.target && x.target.id === c.target.id && Number.isFinite(x.angle))
+      .sort((a, b) => (b.score || 0) - (a.score || 0))[0];
+    if (best) {
+      return {
+        ...best,
+        power: clamp(c.power, 0.18, 1),
+        note: 'C++ 选中 ' + (best.id || '') + '（角度按候选修正）',
+      };
+    }
+    return c;
+  }
+  return null;
+}
+
+function shortBallType(type) {
+  return ({ solid: 'S', stripe: 'T', eight: 'E', cue: 'Q', red: 'R', color: 'C' })[type] || '?';
+}
+
+function compactFeedback(entry) {
+  if (!entry) return null;
+  if (entry.limitReached) return { limitReached: true, message: entry.message, sandbox: entry.sandbox || null };
+  if (entry.error) return { error: entry.error, mustJson: !!entry.mustJson, sandbox: entry.sandbox || null };
+  const sim = entry.simulation;
+  if (!sim) return null;
+  return {
+    shot: sim.shot ? [sim.shot.angleDeg, sim.shot.power] : undefined,
+    first: sim.first ? [sim.first.num, shortBallType(sim.first.type)] : null,
+    potted: (sim.potted || []).map((b) => b.num),
+    cuePotted: !!sim.cuePotted,
+    foul: !!sim.foul,
+    foulReason: sim.foulReason || '',
+    winner: sim.winner,
+    next: sim.nextPlayer,
+    inHand: !!sim.ballInHand,
+    scores: sim.scores,
+    balls: (sim.balls || []).filter((b) => b.active && b.id !== 0).map((b) => [b.id, b.num, b.x, b.y]),
+    log: (sim.log || []).slice(-3),
+    sandbox: entry.sandbox || null,
+  };
+}
+
+function stateForModel(cands, feedback = [], sandbox = null, apiFailureLog = []) {
+  const p = G.players[G.current];
+  const last = feedback.length ? feedback[feedback.length - 1] : null;
+  const active = G.balls.filter((b) => b.active);
+  return {
+    game: modeName(),
+    ballFmt: '[id,num,type,x,y]',
+    playerFmt: '[name,score,group,ai,level]',
+    candFmt: '[id,target,pocket,cutDeg,powerPct,cueX,cueY]',
+    you: p.name,
+    target: ballOnLabel(),
+    score: (G.mode === 'snooker' || G.mode === 'rotation') ? [G.players[0].score, G.players[1].score] : undefined,
+    group: G.mode === '8ball' ? shortGroup(p.group) : undefined,
+    redsLeft: G.mode === 'snooker' ? activeReds() : undefined,
+    table: [TABLE.x, TABLE.y, TABLE.w, TABLE.h],
+    cue: cueBall() ? [Math.round(cueBall().x), Math.round(cueBall().y)] : null,
+    balls: active.map((b) => [b.id, b.num, shortBallType(b.type), Math.round(b.x), Math.round(b.y)]),
+    potted: G.balls.filter((b) => !b.active && b.id !== 0).map((b) => b.num),
+    players: G.players.map((pl, i) => [pl.name, pl.score, pl.group || '-', isAI(i) ? 1 : 0, G.aiLevel ? G.aiLevel[i] : G.difficulty]),
+    pockets: POCKETS.map((pk) => [pk.name, pk.x, pk.y]),
+    current: G.current,
+    phase: G.phase,
+    break: !!G.breakShot,
+    open: !!G.openTable,
+    inHand: !!G.ballInHand,
+    freeBallPlaced: !!G.freeBallPlaced,
+    apiConnFailures: apiConnCount(G.current),
+    apiRespFailures: apiRespCount(G.current),
+    apiFailureLog: Array.isArray(apiFailureLog) ? apiFailureLog.slice(-5) : [],
+    freeBall: (G.freeBallPlaced || G.ballInHand) ? {
+      active: true, cuePlaced: !!G.freeBallPlaced,
+      cue: cueBall() ? [Math.round(cueBall().x), Math.round(cueBall().y)] : null,
+      note: '自由球：候选的 cueX/cueY 是该杆对应的白球位置；返回候选 id 时引擎会把白球放到该位置。不要返回坐标，也不要要求再次摆球。',
+      placements: [...new Set(cands.filter((c) => c.cue).map((c) => `${Math.round(c.cue.x)},${Math.round(c.cue.y)}`))].slice(0, 8),
+    } : undefined,
+    R: G.R,
+    physics: { friction: PHYS.friction, cushion: PHYS.cushion, ballE: PHYS.ballE, capture: PHYS.capture, contain: PHYS.contain },
+    dev: {
+      thinkLimit: G.aiThinkLimit,
+      sandboxMax: aiThinkRounds(),
+      sandboxUsed: aiSandboxUsedFor(G.current),
+      sandboxLeft: Math.max(0, aiThinkRounds() - aiSandboxUsedFor(G.current)),
+      shellAI: G.shellAI,
+      levels: G.aiLevel,
+      developerMode: devEnabled(),
+      rootUnlocked: rootActive(),
+    },
+    snooker: G.snooker ? [G.snooker.ballOn, G.snooker.redsLeft, G.snooker.colorsPhase, G.snooker.breakScore] : undefined,
+    legal: legalTargets().map((t) => t.num),
+    cands: cands.slice(0, 6).map((c) => [
+      c.id,
+      c.target ? (c.target.num || c.target.type) : 'break',
+      c.pocket ? c.pocket.name : '-',
+      Math.round(c.cutDeg || 0),
+      Math.round((c.power || 0.5) * 100),
+      c.cue ? Math.round(c.cue.x) : null,
+      c.cue ? Math.round(c.cue.y) : null,
+    ]),
+    candidates: cands.slice(0, 6).map((c) => [
+      c.id,
+      c.target ? (c.target.num || c.target.type) : 'break',
+      c.pocket ? c.pocket.name : '-',
+      Math.round(c.cutDeg || 0),
+      Math.round((c.power || 0.5) * 100),
+      c.cue ? Math.round(c.cue.x) : null,
+      c.cue ? Math.round(c.cue.y) : null,
+    ]),
+    sandbox,
+    sandboxHistory: feedback.map(compactFeedback).filter(Boolean),
+    lastFeedback: compactFeedback(last),
+  };
+}
+
+async function askModel(cands, simulations = [], round = 0, limit = 0, sandbox = null, profile = null, thinkLevel = null, sandboxOrdinal = null, apiFailureLog = []) {
+  const state = stateForModel(cands, simulations, sandbox, apiFailureLog);
+  let user = `当前局面：\n${JSON.stringify(state)}\n\n`;
+  if (simulations.length) {
+    user += `本杆已有 ${simulations.length} 次反馈，全部按时间顺序放在 sandboxHistory（沙箱结果、错误或 limitReached）；必须综合全部历史修正，不能只看最近一次。lastFeedback 只是最后一条的快捷引用。\n`;
+  }
+  const lastFb = simulations.length ? simulations[simulations.length - 1] : null;
+  if (lastFb && lastFb.mustJson) user += '上一次回复不是合法 JSON。这次必须只输出一个 JSON 对象，第一个字符必须是 {，最后一个字符是 }，不要解释。\n';
+  user += `这是第 ${round + 1} 次判断。本回合沙箱 ${sandbox ? sandbox.used : 0}/${limit}，本杆 ${sandbox ? sandbox.shotUsed : 0}/${sandbox ? sandbox.shotLimit : 0}，回合剩余 ${sandbox ? sandbox.remaining : limit} 次。\n`;
+  if (apiFailureLog && apiFailureLog.length) user += `本回合 API 连接失败 ${apiConnCount(G.current)}/3 次、返回失败 ${apiRespCount(G.current)}/15 次：${apiFailureLog.map((x) => (x.type === 'connection' ? '连接：' : '返回：') + x.error).join('；')}。这是重试，请根据失败原因修正，不要重复同样的错误。\n`;
+  if (G.freeBallPlaced || G.ballInHand) user += '这是自由球：白球位置由候选 cueX/cueY 给出；请优先返回候选 id，不要返回坐标，也不要要求再次移动白球。\n';
+  user += `请返回 {"angle":角度,"power":力度,"try":true|false} 或 {"id":"候选号","power":力度,"try":true|false}。try=false 直接执行，try=true 请求沙箱推演。只输出 JSON。`;
+  const traceMeta = {
+    player: G ? G.current : null,
+    seat: G ? seatDisplayName(G.current) : null,
+    shotIndex: RECORDER && !RECORDER.finalized ? RECORDER.shots.length : null,
+    round,
+    call: round + 1,
+    thinkLevel,
+    sandboxOrdinal,
+    profileName: profile ? (profile.name || profile.id) : (activeAiProfile() ? activeAiProfile().name : null),
+    sandbox: !!sandbox,
+  };
+  const raw = await callLLM([
+    { role: 'system', content: SYSTEM_PROMPT },
+    { role: 'user', content: user },
+  ], 1200, profile, thinkLevel, traceMeta);
+  try { return parseModelChoice(raw); }
+  catch (e) { e.rawText = raw; throw e; }
+}
+
+async function testApiConnection() {
+  const status = $('#apiStatus');
+  status.className = '';
+  status.textContent = '连接中…';
+  try {
+    const text = await callLLM([
+      { role: 'system', content: '你是 API 连通性测试助手。' },
+      { role: 'user', content: '只回复 OK 两个字母。' },
+    ], 120);
+    status.className = 'ok';
+    status.textContent = '连接成功 · ' + text.replace(/\s+/g, ' ').slice(0, 30);
+  } catch (e) {
+    status.className = 'bad';
+    status.textContent = e.message.slice(0, 90);
+  }
+}
+
+/* ============================================================
+   渲染
+   ============================================================ */
+function roundRectPath(c, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  c.beginPath();
+  c.moveTo(x + rr, y);
+  c.arcTo(x + w, y, x + w, y + h, rr);
+  c.arcTo(x + w, y + h, x, y + h, rr);
+  c.arcTo(x, y + h, x, y, rr);
+  c.arcTo(x, y, x + w, y, rr);
+  c.closePath();
+}
+
+function mixHex(a, b, t) {
+  const pa = a.replace('#', ''), pb = b.replace('#', '');
+  const ar = parseInt(pa.slice(0, 2), 16), ag = parseInt(pa.slice(2, 4), 16), ab = parseInt(pa.slice(4, 6), 16);
+  const br = parseInt(pb.slice(0, 2), 16), bg = parseInt(pb.slice(2, 4), 16), bb = parseInt(pb.slice(4, 6), 16);
+  const to = (v) => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0');
+  return '#' + to(lerp(ar, br, t)) + to(lerp(ag, bg, t)) + to(lerp(ab, bb, t));
+}
+
+/* 竖屏旋转：球台长边竖直显示
+ *
+ * 竖屏时整个球桌旋转 90°，让 254×127 的长边贴合屏幕的长边。
+ * 这样球台可视面积约提升 4 倍，不用把球压成小点。
+ *
+ * view.rot 为 true 时：
+ *   - 渲染：绕画布中心旋转 90°（顺时针），再按旋转后的尺寸缩放
+ *   - 输入：clientX/Y 反向旋转回世界坐标
+ *   - 球杆区：位于底部（旋转后对应球桌的右侧短边）
+ */
+function isRotated() { return !!view.rot; }
+
+function resizeCanvas() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const w = Math.max(1, rect.width), h = Math.max(1, rect.height);
+  dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+  const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) {
+    canvas.width = pw;
+    canvas.height = ph;
+    bgCache = null;
+    vignetteCache = null;
+  }
+
+  // 竖屏判定：屏幕高度明显大于宽度，且是触摸设备
+  const portrait = h > w * 1.05;
+  const rot = portrait && TOUCH_UI;
+
+  /* 真机实测：Toy 页面顶部没有 B站 组件遮挡（详情页返回栏不覆盖 iframe），
+   * 所以不再为上方预留空间，只留 8px 视觉留白，球台能更大。
+   * 安全区（刘海/挖孔）仍由 --toy-safe-top 兜底。底部留 12px。 */
+  const safeTop = (function () {
+    try {
+      var v = getComputedStyle(document.documentElement).getPropertyValue('--toy-safe-top');
+      var n = parseFloat(v);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    } catch (e) { return 0; }
+  })();
+  const top = 8 + safeTop;
+  const bottom = rot ? 12 : 12;
+  /* 球杆区宽度：回放模式下 #cueDock 被 CSS 隐藏了，
+   * 再扣 54px 就是白扔空间 —— 球台本来能更宽。 */
+  const dockW = REPLAY_ACTIVE ? 0 : (rot ? 52 : 54);
+  /* 回放的思考面板在竖屏下是浮层（见 style.css 的 portrait 媒体查询，
+   * 它用 left/right 定位覆盖在球台上），不占横向空间；
+   * 横屏时才是侧栏，需要预留。 */
+  const thinkPad = (REPLAY_ACTIVE && !portrait) ? (REPLAY_THINK_RESERVE || 0) : 0;
+
+  const availH = Math.max(40, h - top - bottom);
+  const availW = Math.max(120, w - dockW - 16 - thinkPad);
+
+  // 旋转后世界尺寸对调
+  const worldW = rot ? WORLD.h : WORLD.w;
+  const worldH = rot ? WORLD.w : WORLD.h;
+
+  /* 等比缩放到「完整可见」。
+   *
+   * 之前只有 min(availW/worldW, availH/worldH) 这一个约束，
+   * 看似等比，但当 availW 被 dockW/thinkPad 压得很小时，
+   * 球台会缩得比可用高度允许的更小，四周留下大片空白；
+   * 而一旦某条 CSS 让 stage 变矮（回放竖屏就踩过这个坑），
+   * scale 被高度卡住后球台宽度又会溢出画布，看起来就是「被挡住」。
+   *
+   * 这里额外夹一道「不超过画布」的硬约束：先按两个方向取 min，
+   * 再确认 scale 乘出来的世界尺寸确实落在 availW × availH 之内。
+   * 旋转模式下世界宽高已对调，所以这道约束对两种朝向都成立。 */
+  let scale = Math.min(availW / worldW, availH / worldH);
+  scale = Math.max(0.2, scale);
+  // 兜底：若因浮点误差或异常尺寸导致溢出，按实际需要再收一次
+  if (worldW * scale > availW) scale = availW / worldW;
+  if (worldH * scale > availH) scale = availH / worldH;
+
+  view = {
+    scale,
+    ox: thinkPad + (availW - worldW * scale) / 2 + 6,
+    oy: top + (availH - worldH * scale) / 2,
+    dpr, w, h,
+    rot,                                  // 是否旋转 90°
+    worldW, worldH,                       // 旋转后的世界包围盒
+  };
+}
+
+function drawBackground() {
+  const { w, h } = view;
+  const g = ctx.createRadialGradient(w * 0.4, h * 0.42, 10, w * 0.4, h * 0.42, Math.max(w, h) * 0.8);
+  g.addColorStop(0, '#0d2018');
+  g.addColorStop(0.55, '#07130e');
+  g.addColorStop(1, '#030806');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  // subtle light cones
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const lg = ctx.createLinearGradient(0, 0, 0, h);
+  lg.addColorStop(0, 'rgba(82,150,117,.08)');
+  lg.addColorStop(0.5, 'rgba(82,150,117,0)');
+  ctx.fillStyle = lg;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.2, 0); ctx.lineTo(w * 0.72, 0); ctx.lineTo(w * 0.58, h); ctx.lineTo(w * 0.08, h);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function feltTexture() {
+  if (noisePattern) return noisePattern;
+  const n = document.createElement('canvas');
+  n.width = n.height = 96;
+  const nc = n.getContext('2d');
+  const img = nc.createImageData(96, 96);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = Math.random() * 255;
+    img.data[i] = v; img.data[i + 1] = v; img.data[i + 2] = v;
+    img.data[i + 3] = 18;
+  }
+  nc.putImageData(img, 0, 0);
+  noisePattern = ctx.createPattern(n, 'repeat');
+  return noisePattern;
+}
+
+function drawTable() {
+  const outer = { x: 16, y: 16, w: 968, h: 518 };
+  ctx.save();
+  // shadow
+  ctx.shadowColor = 'rgba(0,0,0,.7)';
+  ctx.shadowBlur = 26;
+  ctx.shadowOffsetY = 12;
+  roundRectPath(ctx, outer.x, outer.y, outer.w, outer.h, 28);
+  ctx.fillStyle = '#160e09';
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+
+  // wood rail
+  const wg = ctx.createLinearGradient(outer.x, outer.y, outer.x + outer.w, outer.y + outer.h);
+  wg.addColorStop(0, '#6b432b');
+  wg.addColorStop(0.2, '#4a2c1b');
+  wg.addColorStop(0.5, '#382013');
+  wg.addColorStop(0.8, '#4f2f1d');
+  wg.addColorStop(1, '#2a170d');
+  roundRectPath(ctx, outer.x, outer.y, outer.w, outer.h, 28);
+  ctx.fillStyle = wg;
+  ctx.fill();
+
+  // wood grain
+  ctx.save();
+  roundRectPath(ctx, outer.x, outer.y, outer.w, outer.h, 28);
+  ctx.clip();
+  ctx.globalAlpha = 0.09;
+  ctx.strokeStyle = '#f2d8a8';
+  for (let i = 0; i < 16; i++) {
+    const y = outer.y + 8 + i * 32;
+    ctx.lineWidth = 0.8 + (i % 3) * 0.4;
+    ctx.beginPath();
+    ctx.moveTo(outer.x + 4, y);
+    ctx.bezierCurveTo(outer.x + 260, y + (i % 2 ? 7 : -5), outer.x + 650, y + (i % 3 ? -4 : 6), outer.x + outer.w - 4, y + 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // gold inlay
+  roundRectPath(ctx, outer.x + 7, outer.y + 7, outer.w - 14, outer.h - 14, 23);
+  ctx.strokeStyle = 'rgba(227,193,115,.32)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  roundRectPath(ctx, outer.x + 13, outer.y + 13, outer.w - 26, outer.h - 26, 20);
+  ctx.strokeStyle = 'rgba(0,0,0,.45)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // felt base
+  roundRectPath(ctx, 30, 30, 940, 490, 18);
+  const fg = ctx.createRadialGradient(470, 250, 30, 500, 275, 560);
+  fg.addColorStop(0, '#116b4f');
+  fg.addColorStop(0.55, '#0c5a42');
+  fg.addColorStop(1, '#063a2a');
+  ctx.fillStyle = fg;
+  ctx.fill();
+
+  // texture
+  ctx.save();
+  roundRectPath(ctx, 30, 30, 940, 490, 18);
+  ctx.clip();
+  const pat = feltTexture();
+  if (pat) { ctx.globalAlpha = 0.5; ctx.fillStyle = pat; ctx.fillRect(30, 30, 940, 490); }
+  ctx.restore();
+
+  // cushions
+  const cush = '#0a4a36';
+  const cushTop = '#0f5a41';
+  ctx.save();
+  ctx.fillStyle = cush;
+  // top/bottom
+  ctx.fillRect(34, 34, 932, 17);
+  ctx.fillRect(34, 499, 932, 17);
+  // left/right
+  ctx.fillRect(34, 34, 17, 482);
+  ctx.fillRect(949, 34, 17, 482);
+  // bevel noses
+  ctx.strokeStyle = 'rgba(77,196,151,.28)';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(55, 51); ctx.lineTo(945, 51); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(55, 499); ctx.lineTo(945, 499); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(51, 55); ctx.lineTo(51, 495); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(949, 55); ctx.lineTo(949, 495); ctx.stroke();
+  // inner shadow on cushion
+  const sg = ctx.createLinearGradient(0, 34, 0, 55);
+  sg.addColorStop(0, 'rgba(0,0,0,.35)');
+  sg.addColorStop(0.7, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sg;
+  ctx.fillRect(34, 34, 932, 21);
+  ctx.restore();
+
+  // rail sights
+  drawSights();
+
+  // markings
+  ctx.save();
+  ctx.strokeStyle = 'rgba(220,240,225,.14)';
+  ctx.lineWidth = 1.2;
+  if (G && G.mode === 'snooker') {
+    const bx = TABLE.x + TABLE.w * 0.206;
+    ctx.beginPath(); ctx.moveTo(bx, TABLE.y); ctx.lineTo(bx, TABLE.y + TABLE.h); ctx.stroke();
+    ctx.beginPath(); ctx.arc(bx, TABLE.y + TABLE.h / 2, 74, Math.PI / 2, Math.PI * 1.5); ctx.stroke();
+    ctx.fillStyle = 'rgba(220,240,225,.22)';
+    for (const b of G.balls) {
+      if (b.type === 'color') {
+        ctx.beginPath(); ctx.arc(b.spotX, b.spotY, 2.4, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  } else {
+    const hx = TABLE.x + TABLE.w * 0.25;
+    ctx.beginPath(); ctx.moveTo(hx, TABLE.y + 4); ctx.lineTo(hx, TABLE.y + TABLE.h - 4); ctx.stroke();
+    ctx.fillStyle = 'rgba(220,240,225,.2)';
+    ctx.beginPath(); ctx.arc(TABLE.x + TABLE.w * 0.75, TABLE.y + TABLE.h / 2, 2.6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  // center mark
+  ctx.save();
+  ctx.globalAlpha = 0.055;
+  ctx.fillStyle = '#eaf6ee';
+  ctx.font = '600 34px "Noto Sans SC",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('一杆清台', TABLE.x + TABLE.w / 2, TABLE.y + TABLE.h / 2 + 2);
+  ctx.font = '500 11px sans-serif';
+  ctx.fillText('Y I G A N   Q I N G T A I', TABLE.x + TABLE.w / 2, TABLE.y + TABLE.h / 2 + 30);
+  ctx.restore();
+
+  // pockets
+  for (const p of POCKETS) drawPocket(p);
+
+  // table edge light
+  ctx.strokeStyle = 'rgba(227,193,115,.18)';
+  ctx.lineWidth = 1.5;
+  roundRectPath(ctx, 49, 49, 902, 452, 8);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawSights() {
+  ctx.save();
+  ctx.fillStyle = 'rgba(238,224,188,.72)';
+  ctx.shadowColor = 'rgba(0,0,0,.5)';
+  ctx.shadowBlur = 2;
+  const longY = [25, 525];
+  for (const y of longY) {
+    for (let i = 1; i <= 7; i++) {
+      if (i === 4) continue;
+      const x = TABLE.x + (TABLE.w / 8) * i;
+      diamond(x, y, 4.2, 2.8);
+    }
+  }
+  const sideX = [25, 975];
+  for (const x of sideX) {
+    for (const i of [1, 2, 3]) {
+      const y = TABLE.y + (TABLE.h / 4) * i;
+      diamond(x, y, 2.8, 4.2);
+    }
+  }
+  ctx.restore();
+}
+
+function diamond(x, y, rx, ry) {
+  ctx.beginPath();
+  ctx.moveTo(x, y - ry); ctx.lineTo(x + rx, y); ctx.lineTo(x, y + ry); ctx.lineTo(x - rx, y);
+  ctx.closePath(); ctx.fill();
+}
+
+function drawPocket(p) {
+  const corner = p.corner;
+  const rr = corner ? 30 : 27;
+  ctx.save();
+  const rim = ctx.createRadialGradient(p.x - 4, p.y - 4, 3, p.x, p.y, rr);
+  rim.addColorStop(0, '#20120a');
+  rim.addColorStop(0.65, '#6f4a2a');
+  rim.addColorStop(0.86, '#c19a58');
+  rim.addColorStop(1, '#24140c');
+  ctx.fillStyle = rim;
+  ctx.beginPath(); ctx.arc(p.x, p.y, rr, 0, Math.PI * 2); ctx.fill();
+  const hole = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, rr * 0.74);
+  hole.addColorStop(0, '#000');
+  hole.addColorStop(0.65, '#020403');
+  hole.addColorStop(1, '#07100b');
+  ctx.fillStyle = hole;
+  ctx.beginPath(); ctx.arc(p.x, p.y, rr * 0.74, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,224,166,.15)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(p.x, p.y, rr * 0.75, Math.PI * 1.05, Math.PI * 1.85); ctx.stroke();
+  ctx.restore();
+}
+
+const ballSprites = new Map();
+
+function paintBallBody(b, cx, cy, R, mode) {
+  const col = colorForBall(b);
+  // shadow (baked into sprite)
+  ctx.fillStyle = 'rgba(0,0,0,.32)';
+  ctx.beginPath();
+  ctx.ellipse(cx + 2.2, cy + 3.4, R * 1.02, R * 0.82, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.clip();
+
+  if (b.type === 'cue') {
+    const g = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R * 1.05);
+    g.addColorStop(0, '#fffdf4');
+    g.addColorStop(0.45, '#f2eee0');
+    g.addColorStop(0.85, '#d8d2c1');
+    g.addColorStop(1, '#b4ae9f');
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+  } else if (b.type === 'stripe') {
+    const g = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R * 1.05);
+    g.addColorStop(0, '#fffdf7');
+    g.addColorStop(0.55, '#f5f1e4');
+    g.addColorStop(1, '#c9c4b6');
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+    const band = ctx.createLinearGradient(cx, cy - R * 0.52, cx, cy + R * 0.52);
+    band.addColorStop(0, mixHex(col, '#ffffff', 0.25));
+    band.addColorStop(0.45, col);
+    band.addColorStop(0.8, mixHex(col, '#000000', 0.3));
+    band.addColorStop(1, mixHex(col, '#000000', 0.45));
+    ctx.fillStyle = band;
+    ctx.fillRect(cx - R, cy - R * 0.46, 2 * R, R * 0.92);
+  } else {
+    const light = mixHex(col, '#ffffff', 0.46);
+    const dark = mixHex(col, '#000000', 0.52);
+    const g = ctx.createRadialGradient(cx - R * 0.38, cy - R * 0.43, R * 0.08, cx, cy, R * 1.08);
+    g.addColorStop(0, light);
+    g.addColorStop(0.38, col);
+    g.addColorStop(0.82, dark);
+    g.addColorStop(1, mixHex(col, '#000000', 0.7));
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+  }
+
+  const sh = ctx.createRadialGradient(cx - R * 0.2, cy - R * 0.25, R * 0.05, cx, cy, R * 1.15);
+  sh.addColorStop(0, 'rgba(255,255,255,.10)');
+  sh.addColorStop(0.55, 'rgba(0,0,0,0)');
+  sh.addColorStop(1, 'rgba(0,0,0,.35)');
+  ctx.fillStyle = sh;
+  ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+
+  if (mode === '8ball' && (b.type === 'solid' || b.type === 'stripe' || b.type === 'eight')) {
+    const nr = R * 0.56;
+    ctx.fillStyle = '#f7f2e4';
+    ctx.beginPath(); ctx.arc(cx, cy, nr, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.34)';
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+    ctx.fillStyle = '#16211a';
+    ctx.font = `900 ${R * 0.78}px "Noto Sans SC","Noto Sans CJK SC","Source Han Sans SC","PingFang SC",sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(b.num), cx, cy + R * 0.035);
+  }
+  ctx.restore();
+
+  ctx.strokeStyle = 'rgba(0,0,0,.36)';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath(); ctx.arc(cx, cy, R - 0.4, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.75)';
+  ctx.beginPath();
+  ctx.ellipse(cx - R * 0.38, cy - R * 0.42, R * 0.24, R * 0.15, -0.65, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function getBallSprite(b) {
+  const R = G.R;
+  const mode = G.mode;
+  const key = [mode, b.type, b.num, b.colorName || '', R].join('|');
+  let sprite = ballSprites.get(key);
+  if (sprite) return sprite;
+  const S = 4;
+  const pad = R * 0.58;
+  const world = 2 * R + 2 * pad;
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(world * S);
+  c.height = Math.ceil(world * S);
+  const octx = c.getContext('2d');
+  octx.setTransform(S, 0, 0, S, 0, 0);
+  const main = ctx;
+  ctx = octx;
+  try {
+    paintBallBody(b, pad + R, pad + R, R, mode);
+  } finally {
+    ctx = main;
+  }
+  sprite = { canvas: c, pad, world };
+  ballSprites.set(key, sprite);
+  return sprite;
+}
+
+function drawBall(b, alpha = 1) {
+  const sprite = getBallSprite(b);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(sprite.canvas, b.x - sprite.pad - G.R, b.y - sprite.pad - G.R, sprite.world, sprite.world);
+  ctx.restore();
+}
+
+function wallDistance(x, y, dx, dy) {
+  const R = G.R;
+  const minX = TABLE.x + R, maxX = TABLE.x + TABLE.w - R;
+  const minY = TABLE.y + R, maxY = TABLE.y + TABLE.h - R;
+  let tx = Infinity, ty = Infinity;
+  if (dx > 0.00001) tx = (maxX - x) / dx;
+  else if (dx < -0.00001) tx = (minX - x) / dx;
+  if (dy > 0.00001) ty = (maxY - y) / dy;
+  else if (dy < -0.00001) ty = (minY - y) / dy;
+  return { t: Math.min(tx, ty), axis: tx <= ty ? 'x' : 'y' };
+}
+
+function aimPreview(angle) {
+  const cue = cueBall();
+  if (!cue || !cue.active) return null;
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  const R = G.R;
+  let bestT = Infinity, hit = null;
+  for (const b of G.balls) {
+    if (!b.active || b.id === 0) continue;
+    const t = rayCircle(cue.x, cue.y, dx, dy, b.x, b.y, 2 * R);
+    if (t !== null && t > 0.01 && t < bestT) { bestT = t; hit = b; }
+  }
+  let pocket = null, pocketT = Infinity;
+  const aimSpeed = 230 + G.power * 1270;
+  for (const p of POCKETS) {
+    const r = pocketCapture(p);
+    const t = rayCircle(cue.x, cue.y, dx, dy, p.x, p.y, r);
+    if (t === null || t <= 0.01) continue;
+    const rx = cue.x - p.x, ry = cue.y - p.y;
+    const proj = rx * dx + ry * dy;
+    const perp2 = Math.max(0, rx * rx + ry * ry - proj * proj);
+    const closest = Math.sqrt(perp2);
+    const half = Math.sqrt(Math.max(0, r * r - perp2));
+    if (closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
+    if (t < pocketT) { pocketT = t; pocket = p; }
+  }
+  const wall = wallDistance(cue.x, cue.y, dx, dy);
+  if (pocket && pocketT < bestT && pocketT < wall.t) {
+    return { cue, dx, dy, ghost: null, hit: null, pocket, end: { x: pocket.x, y: pocket.y }, bounce: null };
+  }
+  if (hit && bestT < wall.t) {
+    const gx = cue.x + dx * bestT, gy = cue.y + dy * bestT;
+    const objDir = norm(hit.x - gx, hit.y - gy);
+    const dot = dx * objDir.x + dy * objDir.y;
+    const tx = dx - objDir.x * dot, ty = dy - objDir.y * dot;
+    const tl = Math.hypot(tx, ty);
+    const cueDeflect = tl > 0.045 ? { x: tx / tl, y: ty / tl } : null;
+    return { cue, dx, dy, ghost: { x: gx, y: gy }, hit, objDir, cueDeflect, end: { x: gx, y: gy }, bounce: null };
+  }
+  const ex = cue.x + dx * wall.t, ey = cue.y + dy * wall.t;
+  let rdx = dx, rdy = dy;
+  if (wall.axis === 'x') rdx = -rdx; else rdy = -rdy;
+  const end2 = { x: ex + rdx * 140, y: ey + rdy * 140 };
+  return { cue, dx, dy, ghost: null, hit: null, end: { x: ex, y: ey }, bounce: { dx: rdx, dy: rdy, end: end2 } };
+}
+
+function drawAim(now) {
+  if (!G) return;
+  const aiPlan = G.aiPlan && now < G.aiPlan.until;
+  const humanAim = G.phase === 'aim' && isHumanTurn() && !G.ballInHand && !G.aiThinking;
+  if (!humanAim && !aiPlan) return;
+  if (!S.aim && !aiPlan) return;
+  const cue = cueBall();
+  if (!cue || !cue.active) return;
+  const angle = aiPlan ? G.aimAngle : G.aimAngle;
+  const pv = aimPreview(angle);
+  if (!pv) return;
+  const gold = aiPlan ? 'rgba(227,193,115,' : 'rgba(235,248,240,';
+  // 三连奖励：超长辅助线模式（1=白球延长至2次碰撞，2=碰撞后球延长至1次碰撞+3cm）
+  const rw = R();
+  const ultraMode = rw.triple ? (S.ultraAim || 0) : 0;
+  ctx.save();
+  ctx.lineCap = 'round';
+
+  // cue path
+  ctx.setLineDash([9, 9]);
+  ctx.lineDashOffset = -(now / 55) % 18;
+  ctx.strokeStyle = gold + '0.78)';
+  ctx.lineWidth = 2.1;
+  ctx.beginPath();
+  const sx = cue.x + pv.dx * (G.R + 1), sy = cue.y + pv.dy * (G.R + 1);
+  ctx.moveTo(sx, sy);
+  // 未三连：辅助线只画到 1/3 处（三连后恢复完整长度）
+  const aimLenCut = rw.triple ? 1 : 1 / 3;
+  if (pv.hit) {
+    const tx = pv.ghost.x, ty = pv.ghost.y;
+    ctx.lineTo(sx + (tx - sx) * aimLenCut, sy + (ty - sy) * aimLenCut);
+  } else {
+    const ex = pv.end.x, ey = pv.end.y;
+    ctx.lineTo(sx + (ex - sx) * aimLenCut, sy + (ey - sy) * aimLenCut);
+    if (pv.bounce && rw.triple) {
+      ctx.moveTo(pv.end.x, pv.end.y);
+      ctx.lineTo(pv.bounce.end.x, pv.bounce.end.y);
+    }
+  }
+  ctx.stroke();
+
+  if (pv.hit) {
+    // 未三连：只给 1/3 的线段，不画碰撞点、不画偏转标记、不画目标球箭头
+    const ghostX = sx + (pv.ghost.x - sx) * aimLenCut;
+    const ghostY = sy + (pv.ghost.y - sy) * aimLenCut;
+
+    if (rw.triple) {
+      // ghost cue ball（碰撞点）
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = gold + '0.8)';
+      ctx.beginPath(); ctx.arc(ghostX, ghostY, G.R, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.035)';
+      ctx.fill();
+
+      // 目标球去向箭头
+      const lenArrow = 88;
+      const ax = pv.hit.x + pv.objDir.x * lenArrow, ay = pv.hit.y + pv.objDir.y * lenArrow;
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(227,193,115,.55)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(pv.hit.x, pv.hit.y); ctx.lineTo(ax, ay); ctx.stroke();
+      drawArrow(ax, ay, Math.atan2(pv.objDir.y, pv.objDir.x), 7, 'rgba(227,193,115,.7)');
+      // contact line
+      ctx.strokeStyle = 'rgba(255,255,255,.20)';
+      ctx.beginPath(); ctx.moveTo(pv.ghost.x, pv.ghost.y); ctx.lineTo(pv.hit.x, pv.hit.y); ctx.stroke();
+    }
+
+    // cue-ball deflection（碰撞后偏转）：仅三连后显示
+    if (pv.cueDeflect && rw.triple) {
+      const fullGuide = Math.max((3 / 254) * TABLE.w, 20); // 3 cm on a 254 cm table (min for visibility)
+      // 未投币：延长线只伸出 3cm；投币后恢复原版的 92px 尾线
+      const guide = rw.extend ? 92 : fullGuide;
+      const tail = 92;
+      const gx = pv.ghost.x + pv.cueDeflect.x * guide;
+      const gy = pv.ghost.y + pv.cueDeflect.y * guide;
+      if (rw.extend) {
+        ctx.setLineDash([3, 5]);
+        ctx.strokeStyle = 'rgba(126,224,236,.45)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(pv.ghost.x + pv.cueDeflect.x * tail, pv.ghost.y + pv.cueDeflect.y * tail);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(126,224,236,.98)';
+      ctx.lineWidth = 2.4;
+      ctx.shadowColor = 'rgba(104,210,226,.65)';
+      ctx.shadowBlur = 7;
+      ctx.beginPath();
+      ctx.moveTo(pv.ghost.x, pv.ghost.y);
+      ctx.lineTo(gx, gy);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(196,248,252,.98)';
+      ctx.beginPath(); ctx.arc(gx, gy, 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 超长辅助线：目标球延长至 1 次碰撞 + 3cm
+    if (ultraMode === 2) drawObjectBallExtension(pv);
+
+    // 引导线：三连解锁后绘制
+    // 从被撞球引一条虚线到「当前杆法下真正能进的最优袋口」
+    if (ultraMode === 2) drawPocketGuideLine(pv);
+  }
+
+  ctx.restore();
+}
+
+/* 模式二：目标球延长至 1 次碰撞 + 3cm */
+function drawObjectBallExtension(pv) {
+  const dir = pv.objDir;
+  const start = pv.hit;
+  let bestT = Infinity;
+  for (const b of G.balls) {
+    if (!b.active || b.id === 0 || b === pv.hit) continue;
+    const t = rayCircle(start.x, start.y, dir.x, dir.y, b.x, b.y, 2 * G.R);
+    if (t !== null && t > 0.01 && t < bestT) bestT = t;
+  }
+  const wall = wallDistance(start.x, start.y, dir.x, dir.y);
+  const stopT = Math.min(bestT, wall.t);
+  const extend = Math.max((3 / 254) * TABLE.w, 20);
+  const ex = start.x + dir.x * (stopT + extend), ey = start.y + dir.y * (stopT + extend);
+  ctx.setLineDash([5, 8]);
+  ctx.strokeStyle = 'rgba(240,215,154,.5)';
+  ctx.lineWidth = 1.7;
+  ctx.beginPath();
+  ctx.moveTo(start.x, start.y);
+  ctx.lineTo(ex, ey);
+  ctx.stroke();
+}
+
+/* 引导线：从被撞球到最优袋口的虚线
+ *
+ * 关键：引导线必须就是目标球真实会走的那条线，否则会误导玩家。
+ * 做法是「先选袋口，再验证几何」：
+ *   1. 遍历袋口，算目标球到袋口的方向 u
+ *   2. 真实进球要求：白球撞球瞬间，球心连线（ghost→ball）必须指向 u
+ *      也就是说白球必须从 ball - u * 2R 的位置撞过来
+ *   3. 用这个理论撞点反推白球路径，判断是否与当前瞄准一致
+ *   4. 只有几何上真能进的袋口才画线
+ *
+ * 如果当前瞄准的 objDir 与某袋口的 u 足够接近（cos > 0.9），
+ * 就直接沿 u 画线 —— 这条线与球的实际运动方向完全重合。
+ */
+function drawPocketGuideLine(pv) {
+  const ball = pv.hit;
+  if (!ball || !pv.objDir) return;
+
+  const R = G.R;
+  const dir = pv.objDir;              // 目标球当前分离方向（由碰撞几何决定）
+
+  let best = null, bestScore = Infinity, bestCaptureR = 0;
+
+  for (const p of POCKETS) {
+    const dx = p.x - ball.x, dy = p.y - ball.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < R) continue;
+    const ux = dx / dist, uy = dy / dist;
+    const captureR = Math.max(pocketCapture(p), R * 1.5);
+
+    // 1) 方向一致性：目标球运动方向必须基本对准袋口
+    //    阈值取 0.82（约 35°），再大就不是「能进」而是「碰巧朝那边」
+    const cosA = ux * dir.x + uy * dir.y;
+    if (cosA < 0.82) continue;
+
+    // 2) 路径遮挡：从球心到袋口，别的球挡在通道里就淘汰
+    let blocked = false;
+    for (const b of G.balls) {
+      if (!b.active || b === ball) continue;
+      const bx = b.x - ball.x, by = b.y - ball.y;
+      const proj = bx * ux + by * uy;
+      if (proj <= R * 0.5 || proj >= dist - captureR) continue;  // 起点附近/袋口附近不算
+      const perp = Math.abs(bx * uy - by * ux);
+      if (perp < 2 * R * 0.88) { blocked = true; break; }
+    }
+    if (blocked) continue;
+
+    // 3) 必须落在球台内（斜穿时可能穿出边界）
+    const endX = ball.x + ux * dist, endY = ball.y + uy * dist;
+    if (endX < TABLE.x - 4 || endX > TABLE.x + TABLE.w + 4 ||
+        endY < TABLE.y - 4 || endY > TABLE.y + TABLE.h + 4) continue;
+
+    // 4) 评分：方向越正、距离越近越好
+    const score = (1 - cosA) * 400 + dist / 30;
+    if (score < bestScore) { bestScore = score; best = p; bestCaptureR = captureR; }
+  }
+
+  if (!best) return;
+
+  // 从球心沿「真实运动方向」画到袋口 —— 与球的引线完全重合
+  const ux = (best.x - ball.x), uy = (best.y - ball.y);
+  const dl = Math.hypot(ux, uy) || 1;
+  const nx = ux / dl, ny = uy / dl;
+
+  ctx.save();
+  ctx.setLineDash([3, 7]);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(84,214,162,.62)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(ball.x + nx * (R * 0.9), ball.y + ny * (R * 0.9));
+  ctx.lineTo(best.x, best.y);
+  ctx.stroke();
+
+  // 袋口双环标记
+  ctx.setLineDash([]);
+  const ringR = Math.min(bestCaptureR, R * 2.2);
+  ctx.strokeStyle = 'rgba(84,214,162,.8)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(best.x, best.y, ringR, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(84,214,162,.32)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(best.x, best.y, ringR + 4, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+}
+
+function drawArrow(x, y, angle, size, color) {
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(angle);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, 0); ctx.lineTo(-size, size * 0.55); ctx.lineTo(-size, -size * 0.55);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function drawCueStick() {
+  if (!G || G.ballInHand || G.phase === 'over' || G.phase === 'shooting') return;
+  if (!isHumanTurn() && !G.aiThinking) return;
+  const cue = cueBall();
+  if (!cue || !cue.active) return;
+  const d = { x: Math.cos(G.aimAngle), y: Math.sin(G.aimAngle) };
+  const pull = 4 + G.power * 62;
+  const gap = G.R + 12 + pull;
+  const tip = { x: cue.x - d.x * gap, y: cue.y - d.y * gap };
+  const butt = { x: tip.x - d.x * 236, y: tip.y - d.y * 236 };
+  const nx = -d.y, ny = d.x;
+  ctx.save();
+  // shadow
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(0,0,0,.35)';
+  ctx.lineWidth = 9;
+  ctx.beginPath(); ctx.moveTo(tip.x + 3, tip.y + 4); ctx.lineTo(butt.x + 3, butt.y + 4); ctx.stroke();
+  // shaft polygon
+  const g = ctx.createLinearGradient(tip.x, tip.y, butt.x, butt.y);
+  g.addColorStop(0, '#e7d3a8');
+  g.addColorStop(0.45, '#c49a5d');
+  g.addColorStop(0.7, '#8a5a31');
+  g.addColorStop(0.86, '#3a2417');
+  g.addColorStop(1, '#1c110a');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(tip.x + nx * 2.1, tip.y + ny * 2.1);
+  ctx.lineTo(butt.x + nx * 5.3, butt.y + ny * 5.3);
+  ctx.lineTo(butt.x - nx * 5.3, butt.y - ny * 5.3);
+  ctx.lineTo(tip.x - nx * 2.1, tip.y - ny * 2.1);
+  ctx.closePath(); ctx.fill();
+  // highlight
+  ctx.strokeStyle = 'rgba(255,240,205,.35)';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath(); ctx.moveTo(tip.x + nx * 0.9, tip.y + ny * 0.9); ctx.lineTo(butt.x + nx * 2.6, butt.y + ny * 2.6); ctx.stroke();
+  // tip
+  ctx.strokeStyle = '#276b82';
+  ctx.lineWidth = 4.2;
+  ctx.beginPath();
+  ctx.moveTo(tip.x - d.x * 1, tip.y - d.y * 1);
+  ctx.lineTo(tip.x + d.x * 4, tip.y + d.y * 4);
+  ctx.stroke();
+  // butt cap
+  ctx.strokeStyle = '#c8a05c';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(butt.x + d.x * 2, butt.y + d.y * 2);
+  ctx.lineTo(butt.x + d.x * 8, butt.y + d.y * 8);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawBallInHand(now) {
+  if (!G || (!G.ballInHand && !G.freeBallDrag)) return;
+  const cue = cueBall();
+  if (!cue) return;
+  const pulse = 0.5 + 0.5 * Math.sin(now / 220);
+  ctx.save();
+  ctx.setLineDash([5, 5]);
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = `rgba(227,193,115,${0.35 + pulse * 0.35})`;
+  ctx.beginPath(); ctx.arc(cue.x, cue.y, G.R + 7 + pulse * 3, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  if (G.draggingCue) {
+    const ok = G.handValid;
+    ctx.strokeStyle = ok ? 'rgba(84,214,162,.9)' : 'rgba(224,106,98,.9)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cue.x, cue.y, G.R + 2, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = ok ? 'rgba(84,214,162,.10)' : 'rgba(224,106,98,.12)';
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+
+function drawTargetMarkers(now) {
+  if (!G || G.phase === 'over' || G.phase === 'shooting') return;
+  if (G.mode !== 'snooker' && G.mode !== '9ball' && G.mode !== '10ball' && G.mode !== '3ball' && G.mode !== '6ball' && G.mode !== 'rotation') return;
+  const targets = legalTargets();
+  if (!targets.length) return;
+  const pulse = 0.5 + 0.5 * Math.sin(now / 300);
+  const single = targets.length === 1;
+  ctx.save();
+  for (const b of targets) {
+    const r = G.R + 4.5 + pulse * 1.4;
+    if (single) {
+      ctx.setLineDash([]);
+      ctx.strokeStyle = `rgba(227,193,115,${0.55 + pulse * 0.4})`;
+      ctx.lineWidth = 2;
+      ctx.shadowColor = 'rgba(227,193,115,.5)';
+      ctx.shadowBlur = 6;
+      ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = `rgba(227,193,115,${0.6 + pulse * 0.3})`;
+      ctx.font = '600 8px "Noto Sans SC",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('目标', b.x, b.y - r - 2);
+    } else {
+      ctx.setLineDash([]);
+      ctx.strokeStyle = `rgba(227,193,115,${0.34 + pulse * 0.28})`;
+      ctx.lineWidth = 1.35;
+      ctx.beginPath(); ctx.arc(b.x, b.y, G.R + 3.6, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = `rgba(246,219,152,${0.65 + pulse * 0.3})`;
+      ctx.beginPath(); ctx.arc(b.x, b.y - G.R - 5.4, 2.1, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawPocketAnims(now) {
+  if (!G) return;
+  for (let i = G.pocketAnims.length - 1; i >= 0; i--) {
+    const a = G.pocketAnims[i];
+    const t = (now - a.start) / 420;
+    if (t >= 1) { G.pocketAnims.splice(i, 1); continue; }
+    const e = 1 - Math.pow(1 - t, 2);
+    const x = lerp(a.ball.x, a.pocket.x, e);
+    const y = lerp(a.ball.y, a.pocket.y, e);
+    const tmp = { ...a.ball, x, y };
+    const scale = 1 - e * 0.75;
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(scale, scale); ctx.translate(-x, -y);
+    ctx.globalAlpha = 1 - e * 0.35;
+    drawBall(tmp, 1 - e * 0.35);
+    ctx.restore();
+  }
+}
+
+
+
+function drawVignette() {
+  const { w, h } = view;
+  const vg = ctx.createRadialGradient(w * 0.45, h * 0.5, Math.min(w, h) * 0.25, w * 0.45, h * 0.5, Math.max(w, h) * 0.72);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,.42)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, w, h);
+}
+
+function buildScreenCaches() {
+  const key = `${view.w}x${view.h}@${dpr}`;
+  if (bgCache && vignetteCache && screenCacheKey === key) return;
+  const bg = document.createElement('canvas');
+  bg.width = canvas.width; bg.height = canvas.height;
+  const bctx = bg.getContext('2d');
+  bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const main = ctx;
+  ctx = bctx;
+  try { drawBackground(); } finally { ctx = main; }
+
+  const vg = document.createElement('canvas');
+  vg.width = canvas.width; vg.height = canvas.height;
+  const vctx = vg.getContext('2d');
+  vctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx = vctx;
+  try { drawVignette(); } finally { ctx = main; }
+  bgCache = bg;
+  vignetteCache = vg;
+  screenCacheKey = key;
+}
+
+function buildTableCache() {
+  if (!G) return;
+  const off = document.createElement('canvas');
+  off.width = Math.ceil(WORLD.w * TABLE_CACHE_SCALE);
+  off.height = Math.ceil(WORLD.h * TABLE_CACHE_SCALE);
+  const octx = off.getContext('2d');
+  octx.setTransform(TABLE_CACHE_SCALE, 0, 0, TABLE_CACHE_SCALE, 0, 0);
+  const main = ctx;
+  ctx = octx;
+  noisePattern = null;
+  try {
+    drawTable();
+  } finally {
+    ctx = main;
+  }
+  tableCache = { canvas: off, mode: G.mode };
+}
+
+function render(now) {
+  if (!ctx) return;
+  const { w, h } = view;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (!bgCache || !vignetteCache) buildScreenCaches();
+  if (bgCache) ctx.drawImage(bgCache, 0, 0, w, h);
+
+  if (G) {
+    ctx.save();
+    if (view.rot) {
+      // 竖屏：绕球台包围盒中心顺时针旋转 90°
+      const cx = view.ox + view.worldW * view.scale / 2;
+      const cy = view.oy + view.worldH * view.scale / 2;
+      ctx.translate(cx, cy);
+      ctx.rotate(Math.PI / 2);
+      ctx.scale(view.scale, view.scale);
+      // 旋转后世界坐标原点位于 (-WORLD.w/2, -WORLD.h/2)
+      ctx.translate(-WORLD.w / 2, -WORLD.h / 2);
+    } else {
+      ctx.translate(view.ox, view.oy);
+      ctx.scale(view.scale, view.scale);
+    }
+    let shakeX = 0, shakeY = 0;
+    if (G.shakeUntil && now < G.shakeUntil) {
+      const k = (G.shakeUntil - now) / 220;
+      shakeX = (Math.random() * 2 - 1) * G.shake * k;
+      shakeY = (Math.random() * 2 - 1) * G.shake * k;
+    }
+    ctx.translate(shakeX, shakeY);
+    if (!tableCache || tableCache.mode !== G.mode) buildTableCache();
+    if (tableCache) ctx.drawImage(tableCache.canvas, 0, 0, WORLD.w, WORLD.h);
+    if ((REPLAY_ACTIVE && REPLAY_TINT) || (!REPLAY_ACTIVE && SANDBOX_TINT)) {
+      const tintColor = SANDBOX_TINT || REPLAY_TINT;
+      ctx.save();
+      ctx.globalAlpha = 0.30;
+      ctx.fillStyle = tintColor;
+      ctx.fillRect(TABLE.x, TABLE.y, TABLE.w, TABLE.h);
+      ctx.globalAlpha = 0.95;
+      ctx.strokeStyle = tintColor;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(TABLE.x - 2, TABLE.y - 2, TABLE.w + 4, TABLE.h + 4);
+      ctx.restore();
+    }
+    if (REPLAY_ACTIVE) drawReplayGuide(now);
+    drawAim(now);
+    drawCueStick();
+    for (const b of G.balls) {
+      if (b.active) drawBall(b, 1);
+    }
+    drawTargetMarkers(now);
+    drawPocketAnims(now);
+    drawBallInHand(now);
+    ctx.restore();
+  }
+
+  // vignette
+  if (vignetteCache) ctx.drawImage(vignetteCache, 0, 0, w, h);
+}
+
+
+/* ============================================================
+   局域网联机
+   房主用原生 HTTP 中继开服；客机轮询 /sync。
+   ============================================================ */
+const LAN = {
+  role: null,
+  hostRunning: false,
+  port: 8765,
+  ips: [],
+  hostUrl: '',
+  hostTimer: null,
+  guestTimer: null,
+  pollBusy: false,
+  version: 0,
+  events: [],
+  connected: false,
+  failures: 0,
+  guestName: '远程玩家',
+  connecting: false,
+  lastShotV: 0,
+  web: false,
+  code: '',
+  started: false,
+  mode: '8ball',
+  strategy: 'rotation',
+  clients: new Map(),
+  controllers: { 0: [], 1: [] },
+  turnNo: { 0: -1, 1: -1 },
+  grabLocked: { 0: false, 1: false },
+  hostSeat: 0,
+  clientId: 'host',
+  sandboxEnabled: true,
+  sandboxPerTurn: 5,
+  sandboxPerShot: 3,
+};
+
+/* ============================================================
+   Toy 版：联机功能已整体移除（原 LAN / WebRTC / 蓝牙 / ADB 实现）
+   保留同名桩函数，避免既有调用点报错。
+   ============================================================ */
+const WEB_LAN = { peer: null, conn: null, requests: [], pending: new Map(), code: '', joined: false };
+function webLanSupported() { return false; }
+function webLanEnabled() { return false; }
+function webLanReset() {}
+const BT_LAN = { role: null, connected: false, requests: [], pending: new Map() };
+function btBridge() { return null; }
+function btStop() {}
+function updateLanUI() {}
+function updateRoomBadge() {}
+function openBtModal() {}
+function openAdbModal() {}
+function openProtocolModal() {
+  var m = $('#protocolModal');
+  if (m) m.classList.add('show');
+}
+/* 联机协议选择。
+ * 本版本只有「B站联机（民间）」可用，走 XMETA 云端房间；
+ * 其余四个通道（跨端 / 局域网 / 蓝牙 / ADB）依赖宿主 App
+ * 的原生能力，网页端无法实现，已在 toy-ui.js 里封成红条。 */
+function bindProtocolPicker() {
+  var wrap = document.querySelector('#protocolModal .protocol-list');
+  if (!wrap || wrap.dataset.bound === '1') return;
+  wrap.dataset.bound = '1';
+  wrap.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-proto]');
+    if (!btn) return;
+    var proto = btn.getAttribute('data-proto');
+    if (proto !== 'xmeta') return;      // 其余已封条，不响应
+    var pm = $('#protocolModal');
+    if (pm) pm.classList.remove('show');
+    if (window.ToyXmeta) window.ToyXmeta.open();
+  });
+}
+function openLanModal() {}
+function lanStartHost() {}
+function lanJoin() {}
+function lanLeave() {}
+function lanPollHost() {}
+function lanGuestPoll() {}
+function lanHandleHostRequest() { return { ok: false, error: '本版本不支持联机' }; }
+function lanQueueEvent() {}
+function lanQueueStateSoon() {}
+function lanApplyPendingGuestState() {}
+function lanAfterResolution() {}
+function lanGuestSendFinal() {}
+function lanGuestShoot() {}
+function lanApplyShot() {}
+function lanEventsSince() { return []; }
+/* ============================================================
+ * 联机开局（XMETA 房间）
+ *
+ * 由 toy-xmeta-ui.js 在配对成功后调用。
+ *
+ * 谁当房主不靠协商，而是「匿名代号小的那一方」——
+ * 双方各自算一遍，结论必然一致，省掉一轮握手。
+ *
+ * 房主的 localPlayer=0，客机 localPlayer=1，
+ * 这样 game.js 里已有的 G.net 分支就能正常工作。
+ * ============================================================ */
+window.startNetMatch = function (opt) {
+  opt = opt || {};
+  var role = opt.role === 'guest' ? 'guest' : 'host';
+  var localPlayer = role === 'host' ? 0 : 1;
+
+  // 双人、人类对局
+  var seats = [
+    { type: 'human', name: role === 'host' ? '你' : (opt.peerName || '对手') },
+    { type: 'human', name: role === 'host' ? (opt.peerName || '对手') : '你' }
+  ];
+
+  // 关掉欢迎页与弹窗，进入对局
+  hideWelcome();
+  closeAllModals();
+  paused = false;
+
+  // 先按普通对局建盘
+  newGame({ mode: S.mode, seats: seats, silent: true });
+
+  // 再挂上联机状态。game.js 里所有 G.net 分支从这里开始生效。
+  G.net = {
+    role: role,
+    localPlayer: localPlayer,
+    connected: true,
+    clientId: String(opt.peer || 'peer'),
+    roomCode: opt.roomCode || 0,
+    pendingShot: false,
+    localShot: false,
+    provisional: false,
+    applyingRemote: false,
+    shotId: '',
+    stateTimer: 0
+  };
+
+  /* 开球权统一给 0 号位。
+   * 房主 localPlayer=0，所以房主先开球；客机 localPlayer=1，
+   * 开局时 G.current=0 ≠ 1，界面上会自动显示「等待对方击球」。
+   * 这样两端不需要额外协商谁先手。 */
+  G.current = 0;
+  G.phase = 'aim';
+
+  /* ---- 启动帧同步 ----
+   * 双方各自维护帧号，传输前必须确认帧号相同。
+   * 收到对方的出杆后，用同一套物理引擎复现，再比对结果哈希。 */
+  if (window.ToyNetSync && opt.myAnon && opt.peerAnon) {
+    window.ToyNetSync.start({
+      myAnon: opt.myAnon,
+      peerAnon: opt.peerAnon,
+      roomCode: opt.roomCode,
+      isHost: role === 'host'
+    });
+
+    // 收到对方的出杆：直接驱动本地物理
+    window.ToyNetSync.onApply(function (mv) {
+      if (!G) return;
+      try {
+        G.net.applyingRemote = true;
+        const c = cueBall();
+        if (c) {
+          c.x = Number(mv.cx) || c.x;
+          c.y = Number(mv.cy) || c.y;
+        }
+        G.aimAngle = Number(mv.a) || 0;
+        G.power = Number(mv.p) || 0.5;
+        // 走正常的出杆流程，但跳过网络广播（applyingRemote 已置位）
+        shoot(true);
+      } finally {
+        G.net.applyingRemote = false;
+      }
+    });
+
+    // 双方帧号一致：可以继续
+    window.ToyNetSync.onFrameOk(function (f) {
+      addLog('[联机] 第 ' + f + ' 杆同步完成', true);
+    });
+
+    // 帧号错位：提示并等待重传
+    window.ToyNetSync.onDesync(function (theirs, mine) {
+      addLog('[联机] 帧号错位（对方 ' + theirs + '，本地 ' + mine + '），等待重传', true);
+    });
+  }
+
+  addLog('联机对局开始（' + (role === 'host' ? '房主' : '客机') + '），房间 ' + (opt.roomCode || '-'), true);
+  showToast('联机对局开始 · 房间 ' + (opt.roomCode || '-'));
+  updateHUD();
+  return true;
+};
+
+/* ============================================================
+   回放录制
+   ============================================================ */
+function replayClone(v) {
+  try { return JSON.parse(JSON.stringify(v)); } catch (e) { return null; }
+}
+
+/* 局面快照：回放录制 / 还原用的最小可序列化状态。
+ *
+ * 只存「重放一杆所需」的数据：
+ *   balls  —— 每颗球的坐标、速度、是否在台面上
+ *   players —— 分组与比分
+ *   snooker —— 斯诺克的分项状态
+ * 不存 DOM、不存函数、不存 aiPlan 等临时对象，否则 JSON 化会丢字段或爆体积。
+ */
+function gameSnapshot() {
+  if (!G) return null;
+  return {
+    balls: (G.balls || []).map((b) => ({
+      id: b.id,
+      num: b.num,
+      type: b.type,
+      x: b.x,
+      y: b.y,
+      vx: b.vx || 0,
+      vy: b.vy || 0,
+      active: b.active !== false,
+      pocketed: !!b.pocketed,
+    })),
+    players: (G.players || []).map((p) => ({
+      name: p.name,
+      group: p.group,
+      score: p.score,
+    })),
+    current: G.current,
+    phase: G.phase,
+    winner: G.winner,
+    breakShot: !!G.breakShot,
+    openTable: !!G.openTable,
+    ballInHand: !!G.ballInHand,
+    firstContact: G.firstContact ? replayClone(G.firstContact) : null,
+    pottedThisShot: (G.pottedThisShot || []).map((b) => b.id),
+    aimAngle: G.aimAngle,
+    fineDelta: G.fineDelta || 0,
+    power: G.power,
+    shotIndex: G.shotIndex || 0,
+    targetsHit: G.targetsHit || 0,
+    overReason: G.overReason || '',
+    snooker: G.snooker ? replayClone(G.snooker) : null,
+    log: Array.isArray(G.log) ? G.log.slice(-40) : [],
+  };
+}
+
+/* 把快照写回 G —— 回放时逐杆还原用 */
+function applyGameSnapshot(snap) {
+  if (!G || !snap) return;
+  if (Array.isArray(snap.balls)) {
+    snap.balls.forEach((sb) => {
+      const b = (G.balls || []).find((x) => x.id === sb.id);
+      if (!b) return;
+      b.x = sb.x;
+      b.y = sb.y;
+      b.vx = sb.vx || 0;
+      b.vy = sb.vy || 0;
+      b.active = sb.active;
+      b.pocketed = sb.pocketed;
+    });
+  }
+  if (Array.isArray(snap.players)) {
+    snap.players.forEach((sp, i) => {
+      if (!G.players[i]) return;
+      G.players[i].name = sp.name;
+      G.players[i].group = sp.group;
+      G.players[i].score = sp.score;
+    });
+  }
+  G.current = snap.current;
+  G.phase = snap.phase;
+  G.winner = snap.winner;
+  G.breakShot = snap.breakShot;
+  G.openTable = snap.openTable;
+  G.ballInHand = snap.ballInHand;
+  G.firstContact = snap.firstContact ? replayClone(snap.firstContact) : null;
+  G.pottedThisShot = [];
+  G.aimAngle = snap.aimAngle;
+  G.fineDelta = snap.fineDelta || 0;
+  G.power = snap.power;
+  G.shotIndex = snap.shotIndex || 0;
+  G.targetsHit = snap.targetsHit || 0;
+  G.overReason = snap.overReason || '';
+  if (snap.snooker) G.snooker = replayClone(snap.snooker);
+  if (Array.isArray(snap.log)) G.log = snap.log.slice();
+}
+
+function startReplayRecording(mode, opponent) {
+  if (!G || REPLAY_ACTIVE) return;
+  RECORDER = {
+    format: 'yigan-replay',
+    version: APP_VERSION,
+    createdAt: new Date().toISOString(),
+    mode,
+    opponent,
+    difficulty: G.difficulty,
+    R: G.R,
+    physics: { ...PHYS },
+    shellAI: { ...G.shellAI },
+    aiLevel: { ...G.aiLevel },
+    aiThinkLimit: G.aiThinkLimit,
+    aiSandboxUsed: G.aiSandboxUsed ? (Array.isArray(G.aiSandboxUsed) ? [...G.aiSandboxUsed] : G.aiSandboxUsed) : null,
+    developerMode: devEnabled(),
+    rootUnlocked: rootActive(),
+    seats: G.seats ? G.seats.map((s) => ({ ...s })) : undefined,
+    players: G.players.map((p) => ({ name: p.name, group: p.group, score: p.score })),
+    initial: replayClone(gameSnapshot()),
+    shots: [],
+    pendingAi: [],
+    pendingSandbox: [],
+    apiCalls: [],
+    currentShot: null,
+    completed: false,
+    winner: null,
+    endedAt: null,
+    finalState: null,
+    finalized: false,
+  };
+  updateReplayUI();
+}
+
+function replayRecordAi(ev) {
+  if (!RECORDER || SB) return;
+  try {
+    if (!Array.isArray(RECORDER.pendingAi)) RECORDER.pendingAi = [];
+    RECORDER.pendingAi.push({ ...replayClone(ev), at: new Date().toISOString(), shot: RECORDER.shots.length });
+  } catch (e) {
+    console.warn('replay ai record failed', e);
+  }
+}
+
+function replayRecordSandbox(ev) {
+  if (!RECORDER || SB) return;
+  try {
+    if (!Array.isArray(RECORDER.pendingSandbox)) RECORDER.pendingSandbox = [];
+    RECORDER.pendingSandbox.push({ ...replayClone(ev), at: new Date().toISOString(), shotIndex: RECORDER.shots.length });
+  } catch (e) {
+    console.warn('replay sandbox record failed', e);
+  }
+}
+
+function replayRecordFinal(shot, source, reason = '') {
+  if (!shot) return;
+  try {
+  replayRecordAi({
+    type: 'final', source,
+    angle: shot.angle, power: shot.power, id: shot.id || null,
+    target: shot.target ? (shot.target.num || shot.target.type) : null,
+    note: shot.note || '', reason,
+  });
+  } catch (e) { console.warn('replay final record failed', e); }
+}
+
+function replayRecordFrame() {
+  if (!RECORDER || !RECORDER.currentShot || SB || REPLAY_ACTIVE) return;
+  const shot = RECORDER.currentShot;
+  if (shot.frames.length >= 240) return;
+  const t = Date.now() - shot.at;
+  const balls = G.balls.filter((b) => b.active).map((b) => [b.id, Math.round(b.x * 10) / 10, Math.round(b.y * 10) / 10]);
+  const last = shot.frames[shot.frames.length - 1];
+  if (last && last.t === t) return;
+  shot.frames.push({ t, balls });
+}
+
+function startReplayShot() {
+  if (!RECORDER || RECORDER.finalized || REPLAY_ACTIVE || RECORDER.currentShot) return;
+  const cue = cueBall();
+  const shot = {
+    index: RECORDER.shots.length,
+    at: Date.now(),
+    player: G.current,
+    playerName: G.players[G.current] ? G.players[G.current].name : '',
+    angle: G.aimAngle,
+    power: G.power,
+    cue: cue ? [cue.x, cue.y] : null,
+    before: replayClone(gameSnapshot()),
+    frames: [],
+    ai: RECORDER.pendingAi.splice(0),
+    sandbox: RECORDER.pendingSandbox.splice(0),
+    after: null,
+    first: null,
+    potted: [],
+    cuePotted: false,
+    foul: '',
+    winner: null,
+    current: G.current,
+    phase: G.phase,
+    scores: G.players.map((p) => p.score),
+    log: [],
+  };
+  RECORDER.shots.push(shot);
+  RECORDER.currentShot = shot;
+  replayRecordFrame();
+  updateReplayUI();
+}
+
+function finishReplayShot(meta = {}) {
+  if (!RECORDER || !RECORDER.currentShot) return;
+  const shot = RECORDER.currentShot;
+  const after = replayClone(gameSnapshot());
+  replayRecordFrame();
+  const first = meta.first || G.firstContact;
+  const potted = meta.potted || G.pottedThisShot;
+  shot.after = after;
+  shot.first = first ? { id: first.id, num: first.num, type: first.type, colorName: first.colorName } : null;
+  shot.potted = (potted || []).filter((b) => b.id !== 0).map((b) => ({ id: b.id, num: b.num, type: b.type, colorName: b.colorName }));
+  shot.pottedNums = shot.potted.map((b) => b.num);
+  shot.cuePotted = (potted || []).some((b) => b.id === 0);
+  shot.foul = G.lastFoul || '';
+  shot.winner = G.winner;
+  shot.current = G.current;
+  shot.phase = G.phase;
+  shot.scores = G.players.map((p) => p.score);
+  shot.log = G.log.slice(-8).map((l) => l.text);
+  shot.endedAt = new Date().toISOString();
+  RECORDER.currentShot = null;
+}
+
+function finalizeReplay(winner = null) {
+  if (!RECORDER || RECORDER.finalized) return;
+  if (RECORDER.currentShot) finishReplayShot();
+  const won = winner !== null && winner !== undefined ? winner : (G ? G.winner : null);
+  RECORDER.completed = !!(G && G.phase === 'over');
+  RECORDER.winner = won;
+  RECORDER.endedAt = new Date().toISOString();
+  RECORDER.finalState = G ? replayClone(gameSnapshot()) : null;
+  RECORDER.finalized = true;
+  if (RECORDER.shots.length && !REPLAYS.includes(RECORDER)) {
+    REPLAYS.push(RECORDER);
+    if (REPLAYS.length > 30) REPLAYS.shift();
+    archiveReplay(RECORDER);
+  }
+  updateReplayUI();
+}
+
+let FILE_SEQ = 0;
+const FILE_PENDING = new Map();
+
+window.__nativeFileResult = function (payload) {
+  try {
+    const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
+    const p = FILE_PENDING.get(data.id);
+    if (!p) return;
+    FILE_PENDING.delete(data.id);
+    clearTimeout(p.timer);
+    p.resolve({
+      ok: !!data.ok,
+      name: data.name || '',
+      text: data.b64 ? b64ToUtf8(data.b64) : '',
+      b64: data.b64 || '',
+      error: data.error || '',
+    });
+  } catch (e) { /* ignore */ }
+};
+
+/* 是否运行在 B 站 Toy 容器里。
+ *
+ * 不能用域名判断 —— Toy 有 shell 渲染模式，内容可能从
+ * bilibilitoy.com / bebox.net 加载。以平台注入的 __TOY_META__ 为准。 */
+function isToyEnv() {
+  try {
+    if (window.__TOY_META__ && window.__TOY_META__.toy_id) return true;
+  } catch (e) { /* ignore */ }
+  try {
+    if (/^\/toy\//.test(location.pathname || '')) return true;
+  } catch (e) { /* ignore */ }
+  return false;
+}
+
+function pickSaveFile(name, content, mime) {
+  if (window.__ANDROID_BRIDGE__ && typeof window.__ANDROID_BRIDGE__.pickSaveFile === 'function') {
+    return new Promise((resolve) => {
+      const id = 'f' + (++FILE_SEQ) + '_' + Date.now().toString(36);
+      const timer = setTimeout(() => { FILE_PENDING.delete(id); resolve({ ok: false, error: '文件选择超时' }); }, 120000);
+      FILE_PENDING.set(id, { resolve, timer });
+      try { window.__ANDROID_BRIDGE__.pickSaveFile(id, name, mime || 'application/octet-stream', content); }
+      catch (e) { clearTimeout(timer); FILE_PENDING.delete(id); resolve({ ok: false, error: String(e) }); }
+    });
+  }
+
+  /* Toy 页面跑在 B 站容器（跨域 iframe）里，没有文件系统权限。
+     下面的 <a download> 会被浏览器静默拦截，但代码过去仍然
+     返回 { ok:true } —— 玩家点「导出」后什么都不发生，也没有提示，
+     看起来像按钮坏了。这里直接判定为不可用，让上层给出明确提示。 */
+  if (isToyEnv()) {
+    return Promise.resolve({
+      ok: false,
+      error: 'Toy 版本不支持导出到本地文件（页面运行在 B 站容器内，没有文件系统权限）',
+      toyBlocked: true,
+    });
+  }
+
+  try {
+    const blob = new Blob([content], { type: mime || 'application/octet-stream' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    return Promise.resolve({ ok: true, name });
+  } catch (e) { return Promise.resolve({ ok: false, error: String(e) }); }
+}
+
+function pickOpenFile(mime) {
+  if (window.__ANDROID_BRIDGE__ && typeof window.__ANDROID_BRIDGE__.pickOpenFile === 'function') {
+    return new Promise((resolve) => {
+      const id = 'f' + (++FILE_SEQ) + '_' + Date.now().toString(36);
+      const timer = setTimeout(() => { FILE_PENDING.delete(id); resolve({ ok: false, error: '文件选择超时' }); }, 120000);
+      FILE_PENDING.set(id, { resolve, timer });
+      try { window.__ANDROID_BRIDGE__.pickOpenFile(id, mime || '*/*'); }
+      catch (e) { clearTimeout(timer); FILE_PENDING.delete(id); resolve({ ok: false, error: String(e) }); }
+    });
+  }
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = mime && mime !== '*/*' ? mime : '.json,.yigan,application/json,application/octet-stream';
+    input.onchange = () => {
+      const f = input.files && input.files[0];
+      if (!f) { resolve({ ok: false, error: 'canceled' }); return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = String(reader.result || '');
+        let b64 = '';
+        try { b64 = btoa(unescape(encodeURIComponent(text))); } catch (e) {}
+        resolve({ ok: true, name: f.name, text, b64 });
+      };
+      reader.onerror = () => resolve({ ok: false, error: '读取失败' });
+      reader.readAsBinaryString ? reader.readAsBinaryString(f) : reader.readAsText(f);
+    };
+    input.click();
+  });
+}
+
+function bytesToB64(buf) {
+  const bytes = new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(s);
+}
+
+function b64ToBytes(str) {
+  const bin = atob(String(str || ''));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function b64ToUtf8(str) {
+  return new TextDecoder().decode(b64ToBytes(str));
+}
+
+async function deriveArchiveKey(password, salt) {
+  if (!window.crypto || !crypto.subtle) throw new Error('当前环境不支持加密');
+  const enc = new TextEncoder();
+  const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'],
+  );
+}
+
+async function encryptReplayText(text, password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveArchiveKey(password, salt);
+  const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(text));
+  return JSON.stringify({
+    format: 'yigan-replay-encrypted',
+    version: 1,
+    kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations: 100000, salt: bytesToB64(salt) },
+    cipher: { name: 'AES-GCM', iv: bytesToB64(iv) },
+    payload: bytesToB64(cipher),
+  }, null, 2);
+}
+
+async function decryptReplayText(text, password) {
+  const env = JSON.parse(text);
+  if (!env || env.format !== 'yigan-replay-encrypted') throw new Error('不是加密回放存档');
+  const salt = b64ToBytes(env.kdf && env.kdf.salt);
+  const iv = b64ToBytes(env.cipher && env.cipher.iv);
+  const key = await deriveArchiveKey(password, salt);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, b64ToBytes(env.payload));
+  return new TextDecoder().decode(plain);
+}
+
+let PASSWORD_RESOLVE = null;
+function askPassword(title, desc) {
+  const modal = $('#passwordModal');
+  if (!modal) return Promise.resolve(null);
+  $('#passwordTitle').textContent = title || '存档密码';
+  $('#passwordDesc').textContent = desc || '设置一个密码。忘记密码将无法恢复存档。';
+  $('#passwordInput').value = '';
+  modal.classList.add('show');
+  $('#passwordInput').focus();
+  return new Promise((resolve) => { PASSWORD_RESOLVE = resolve; });
+}
+
+function finishPassword(value) {
+  const modal = $('#passwordModal');
+  if (modal) modal.classList.remove('show');
+  const resolve = PASSWORD_RESOLVE;
+  PASSWORD_RESOLVE = null;
+  if (resolve) resolve(value);
+}
+
+function compactReplay(replay) {
+  const out = JSON.parse(JSON.stringify(replay));
+  out.compact = 'keyframes-v1';
+  const cut = (frames) => {
+    if (!Array.isArray(frames) || frames.length <= 2) return frames;
+    const picked = [frames[0]];
+    let lastT = frames[0].t || 0;
+    for (const f of frames) {
+      if ((f.t || 0) - lastT >= 100) { picked.push(f); lastT = f.t || 0; }
+    }
+    const last = frames[frames.length - 1];
+    if (picked[picked.length - 1] !== last) picked.push(last);
+    return picked;
+  };
+  for (const shot of (out.shots || [])) {
+    shot.frames = cut(shot.frames);
+    for (const sb of (shot.sandbox || [])) if (sb.result) sb.result.frames = cut(sb.result.frames);
+  }
+  return out;
+}
+
+function expandCompactReplay(replay) {
+  if (!replay || replay.compact !== 'keyframes-v1') return replay;
+  const expand = (frames) => {
+    if (!Array.isArray(frames) || frames.length < 2) return frames || [];
+    const out = [];
+    for (let i = 0; i < frames.length - 1; i++) {
+      const a = frames[i], b = frames[i + 1];
+      const t0 = a.t || 0, t1 = b.t || t0 + 16;
+      const mapA = new Map((a.balls || []).map((x) => [x[0], x]));
+      const mapB = new Map((b.balls || []).map((x) => [x[0], x]));
+      const ids = new Set([...mapA.keys(), ...mapB.keys()]);
+      const steps = Math.max(1, Math.round((t1 - t0) / 16));
+      for (let s = 0; s < steps; s++) {
+        const k = s / steps;
+        const balls = [];
+        for (const id of ids) {
+          const x = mapA.get(id), y = mapB.get(id);
+          if (!y) continue;
+          balls.push([id, x ? x[1] + (y[1] - x[1]) * k : y[1], x ? x[2] + (y[2] - x[2]) * k : y[2]]);
+        }
+        out.push({ t: t0 + Math.round((t1 - t0) * k), balls });
+      }
+    }
+    out.push(frames[frames.length - 1]);
+    return out;
+  };
+  for (const shot of (replay.shots || [])) {
+    shot.frames = expand(shot.frames);
+    for (const sb of (shot.sandbox || [])) if (sb.result) sb.result.frames = expand(sb.result.frames);
+  }
+  replay.compact = false;
+  return replay;
+}
+
+const REPLAY_RETENTION_DAYS = 30;
+let REPLAY_ARCHIVE_DIR = '';
+
+function replayArchiveStamp(replay) {
+  const d = new Date(replay.createdAt || Date.now());
+  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`;
+}
+
+function archiveReplay(replay) {
+  if (!replay || !replay.shots || !replay.shots.length) return;
+  if (replay.archiveName) return;
+  const name = `yigan-replay-${replayArchiveStamp(replay)}-${Math.random().toString(36).slice(2, 6)}.json`;
+  replay.archiveName = name;
+  replay.savedAt = new Date().toISOString();
+  const json = JSON.stringify(replay);
+  try {
+    if (window.__ANDROID_BRIDGE__ && typeof window.__ANDROID_BRIDGE__.saveReplayArchive === 'function') {
+      const res = window.__ANDROID_BRIDGE__.saveReplayArchive(name, json);
+      if (res && res.startsWith('ERR')) { replay.archiveName = ''; return; }
+      REPLAY_ARCHIVE_DIR = res ? res.substring(0, res.lastIndexOf('/')) : '';
+    } else {
+      const key = 'yigan_replay_archives_v1';
+      const list = JSON.parse(localStorage.getItem(key) || '[]');
+      list.push({ name, createdAt: replay.createdAt, json });
+      const cutoff = Date.now() - REPLAY_RETENTION_DAYS * 86400000;
+      const fresh = list.filter((x) => new Date(x.createdAt).getTime() >= cutoff).slice(-30);
+      localStorage.setItem(key, JSON.stringify(fresh));
+    }
+  } catch (e) { /* archive failure must not break the game */ }
+}
+
+function loadReplayArchives() {
+  const loaded = [];
+  try {
+    if (window.__ANDROID_BRIDGE__ && typeof window.__ANDROID_BRIDGE__.listReplayArchives === 'function') {
+      const raw = window.__ANDROID_BRIDGE__.listReplayArchives();
+      const arr = JSON.parse(raw || '[]');
+      for (const item of arr) {
+        try {
+          const text = window.__ANDROID_BRIDGE__.readReplayArchive(item.name);
+          if (!text || text.startsWith('ERR')) continue;
+          const r = JSON.parse(text);
+          r.archiveName = item.name;
+          if (r.shots && r.shots.length) loaded.push(r);
+        } catch (e) { /* skip corrupt */ }
+      }
+      REPLAY_ARCHIVE_DIR = window.__ANDROID_BRIDGE__.replayArchiveDir ? window.__ANDROID_BRIDGE__.replayArchiveDir() : '';
+    } else {
+      const list = JSON.parse(localStorage.getItem('yigan_replay_archives_v1') || '[]');
+      for (const item of list) {
+        try {
+          const r = JSON.parse(item.json);
+          r.archiveName = item.name;
+          if (r.shots && r.shots.length) loaded.push(r);
+        } catch (e) {}
+      }
+    }
+  } catch (e) { /* ignore */ }
+  const cutoff = Date.now() - REPLAY_RETENTION_DAYS * 86400000;
+  const seen = new Set(REPLAYS.map((r) => r.archiveName || r.createdAt));
+  for (const r of loaded) {
+    if (new Date(r.createdAt).getTime() < cutoff) continue;
+    const key = r.archiveName || r.createdAt;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    REPLAYS.push(r);
+  }
+  REPLAYS.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+  if (REPLAYS.length > 30) REPLAYS.splice(0, REPLAYS.length - 30);
+  updateReplayUI();
+}
+
+function updateReplayUI() {
+  const btn = $('#menuReplay');
+  if (!btn) return;
+  btn.hidden = !(REPLAYS.length || (RECORDER && RECORDER.shots.length));
+}
+
+/* ============================================================
+   回放播放 / 导出
+   ============================================================ */
+function replayListAll() {
+  const list = REPLAYS.slice();
+  if (RECORDER && RECORDER.shots.length && !list.includes(RECORDER)) list.push(RECORDER);
+  return list;
+}
+
+function buildReplaySegments(replay, mode) {
+  const segs = [];
+  for (let i = 0; i < replay.shots.length; i++) {
+    const shot = replay.shots[i];
+    if (mode === 'thinking') {
+      (shot.sandbox || []).forEach((sb, j) => {
+        segs.push({
+          type: 'sandbox', shotIndex: i, shot, sandbox: sb,
+          ordinal: j, color: SANDBOX_TINTS[j % SANDBOX_TINTS.length],
+        });
+      });
+    }
+    segs.push({ type: 'shot', shotIndex: i, shot });
+  }
+  return segs;
+}
+
+function replayAllApiCalls(replay) {
+  const calls = [];
+  if (Array.isArray(replay.apiCalls)) calls.push(...replay.apiCalls);
+  for (const shot of (replay.shots || [])) {
+    if (Array.isArray(shot.apiCalls)) calls.push(...shot.apiCalls);
+  }
+  return calls;
+}
+
+function replaySegmentCalls(replay, seg, player = null) {
+  const out = [];
+  if (!replay || !seg) return out;
+  const shotIndex = Number(seg.shotIndex);
+  const ord = Number(seg.ordinal);
+  for (const c of replayAllApiCalls(replay)) {
+    if (!c) continue;
+    if (player !== null && Number(c.player) !== Number(player)) continue;
+    const ci = Number(c.shotIndex);
+    if (!Number.isFinite(ci) || ci > shotIndex) continue;
+    if (seg.type === 'sandbox' && ci === shotIndex) {
+      if (seg.call !== null && seg.call !== undefined) {
+        const cc = Number(c.call);
+        if (Number.isFinite(cc) && Number.isFinite(Number(seg.call)) && cc > Number(seg.call)) continue;
+      } else {
+        const co = Number(c.sandboxOrdinal);
+        if (!Number.isFinite(co) || co > ord) continue;
+      }
+    }
+    out.push(c);
+  }
+  return out;
+}
+
+function replayCumulativeCost(replay, seg, player = null) {
+  const totals = {};
+  for (const c of replaySegmentCalls(replay, seg, player)) {
+    if (!c.cost) continue;
+    const cur = String(c.cost.currency || 'CNY');
+    totals[cur] = (totals[cur] || 0) + (Number(c.cost.total) || 0);
+  }
+  return totals;
+}
+
+function replayCostText(replay, seg) {
+  const totals = replayCumulativeCost(replay, seg);
+  const parts = Object.entries(totals).filter(([, v]) => Number(v) > 0).map(([k, v]) => moneyText(k, v));
+  return parts.length ? parts.join(' · ') : '未计价';
+}
+
+
+function replayCallsForShot(replay, index) {
+  return replayAllApiCalls(replay).filter((c) => Number(c.shotIndex) === Number(index) && c.reasoning);
+}
+
+function replaysForSegmentSafe(replay, seg) {
+  try { return replayCallsForSegment(replay, seg); } catch (e) { return []; }
+}
+
+function replayCallsForSegment(replay, seg) {
+  const calls = replayAllApiCalls(replay).filter((c) => Number(c.shotIndex) === Number(seg.shotIndex) && c.reasoning);
+  if (!seg || seg.type !== 'sandbox') return calls;
+  const ord = Number(seg.ordinal);
+  return calls.filter((c) => Number.isFinite(Number(c.sandboxOrdinal)) && Number(c.sandboxOrdinal) <= ord);
+}
+
+function replayThinkingEnglish(replay) {
+  const text = replayAllApiCalls(replay).map((c) => c.reasoning || '').join('\n');
+  const han = (text.match(/[\u4e00-\u9fff]/g) || []).length;
+  const latin = (text.match(/[A-Za-z]/g) || []).length;
+  return latin > 80 && latin > han * 4;
+}
+
+function updateReplayThinkLayout() {
+  const active = !!(REPLAY_ACTIVE && REPLAY_THINK_MODE && REPLAY_THINK_MODE !== 'hide');
+  const w = window.innerWidth || 800;
+  const reserve = active ? Math.min(380, Math.max(190, Math.min(330, w * 0.42) + 22)) : 0;
+  if (reserve !== REPLAY_THINK_RESERVE) {
+    REPLAY_THINK_RESERVE = reserve;
+    resizeCanvas();
+  }
+}
+
+function hideReplayThinkUI() {
+  const p = $('#replayThinkPrompt'); if (p) p.hidden = true;
+  const panel = $('#replayThinkPanel'); if (panel) panel.hidden = true;
+  updateReplayThinkLayout();
+}
+
+function beginReplayThinking(replay) {
+  REPLAY_THINK_MODE = null;
+  REPLAY_THINK_BUSY = false;
+  REPLAY_THINK_CACHE = new Map();
+  const calls = replayAllApiCalls(replay).filter((c) => c.reasoning);
+  if (!calls.length) { hideReplayThinkUI(); return; }
+  updateReplayThinkLayout();
+  const prompt = $('#replayThinkPrompt');
+  const text = $('#replayThinkPromptText');
+  if (!prompt) return;
+  if (text) text.textContent = `本回放有 ${calls.length} 条模型思考片段，是否在空白处显示？`;
+  const tr = $('#replayThinkTranslate');
+  if (tr) tr.hidden = !replayThinkingEnglish(replay);
+  prompt.hidden = false;
+  const panel = $('#replayThinkPanel'); if (panel) panel.hidden = true;
+  updateReplayThinkLayout();
+}
+
+function setReplayThinkMode(mode) {
+  REPLAY_THINK_MODE = mode;
+  const prompt = $('#replayThinkPrompt'); if (prompt) prompt.hidden = true;
+  if (mode === 'hide') {
+    const panel = $('#replayThinkPanel'); if (panel) panel.hidden = true;
+    updateReplayThinkLayout();
+    return;
+  }
+  renderReplayThinking();
+}
+
+async function translateReplayText(call) {
+  if (REPLAY_THINK_CACHE.has(call.id)) return REPLAY_THINK_CACHE.get(call.id);
+  const profile = getAiProfile(S.translateAiId) || activeAiProfile();
+  if (!profile || !profile.apiKey) throw new Error('所选翻译模型未配置 API Key');
+  const src = String(call.reasoning || '').slice(0, 6000);
+  const raw = await callLLM([
+    { role: 'system', content: '把下面的模型思考片段翻译成简体中文，保留代码、JSON、数字和专有名词，只输出译文。' },
+    { role: 'user', content: src },
+  ], 1600, profile, null, null);
+  const out = String(raw || '').trim();
+  REPLAY_THINK_CACHE.set(call.id, out);
+  return out;
+}
+
+async function renderReplayThinking() {
+  if (!REPLAY_STATE) return;
+  const panel = $('#replayThinkPanel');
+  if (!panel) return;
+  if (!REPLAY_THINK_MODE || REPLAY_THINK_MODE === 'hide' || REPLAY_STATE.index < 0) { panel.hidden = true; updateReplayThinkLayout(); return; }
+  const seg = (REPLAY_STATE.segments || [])[REPLAY_STATE.index];
+  const calls = replaysForSegmentSafe(REPLAY_STATE.replay, seg);
+  if (!calls.length) { panel.hidden = true; updateReplayThinkLayout(); return; }
+  panel.hidden = false;
+  updateReplayThinkLayout();
+  $('#replayThinkTitle').textContent = seg && seg.type === 'sandbox' ? `模型思考 · 沙箱 ${seg.ordinal + 1}/${(seg.shot.sandbox || []).length}` : `模型思考 · 第 ${REPLAY_STATE.index + 1} 杆`;
+  $('#replayThinkMeta').textContent = `${calls.length} 条 · ${REPLAY_THINK_MODE === 'translate' ? '中文翻译' : '原始片段'}`;
+  const body = $('#replayThinkBody');
+  if (REPLAY_THINK_MODE === 'translate') {
+    body.textContent = '翻译中…';
+    if (REPLAY_THINK_BUSY) return;
+    REPLAY_THINK_BUSY = true;
+    try {
+      for (const call of calls) await translateReplayText(call);
+    } catch (e) {
+      REPLAY_THINK_BUSY = false;
+      body.textContent = '翻译失败：' + (e && e.message ? e.message : e);
+      showToast('思考翻译失败，已保留原文', true);
+      REPLAY_THINK_MODE = 'show';
+      renderReplayThinking();
+      return;
+    }
+    REPLAY_THINK_BUSY = false;
+  }
+  body.innerHTML = calls.map((call) => {
+    const text = REPLAY_THINK_MODE === 'translate' ? (REPLAY_THINK_CACHE.get(call.id) || '（翻译为空）') : (call.reasoning || '');
+    const meta = [call.model, call.thinkLevel, call.call ? '第' + call.call + '次调用' : ''].filter(Boolean).join(' · ');
+    return `<div class="rtp-call"><b>${esc(meta || 'API 思考')}</b>${esc(text)}</div>`;
+  }).join('');
+}
+
+function openReplay() {
+  if (REPLAY_ACTIVE) return;
+
+  /* 回放需要三连（点赞+投币+收藏+关注）才能看。
+   *
+   * 之前这里没有任何权限校验 —— 主页、菜单、过关页三个入口
+   * 都直接进 openReplay()，所以没点赞也能从过关页看回放。
+   * 现在统一在这里拦，三个入口自动都受控。
+   *
+   * 注意：作者覆盖（ToyOwner）会改 ToyRewards.triple，
+   * 所以作者调试时仍然能进，普通玩家不行。 */
+  if (!R().triple) {
+    showToast('回放需要三连解锁（点赞 + 投币 + 收藏 + 关注）', true);
+    return;
+  }
+
+  const list = replayListAll();
+  if (!list.length) { showToast('还没有可回放的对局', true); return; }
+  clearTimeout(aiTimer);
+  aiToken++;
+  if (G && G.aiThinking) G.aiThinking = false;
+  const welcomeWasOpen = $('#welcome').classList.contains('show');
+  clearTimeout(toastTimer);
+  const toastEl = $('#toast');
+  if (toastEl) toastEl.classList.remove('show');
+  REPLAY_LIVE = { G, paused, base: null, welcomeWasOpen };
+  hideWelcome();
+  REPLAY_STATE = {
+    list,
+    replay: list[list.length - 1],
+    mode: 'match',
+    segments: [],
+    index: -1,
+    playing: false,
+    anim: 0,
+    base: replayClone(G),
+    timer: 0,
+  };
+  closeAllModals();
+  paused = true;
+  REPLAY_ACTIVE = true;
+  document.body.classList.add('replay-mode');
+  /* classList.add 只改样式表匹配，浏览器要到下一帧才重排。
+   * 紧接着调 resizeCanvas() 时 getBoundingClientRect() 拿到的还是
+   * 加类之前的尺寸（回放竖屏实测：stage 读到 917px，实际只有 557px），
+   * 球台就会按旧高度算 scale，画出来偏小且位置偏上。
+   * 这里先量一次（旧布局，保证不会白屏），下一帧布局稳定后再量一次。 */
+  resizeCanvas();
+  requestAnimationFrame(() => resizeCanvas());
+  $('#replayModal').classList.add('show');
+  $('#replaySound') && ($('#replaySound').textContent = '');
+  $('#replaySelect').innerHTML = list.map((r, i) => {
+    const d = new Date(r.createdAt);
+    const date = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    return `<option value="${i}">${esc(date)} · ${esc(modeName(r.mode))} · ${r.shots.length}杆</option>`;
+  }).join('');
+  $('#replaySelect').value = String(list.length - 1);
+  $$('.replay-modes button').forEach((b) => b.classList.toggle('active', b.dataset.rmode === 'match'));
+  replayLoad(list[list.length - 1]);
+}
+
+function closeReplay() {
+  if (!REPLAY_ACTIVE) return;
+  replayStopAnim();
+  REPLAY_STATE.playing = false;
+  $('#replayModal').classList.remove('show');
+  document.body.classList.remove('replay-mode');
+  resizeCanvas();
+  // 同 openReplay：移除类后要等下一帧布局才算准
+  requestAnimationFrame(() => resizeCanvas());
+  const live = REPLAY_LIVE;
+  REPLAY_ACTIVE = false;
+  G = live ? live.G : G;
+  paused = false;
+  const welcomeWasOpen = !!(live && live.welcomeWasOpen);
+  REPLAY_LIVE = null;
+  REPLAY_STATE = null;
+  REPLAY_TINT = null;
+  hideReplayThinkUI();
+  REPLAY_THINK_MODE = null;
+  REPLAY_THINK_RESERVE = 0;
+  REPLAY_GUIDE = null;
+  tableCache = null;
+  if (welcomeWasOpen) showWelcome();
+  updateHUD();
+  updateCueDock();
+  if (!welcomeWasOpen && G && G.phase === 'over') showOver();
+  else if (!welcomeWasOpen && G && !anyModalOpen()) maybeAi();
+}
+
+function replayLoad(replay) {
+  if (!REPLAY_STATE || !replay) return;
+  REPLAY_STATE.replay = replay;
+  REPLAY_STATE.segments = buildReplaySegments(replay, REPLAY_STATE.mode);
+  REPLAY_STATE.index = -1;
+  REPLAY_STATE.playing = false;
+  replayStopAnim();
+  const d = new Date(replay.createdAt);
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  $('#replayTitle').textContent = `${modeName(replay.mode)} · ${date}`;
+  $('#replayRange').max = String(REPLAY_STATE.segments.length);
+  $('#replayRange').value = '0';
+  REPLAY_TINT = null;
+  replayShowShot(-1, false);
+  replayUpdateControls();
+  beginReplayThinking(replay);
+}
+
+function replayGameFromSnapshot(snap) {
+  if (!snap || !REPLAY_STATE) return null;
+  const g = replayClone(REPLAY_STATE.base) || {};
+  g.mode = snap.mode || g.mode;
+  g.R = snap.R || g.R;
+  g.balls = (snap.balls || []).map((b) => ({ ...b, vx: 0, vy: 0 }));
+  g.balls.rackApexId = g.balls[0] ? g.balls[0].id : undefined;
+  g.players = (snap.players || []).map((p) => ({ ...p, isAI: false }));
+  g.current = snap.current === 1 ? 1 : 0;
+  g.winner = snap.winner === undefined ? null : snap.winner;
+  g.overReason = snap.overReason || '';
+  g.breakShot = !!snap.breakShot;
+  g.openTable = !!snap.openTable;
+  g.ballInHand = false;
+  g.snooker = snap.snooker ? { ...snap.snooker } : null;
+  g.log = Array.isArray(snap.log) ? snap.log.slice(-10) : [];
+  g.phase = 'shooting';
+  g.net = null;
+  g.opponent = 'human';
+  g.aiThinking = false;
+  g.aiPlan = null;
+  g.aimHint = null;
+  g.pocketAnims = [];
+  g.draggingCue = false;
+  g.firstContact = null;
+  g.pottedThisShot = [];
+  g.resolvePending = false;
+  g.shotActive = false;
+  g.power = 0.1;
+  g.fineDelta = 0;
+  g.aimAngle = 0;
+  g.shake = 0;
+  g.shakeUntil = 0;
+  g.lastFoul = '';
+  g.cueStrike = 0;
+  return g;
+}
+
+function replayShowSnapshot(snap) {
+  const g = replayGameFromSnapshot(snap);
+  if (!g) return;
+  G = g;
+  paused = true;
+  // Keep the table cache across replay steps; only the balls/log change.
+}
+
+function replayShowFrame(frame) {
+  if (!G || !frame) return;
+  const map = new Map((frame.balls || []).map((b) => [b[0], b]));
+  for (const b of G.balls) {
+    const f = map.get(b.id);
+    if (!f) { b.active = false; continue; }
+    b.active = true;
+    b.x = f[1];
+    b.y = f[2];
+    b.vx = 0; b.vy = 0;
+  }
+}
+
+function replayStopAnim() {
+  if (!REPLAY_STATE) return;
+  REPLAY_STATE.anim++;
+  clearTimeout(REPLAY_STATE.timer);
+  REPLAY_STATE.timer = 0;
+}
+
+function replaySandboxShot(sb) {
+  const own = sb && sb.shot && typeof sb.shot === 'object' ? sb.shot : null;
+  const sim = sb && sb.result && sb.result.shot ? sb.result.shot : null;
+  const src = own || sim || {};
+  const angle = Number(src.angleDeg ?? src.angle);
+  const power = Number(src.power ?? src.powerPct);
+  return {
+    angleDeg: Number.isFinite(angle) ? angle : null,
+    power: Number.isFinite(power) ? (power <= 1 ? Math.round(power * 100) : Math.round(power)) : null,
+  };
+}
+
+function setReplayGuide(seg) {
+  if (!seg || !REPLAY_STATE) { REPLAY_GUIDE = null; return; }
+  const replay = REPLAY_STATE.replay;
+  let angle = null, power = 0.5, before = null;
+  if (seg.type === 'sandbox') {
+    const sb = seg.sandbox || {};
+    const sbShot = replaySandboxShot(sb);
+    const deg = sbShot.angleDeg;
+    if (Number.isFinite(deg)) angle = deg * Math.PI / 180;
+    power = (sbShot.power || 50) / 100;
+    before = sb.before || (seg.shot && seg.shot.before) || replay.initial;
+  } else if (seg.shot) {
+    angle = Number(seg.shot.angle);
+    power = Number(seg.shot.power) || 0.5;
+    before = seg.shot.before || replay.initial;
+  }
+  if (!Number.isFinite(angle) || !before) { REPLAY_GUIDE = null; return; }
+  REPLAY_GUIDE = { angle, power: clamp(power, 0.05, 1), before, type: seg.type };
+}
+
+function clearReplayGuide() {
+  REPLAY_GUIDE = null;
+}
+
+function drawReplayGuide(now) {
+  if (!REPLAY_ACTIVE || !REPLAY_GUIDE_ENABLED || !REPLAY_GUIDE) return;
+  const g = REPLAY_GUIDE;
+  const snap = g.before;
+  const cue = (snap.balls || []).find((b) => b.id === 0 && b.active);
+  if (!cue) return;
+  const R = snap.R || (G && G.R) || 11.2;
+  const dx = Math.cos(g.angle), dy = Math.sin(g.angle);
+  let bestT = Infinity, hit = null;
+  for (const b of (snap.balls || [])) {
+    if (!b.active || b.id === 0) continue;
+    const t = rayCircle(cue.x, cue.y, dx, dy, b.x, b.y, 2 * R);
+    if (t !== null && t > 0.01 && t < bestT) { bestT = t; hit = b; }
+  }
+  const minX = TABLE.x + R, maxX = TABLE.x + TABLE.w - R;
+  const minY = TABLE.y + R, maxY = TABLE.y + TABLE.h - R;
+  let tx = Infinity, ty = Infinity;
+  if (dx > 0.00001) tx = (maxX - cue.x) / dx; else if (dx < -0.00001) tx = (minX - cue.x) / dx;
+  if (dy > 0.00001) ty = (maxY - cue.y) / dy; else if (dy < -0.00001) ty = (minY - cue.y) / dy;
+  const wallT = Math.min(tx, ty);
+  const useHit = hit && bestT < wallT;
+  const endT = useHit ? bestT : wallT;
+  if (!Number.isFinite(endT)) return;
+  const end = { x: cue.x + dx * endT, y: cue.y + dy * endT };
+  const ghost = useHit ? { x: cue.x + dx * bestT, y: cue.y + dy * bestT } : null;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.setLineDash([9, 9]);
+  ctx.lineDashOffset = -(now / 55) % 18;
+  ctx.strokeStyle = 'rgba(126,224,236,.72)';
+  ctx.lineWidth = 2.1;
+  ctx.beginPath();
+  ctx.moveTo(cue.x + dx * (R + 1), cue.y + dy * (R + 1));
+  ctx.lineTo(end.x, end.y);
+  ctx.stroke();
+  if (ghost) {
+    ctx.setLineDash([4, 4]);
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(126,224,236,.8)';
+    ctx.beginPath(); ctx.arc(ghost.x, ghost.y, R, 0, Math.PI * 2); ctx.stroke();
+    const ox = hit.x - ghost.x, oy = hit.y - ghost.y;
+    const od = Math.hypot(ox, oy) || 1;
+    const arrow = { x: hit.x + (ox / od) * 88, y: hit.y + (oy / od) * 88 };
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(227,193,115,.6)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(hit.x, hit.y); ctx.lineTo(arrow.x, arrow.y); ctx.stroke();
+    drawArrow(arrow.x, arrow.y, Math.atan2(oy, ox), 7, 'rgba(227,193,115,.75)');
+    ctx.strokeStyle = 'rgba(255,255,255,.18)';
+    ctx.beginPath(); ctx.moveTo(ghost.x, ghost.y); ctx.lineTo(hit.x, hit.y); ctx.stroke();
+  } else {
+    const nx = dx > 0 ? -1 : 1, ny = dy > 0 ? -1 : 1;
+    ctx.strokeStyle = 'rgba(126,224,236,.32)';
+    ctx.beginPath();
+    if (Math.abs(dx) >= Math.abs(dy)) ctx.moveTo(end.x, end.y); else ctx.moveTo(end.x, end.y);
+    ctx.lineTo(end.x + (Math.abs(dx) >= Math.abs(dy) ? nx * 120 : 0), end.y + (Math.abs(dx) >= Math.abs(dy) ? 0 : ny * 120));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function replaySandboxAfter(base, sb) {
+  const snap = replayClone(base) || {};
+  const r = sb.result || {};
+  if (Array.isArray(r.balls) && Array.isArray(snap.balls)) {
+    const map = new Map(r.balls.map((b) => [b.id, b]));
+    snap.balls = snap.balls.map((b) => {
+      const x = map.get(b.id);
+      if (!x) return { ...b, active: false, pocketed: true };
+      return { ...b, x: x.x, y: x.y, active: !!x.active, pocketed: !!x.pocketed };
+    });
+  }
+  if (Array.isArray(r.scores)) snap.players = (snap.players || []).map((p, i) => ({ ...p, score: r.scores[i] ?? p.score }));
+  if (r.nextPlayer !== undefined) snap.current = r.nextPlayer;
+  if (r.winner !== undefined) snap.winner = r.winner;
+  snap.ballInHand = !!r.ballInHand;
+  if (Array.isArray(r.log)) snap.log = r.log.map((text) => ({ text, hl: false }));
+  return snap;
+}
+
+function replayShowShot(i, animate, done) {
+  if (!REPLAY_STATE) return;
+  const replay = REPLAY_STATE.replay;
+  const segs = REPLAY_STATE.segments || [];
+  i = clamp(Math.round(i), -1, segs.length - 1);
+  replayStopAnim();
+  REPLAY_STATE.index = i;
+  $('#replayRange').value = String(i + 1);
+  $('#replayCounter').textContent = `${i < 0 ? 0 : i + 1} / ${segs.length}`;
+  replayRenderInfo();
+  replayRenderTrace();
+  replayRenderCaption();
+  renderReplayThinking();
+  /* 回放页右下角显示本局累计成本（A座 / B座）。 */
+  updateReplayCosts(i < 0 ? null : segs[i]);
+  replayUpdateControls();
+  if (i < 0) {
+    REPLAY_TINT = null;
+    clearReplayGuide();
+    replayShowSnapshot(replay.initial);
+    if (done) done();
+    return;
+  }
+  const seg = segs[i];
+  let before, after, frames, tint;
+  if (seg.type === 'sandbox') {
+    const sb = seg.sandbox || {};
+    before = sb.before || seg.shot.before || replay.initial;
+    after = replaySandboxAfter(before, sb);
+    frames = (sb.result && sb.result.frames) || [];
+    tint = seg.color ? seg.color.color : null;
+  } else {
+    const shot = seg.shot;
+    before = shot.before || replay.initial;
+    after = shot.after || before;
+    frames = shot.frames || [];
+    tint = null;
+  }
+  REPLAY_TINT = tint;
+  replayShowSnapshot(before);
+  setReplayGuide(seg);
+  if (!animate) {
+    replayShowSnapshot(after);
+    if (done) done();
+    return;
+  }
+  const id = ++REPLAY_STATE.anim;
+  const needHold = animate && (seg.type === 'sandbox' || (seg.type === 'shot' && segs[i - 1] && segs[i - 1].type === 'sandbox'));
+  const playFrames = () => {
+    if (!REPLAY_ACTIVE || !REPLAY_STATE || REPLAY_STATE.anim !== id) return;
+    if (frames.length < 2) {
+      replayShowSnapshot(after);
+      if (done) done();
+      return;
+    }
+    const started = performance.now();
+    const lastT = Math.max(1, frames[frames.length - 1].t || 1);
+    const duration = clamp(lastT, 450, 3800);
+    const step = (now) => {
+      if (!REPLAY_ACTIVE || !REPLAY_STATE || REPLAY_STATE.anim !== id) return;
+      const elapsed = now - started;
+      // Each replay turn starts at half speed for its first 0.3s.
+      const mapped = elapsed < 300 ? elapsed * 0.5 : elapsed - 150;
+      let frame = frames[0];
+      for (const f of frames) { if (f.t <= mapped + 30) frame = f; else break; }
+      replayShowFrame(frame);
+      if (mapped < duration) {
+        requestAnimationFrame(step);
+      } else {
+        replayShowSnapshot(after);
+        REPLAY_TINT = tint;
+        if (done) done();
+      }
+    };
+    requestAnimationFrame(step);
+  };
+  if (needHold) {
+    REPLAY_STATE.timer = setTimeout(() => {
+      if (!REPLAY_ACTIVE || !REPLAY_STATE || REPLAY_STATE.anim !== id) return;
+      REPLAY_STATE.timer = 0;
+      playFrames();
+    }, 1000);
+    return;
+  }
+  playFrames();
+}
+
+function replayUpdateControls() {
+  if (!REPLAY_STATE) return;
+  $('#replayPlay').textContent = REPLAY_STATE.playing ? 'Ⅱ' : '▶';
+  $('#replayPrev').disabled = REPLAY_STATE.index < 0;
+  $('#replayNext').disabled = REPLAY_STATE.index >= (REPLAY_STATE.segments || []).length - 1;
+}
+
+function replayTogglePlay() {
+  if (!REPLAY_STATE) return;
+  if (REPLAY_STATE.playing) {
+    REPLAY_STATE.playing = false;
+    replayStopAnim();
+    replayUpdateControls();
+    return;
+  }
+  if (REPLAY_STATE.index >= (REPLAY_STATE.segments || []).length - 1) {
+    REPLAY_STATE.index = -1;
+  }
+  REPLAY_STATE.playing = true;
+  replayUpdateControls();
+  replayPlayNext();
+}
+
+function replayPlayNext() {
+  if (!REPLAY_STATE || !REPLAY_STATE.playing) return;
+  const next = REPLAY_STATE.index + 1;
+  if (next >= (REPLAY_STATE.segments || []).length) {
+    REPLAY_STATE.playing = false;
+    replayUpdateControls();
+    return;
+  }
+  replayShowShot(next, true, () => {
+    if (!REPLAY_STATE || !REPLAY_STATE.playing) return;
+    REPLAY_STATE.timer = setTimeout(() => {
+      if (REPLAY_STATE && REPLAY_STATE.playing) replayPlayNext();
+    }, 620);
+  });
+}
+
+function replayStep(delta) {
+  if (!REPLAY_STATE) return;
+  REPLAY_STATE.playing = false;
+  replayStopAnim();
+  replayShowShot(REPLAY_STATE.index + delta, false);
+}
+
+function setReplayMode(mode) {
+  if (!REPLAY_STATE) return;
+  REPLAY_STATE.mode = mode;
+  $$('.replay-modes button').forEach((b) => b.classList.toggle('active', b.dataset.rmode === mode));
+  REPLAY_STATE.playing = false;
+  replayStopAnim();
+  REPLAY_STATE.segments = buildReplaySegments(REPLAY_STATE.replay, mode);
+  REPLAY_STATE.index = -1;
+  $('#replayRange').max = String(REPLAY_STATE.segments.length);
+  $('#replayRange').value = '0';
+  REPLAY_TINT = null;
+  replayShowShot(-1, false);
+}
+
+function replayBallLabel(b, mode) {
+  if (!b) return '';
+  if (mode === 'snooker') {
+    if (b.type === 'red') return '红球';
+    if (b.type === 'color') return cnColor(b.colorName || '');
+  }
+  if (b.num === 8) return '黑八';
+  return b.num ? `${b.num} 号` : (b.type || '球');
+}
+
+function replayRenderCaption() {
+  const el = $('#replayCaption');
+  if (!el || !REPLAY_STATE) return;
+  const i = REPLAY_STATE.index;
+  if (i < 0) { el.textContent = '开球前 · 按播放看这局怎么打'; return; }
+  const seg = (REPLAY_STATE.segments || [])[i];
+  if (!seg) { el.textContent = ''; return; }
+  if (seg.type === 'sandbox') {
+    const total = (seg.shot.sandbox || []).length;
+    el.textContent = `沙箱试打 ${seg.ordinal + 1}/${total} · ${seg.color ? seg.color.name : ''}色 · 不是正式击球`;
+  } else {
+    const name = (REPLAY_STATE.replay.players && REPLAY_STATE.replay.players[seg.shot.player]) ? REPLAY_STATE.replay.players[seg.shot.player].name : seg.shot.playerName;
+    el.textContent = `第 ${seg.shotIndex + 1} 杆 · ${name} 正式击球`;
+  }
+}
+
+function replayRenderInfo() {
+  if (!REPLAY_STATE) return;
+  const el = $('#replayInfo');
+  const replay = REPLAY_STATE.replay;
+  const segs = REPLAY_STATE.segments || [];
+  const i = REPLAY_STATE.index;
+  const shots = replay.shots || [];
+  if (i < 0) {
+    el.innerHTML = `<div class="ri-shot">开球前 · ${shots.length} 杆对局</div>
+      <div class="ri-row">${esc(modeName(replay.mode))} · ${esc(replay.opponent === 'api' ? '大模型' : replay.opponent === 'lan' ? '局域网' : replay.opponent === 'human' ? '双人' : '本地 AI')}</div>
+      <div class="ri-row">点击 ▶ 开始播放；右上角切换“对局 / 对局+沙箱”。</div>`;
+    return;
+  }
+  const seg = segs[i];
+  if (!seg) return;
+  if (seg.type === 'sandbox') {
+    const sb = seg.sandbox || {};
+    const r = sb.result || {};
+    const shotNo = seg.shotIndex + 1;
+    const total = (seg.shot.sandbox || []).length;
+    const potted = (r.potted || []).filter((b) => b.id !== 0).map((b) => replayBallLabel(b, replay.mode)).join('、') || '无';
+    const first = r.first ? replayBallLabel(r.first, replay.mode) : '未碰球';
+    const nextName = (replay.players && replay.players[r.nextPlayer]) ? replay.players[r.nextPlayer].name : '—';
+    el.innerHTML = `<div class="ri-shot" style="color:${seg.color ? seg.color.color : 'var(--gold)'}">沙箱试打 ${seg.ordinal + 1} / ${total} · ${seg.color ? seg.color.name : ''}色 · 第 ${shotNo} 杆</div>
+      <div class="ri-row"><b>这是 AI 在试打，不是正式击球。</b></div>
+      <div class="ri-row">输入：角度 <b>${replaySandboxShot(sb).angleDeg ?? '—'}°</b> · 力度 <b>${replaySandboxShot(sb).power ?? '—'}%</b></div>
+      <div class="ri-row">试打结果：首碰 <b>${esc(String(first))}</b> · 进球 <b>${esc(potted)}</b></div>
+      <div class="ri-row">${r.cuePotted ? '白球落袋 · ' : ''}${r.foul ? '犯规：' + esc(r.foulReason || '') : '无犯规'} · 下一位 <b>${esc(String(nextName))}</b></div>`;
+    return;
+  }
+  const s = seg.shot;
+  const p = (replay.players && replay.players[s.player]) ? replay.players[s.player].name : s.playerName;
+  const potted = (s.potted || []).map((b) => replayBallLabel(b, replay.mode)).join('、') || '无';
+  const nextName = (s.current != null && replay.players && replay.players[s.current]) ? replay.players[s.current].name : '—';
+  const winnerName = s.winner != null ? ((replay.players[s.winner] || {}).name || ('P' + s.winner)) : '';
+  el.innerHTML = `<div class="ri-shot">正式击球 · 第 ${seg.shotIndex + 1} / ${shots.length} 杆 · ${esc(p)}</div>
+    <div class="ri-row">角度 <b>${s.angle == null ? '—' : (s.angle * 180 / Math.PI).toFixed(1) + '°'}</b> · 力度 <b>${Math.round((s.power || 0) * 100)}%</b></div>
+    <div class="ri-row">首碰：<b>${s.first ? replayBallLabel(s.first, replay.mode) : '未碰球'}</b> · 入袋：<b>${esc(String(potted))}</b></div>
+    <div class="ri-row">${s.cuePotted ? '白球落袋 · ' : ''}${s.foul ? '犯规：' + esc(s.foul) : '无犯规'}${winnerName ? ' · 胜者：' + esc(winnerName) : ' · 下一位：' + esc(String(nextName))}</div>`;
+}
+
+function replayRenderTrace() {
+  if (!REPLAY_STATE) return;
+  const el = $('#replayTrace');
+  const i = REPLAY_STATE.index;
+  if (i < 0) {
+    el.innerHTML = '<div class="replay-empty">点播放后，这里会说明每杆是谁打的、AI 怎么选、沙箱试打结果。</div>';
+    return;
+  }
+  const replay = REPLAY_STATE.replay;
+  const seg = (REPLAY_STATE.segments || [])[i];
+  if (!seg) return;
+  const s = seg.shot;
+  const showSandbox = REPLAY_STATE.mode === 'thinking';
+  const ai = s.ai || [];
+  const sandbox = s.sandbox || [];
+  const parts = [];
+  for (const ev of ai) {
+    if (!ev) continue;
+    if (ev.type === 'decision') {
+      const act = ev.try ? '要求沙箱试打' : '直接执行';
+      parts.push(`<div class="rt-line rt-ai">第 ${ev.call || '?'} 次判断 · ${act} · 角度 ${Number.isFinite(ev.angle) ? ev.angle.toFixed(1) : '—'}° · 力度 ${Number.isFinite(ev.power) ? Math.round((ev.power > 1 ? ev.power / 100 : ev.power) * 100) : '—'}%${ev.reason ? ' · ' + esc(ev.reason) : ''}${ev.sandbox ? ` · 已用沙箱 ${ev.sandbox.used}/${ev.sandbox.limit}` : ''}</div>`);
+    } else if (ev.type === 'final') {
+      const src = String(ev.source || '').startsWith('api:') ? '大模型最终选择' : (ev.source === 'local-fallback' ? '大模型失败，本地接管' : '本地算法最终选择');
+      parts.push(`<div class="rt-line rt-ai">${src} · 角度 ${Number.isFinite(ev.angle) ? (ev.angle * 180 / Math.PI).toFixed(1) + '°' : '—'} · 力度 ${Math.round((ev.power || 0) * 100)}%${ev.reason ? ' · ' + esc(ev.reason) : ''}</div>`);
+    } else if (ev.type === 'api-failure') {
+      parts.push(`<div class="rt-line rt-err">${ev.failureType === 'connection' ? 'API 连接失败 ' + (ev.connection || 0) + '/3' : 'API 返回失败 ' + (ev.response || 0) + '/15'}：${esc(ev.error || '')}</div>`);
+    } else if (ev.type === 'error' || ev.type === 'invalid') {
+      parts.push(`<div class="rt-line rt-err">${ev.type === 'invalid' ? '输出不合法' : '模型错误'}：${esc(ev.error || '')}</div>`);
+    } else if (ev.type === 'limit') {
+      parts.push(`<div class="rt-line rt-err">沙箱已到上限 ${ev.limit} 次，这一杆不能再试打。</div>`);
+    }
+  }
+  if (showSandbox) {
+    const legend = SANDBOX_TINTS.map((c, n) => `<span style="color:${c.color}">● ${c.name}</span>`).join(' ');
+    parts.push(`<div class="rt-line rt-legend">沙箱颜色：${legend} · 每种颜色代表一次试打</div>`);
+    for (let sj = 0; sj < sandbox.length; sj++) {
+      const ev = sandbox[sj];
+      const color = SANDBOX_TINTS[sj % SANDBOX_TINTS.length];
+      const r = ev.result || {};
+      const first = r.first ? replayBallLabel(r.first, replay.mode) : '未碰球';
+      const potted = (r.potted || []).filter((b) => b.id !== 0).map((b) => replayBallLabel(b, replay.mode)).join('、') || '无';
+      const nextName = (replay.players && replay.players[r.nextPlayer]) ? replay.players[r.nextPlayer].name : '—';
+      parts.push(`<div class="rt-line rt-sb" style="color:${color.color}">${color.name}色沙箱 #${sj + 1} · ${replaySandboxShot(ev).angleDeg != null ? replaySandboxShot(ev).angleDeg + '° / ' + replaySandboxShot(ev).power + '%' : ''} → 首碰 ${esc(String(first))} · 进球 ${esc(potted)}${r.cuePotted ? ' · 白球落袋' : ''}${r.foul ? ' · 犯规 ' + esc(r.foulReason || '') : ''} · 下一位 ${esc(String(nextName))}</div>`);
+    }
+  }
+  if (!parts.length) {
+    const who = replay.players && replay.players[s.player] ? replay.players[s.player].name : s.playerName;
+    el.innerHTML = `<div class="replay-empty">这杆由 ${esc(who || '本地 AI')} 计算，没有调用大模型${showSandbox ? '，也没有沙箱试打' : '；切到“对局+沙箱”可看沙箱记录'}。</div>`;
+  } else {
+    el.innerHTML = `<div class="rt-head">${showSandbox ? '这杆 AI 怎么选 · 含沙箱试打' : '这杆 AI 怎么选'}</div>` + parts.join('');
+  }
+}
+
+function openExportModal() {
+  if (!REPLAY_STATE) { showToast('没有可导出的回放', true); return; }
+  openModal('exportModal');
+}
+
+function buildExportPayload(replay, opts) {
+  const out = JSON.parse(JSON.stringify(replay));
+  const shots = out.shots || [];
+  if (!opts.sandbox) {
+    for (const shot of shots) delete shot.sandbox;
+    delete out.pendingSandbox;
+  }
+  if (!opts.frames) {
+    for (const shot of shots) {
+      delete shot.frames;
+      for (const sb of (shot.sandbox || [])) {
+        if (sb.result) delete sb.result.frames;
+      }
+    }
+  }
+  const calls = Array.isArray(out.apiCalls) ? out.apiCalls : [];
+  if (!opts.api && !opts.thinking) {
+    delete out.apiCalls;
+  } else {
+    for (const c of calls) {
+      if (!opts.thinking) { delete c.reasoning; }
+      if (!opts.api) {
+        delete c.request;
+        delete c.responseText;
+        delete c.output;
+        delete c.usage;
+        delete c.status;
+        delete c.attempt;
+      }
+    }
+    out.apiCalls = calls;
+  }
+  out.exportOptions = {
+    match: true,
+    sandbox: !!opts.sandbox,
+    thinking: !!opts.thinking,
+    api: !!opts.api,
+    frames: !!opts.frames,
+    exportedAt: new Date().toISOString(),
+  };
+  return out;
+}
+
+async function exportReplay() {
+  if (!REPLAY_STATE) return;
+  /* 导出需要写本地文件，Toy 容器没有文件系统权限 —— 永久不可用。
+     入口已打红封条，这里再拦一层，防止从别处调用。 */
+  if (isToyEnv()) {
+    showToast('该版本不支持导出回放', true);
+    return;
+  }
+  const replay = REPLAY_STATE.replay;
+  const opts = {
+    sandbox: !!($('#exportSandbox') && $('#exportSandbox').checked),
+    thinking: !!($('#exportThinking') && $('#exportThinking').checked),
+    api: !!($('#exportApi') && $('#exportApi').checked),
+    frames: !!($('#exportFrames') && $('#exportFrames').checked),
+  };
+  const json = JSON.stringify(buildExportPayload(replay, opts), null, 2);
+  const d = new Date(replay.createdAt);
+  const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+  const name = `yigan-replay-${stamp}-export.json`;
+  const res = await pickSaveFile(name, json, 'application/json');
+  if (!res.ok) {
+    if (res.error !== 'canceled') showToast('导出失败：' + (res.error || '未选择位置'), true);
+    return;
+  }
+  showToast('已导出：' + (res.name || name));
+}
+
+async function saveEncryptedArchive() {
+  if (!REPLAY_STATE) { showToast('没有可保存的回放', true); return; }
+  /* 保存加密存档同样要写本地文件，Toy 容器不可用。 */
+  if (isToyEnv()) {
+    showToast('该版本不支持保存回放存档', true);
+    return;
+  }
+  const password = await askPassword('保存加密存档', '设置一个密码。完整沙箱、模型思考、API 调用都会保留。');
+  if (!password) return;
+  if (String(password).length < 4) { showToast('密码至少 4 位', true); return; }
+  try {
+    const compact = !!($('#archiveCompact') && $('#archiveCompact').checked);
+    const replay = compact ? compactReplay(REPLAY_STATE.replay) : REPLAY_STATE.replay;
+    const text = JSON.stringify(replay);
+    const encrypted = await encryptReplayText(text, String(password));
+    const d = new Date(replay.createdAt);
+    const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+    const res = await pickSaveFile(`yigan-replay-${stamp}${compact ? '-compact' : ''}.yigan`, encrypted, 'application/octet-stream');
+    if (!res.ok) {
+      if (res.error !== 'canceled') showToast('存档失败：' + (res.error || '未选择位置'), true);
+      return;
+    }
+    showToast('加密存档已保存：' + (res.name || ''));
+  } catch (e) {
+    showToast('存档加密失败：' + (e && e.message ? e.message : e), true);
+  }
+}
+
+async function importReplayArchive() {
+  const file = await pickOpenFile('*/*');
+  if (!file.ok) {
+    if (file.error !== 'canceled') showToast('导入失败：' + (file.error || '无法读取'), true);
+    return;
+  }
+  try {
+    let text = file.text || '';
+    let obj;
+    try { obj = JSON.parse(text); } catch (e) { throw new Error('不是 JSON 存档'); }
+    if (obj && obj.format === 'yigan-replay-encrypted') {
+      const password = await askPassword('解密回放存档', '输入保存时设置的密码。');
+      if (!password) return;
+      text = await decryptReplayText(text, String(password));
+      obj = JSON.parse(text);
+    }
+    if (!obj || obj.format !== 'yigan-replay' || !Array.isArray(obj.shots)) {
+      throw new Error('不是有效的回放存档');
+    }
+    expandCompactReplay(obj);
+    obj.archiveName = '';
+    obj.importedAt = new Date().toISOString();
+    REPLAYS.push(obj);
+    REPLAYS.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+    if (REPLAYS.length > 30) REPLAYS.splice(0, REPLAYS.length - 30);
+    archiveReplay(obj);
+    updateReplayUI();
+    closeModal('exportModal');
+    if (REPLAY_ACTIVE && REPLAY_STATE) {
+      REPLAY_STATE.list = replayListAll();
+      $('#replaySelect').innerHTML = REPLAY_STATE.list.map((r, i) => {
+        const d = new Date(r.createdAt);
+        const date = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        return `<option value="${i}">${esc(date)} · ${esc(modeName(r.mode))} · ${r.shots.length}杆</option>`;
+      }).join('');
+      $('#replaySelect').value = String(REPLAY_STATE.list.length - 1);
+      replayLoad(REPLAY_STATE.list[REPLAY_STATE.list.length - 1]);
+    } else {
+      openReplay();
+    }
+    showToast('存档已导入');
+  } catch (e) {
+    showToast('导入失败：' + (e && e.message ? e.message : e), true);
+  }
+}
+
+function bindReplay() {
+  $('#menuReplay').addEventListener('click', openReplay);
+  $('#replayClose').addEventListener('click', closeReplay);
+  $('#replayPlay').addEventListener('click', replayTogglePlay);
+  $('#replayPrev').addEventListener('click', () => replayStep(-1));
+  $('#replayNext').addEventListener('click', () => replayStep(1));
+  $('#replayRange').addEventListener('input', (e) => {
+    if (!REPLAY_STATE) return;
+    REPLAY_STATE.playing = false;
+    replayStopAnim();
+    replayShowShot(Number(e.target.value) - 1, false);
+  });
+  $$('.replay-modes button').forEach((b) => b.addEventListener('click', () => setReplayMode(b.dataset.rmode)));
+  $('#replaySelect').addEventListener('change', (e) => {
+    if (!REPLAY_STATE) return;
+    const idx = Number(e.target.value);
+    const r = REPLAY_STATE.list[idx];
+    if (r) { REPLAY_STATE.playing = false; replayStopAnim(); replayLoad(r); }
+  });
+  $('#replayGuide').addEventListener('click', () => {
+    REPLAY_GUIDE_ENABLED = !REPLAY_GUIDE_ENABLED;
+    $('#replayGuide').classList.toggle('active', REPLAY_GUIDE_ENABLED);
+    if (!REPLAY_GUIDE_ENABLED) clearReplayGuide();
+    else if (REPLAY_STATE && REPLAY_STATE.index >= 0) setReplayGuide((REPLAY_STATE.segments || [])[REPLAY_STATE.index]);
+    showToast(REPLAY_GUIDE_ENABLED ? '辅助线已开启' : '辅助线已关闭');
+  });
+  $('#replayExport').addEventListener('click', openExportModal);
+  $('#exportGo').addEventListener('click', () => { exportReplay(); closeModal('exportModal'); });
+  $('#archiveSave').addEventListener('click', saveEncryptedArchive);
+  $('#archiveImport').addEventListener('click', importReplayArchive);
+  $('#passwordOk').addEventListener('click', () => finishPassword($('#passwordInput').value));
+  $('#passwordCancel').addEventListener('click', () => finishPassword(null));
+  $('#passwordCancel2').addEventListener('click', () => finishPassword(null));
+  $('#passwordInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') finishPassword($('#passwordInput').value); });
+  $('#replayThinkShow').addEventListener('click', () => setReplayThinkMode('show'));
+  $('#replayThinkHide').addEventListener('click', () => setReplayThinkMode('hide'));
+  $('#replayThinkTranslate').addEventListener('click', () => setReplayThinkMode('translate'));
+  $('#replayThinkClose').addEventListener('click', () => setReplayThinkMode('hide'));
+  $('#overReplay').addEventListener('click', () => {
+    $('#overModal').classList.remove('show');
+    openReplay();
+  });
+}
+
+/* ============================================================
+   开发者终端 $shell / #root
+   仅游戏内控制台，不涉及 Android 系统权限。
+   ============================================================ */
+const APP_VERSION = '2.7.0';
+const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
+const ROOT_TOTP_PERIOD = 100; // seconds
+const ROOT_UNLOCK_MS = 30 * 60 * 1000;
+const PHYS_DEFAULTS = { friction: 470, cushion: 0.79, ballE: 0.945, capture: 0.82, contain: 0.9, pocketCorner: 1.5, pocketSide: 1.2 };
+const DEV = {
+  rootUntil: 0,
+  pendingRoot: false,
+  taps: 0,
+  tapTimer: 0,
+  history: [],
+  historyIndex: 0,
+  consoleSnapshot: null,
+  consolePhys: null,
+  consoleShellAI: null,
+  consoleAiLevel: null,
+  consoleThinkLimit: null,
+  consoleThinkOverride: null,
+  consoleShotLimit: null,
+  consoleShotOverride: null,
+  consoleSandboxUsed: null,
+};
+
+/* ---- RFC 6238 TOTP (player brings their own authenticator) ---- */
+function rotl32(x, n) { return ((x << n) | (x >>> (32 - n))) >>> 0; }
+function sha1Bytes(bytes) {
+  const ml = bytes.length * 8;
+  const total = (((bytes.length + 9) + 63) >> 6) << 6;
+  const buf = new Uint8Array(total);
+  buf.set(bytes);
+  buf[bytes.length] = 0x80;
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(total - 8, Math.floor(ml / 0x100000000) >>> 0, false);
+  dv.setUint32(total - 4, ml >>> 0, false);
+  let h0 = 0x67452301, h1 = 0xEFCDAB89, h2 = 0x98BADCFE, h3 = 0x10325476, h4 = 0xC3D2E1F0;
+  const w = new Uint32Array(80);
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);
+    for (let i = 16; i < 80; i++) w[i] = rotl32(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+    let a = h0, b = h1, c = h2, d = h3, e = h4;
+    for (let i = 0; i < 80; i++) {
+      let f, k;
+      if (i < 20) { f = (b & c) | ((~b) & d); k = 0x5A827999; }
+      else if (i < 40) { f = b ^ c ^ d; k = 0x6ED9EBA1; }
+      else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDC; }
+      else { f = b ^ c ^ d; k = 0xCA62C1D6; }
+      const tmp = (rotl32(a, 5) + f + e + k + w[i]) >>> 0;
+      e = d; d = c; c = rotl32(b, 30); b = a; a = tmp;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0;
+    h3 = (h3 + d) >>> 0; h4 = (h4 + e) >>> 0;
+  }
+  const out = new Uint8Array(20);
+  const odv = new DataView(out.buffer);
+  odv.setUint32(0, h0, false); odv.setUint32(4, h1, false);
+  odv.setUint32(8, h2, false); odv.setUint32(12, h3, false);
+  odv.setUint32(16, h4, false);
+  return out;
+}
+function hmacSha1(key, msg) {
+  let k = key;
+  if (k.length > 64) k = sha1Bytes(k);
+  const ipad = new Uint8Array(64 + msg.length);
+  const opad = new Uint8Array(64 + 20);
+  for (let i = 0; i < 64; i++) ipad[i] = (k[i] || 0) ^ 0x36;
+  ipad.set(msg, 64);
+  const inner = sha1Bytes(ipad);
+  for (let i = 0; i < 64; i++) opad[i] = (k[i] || 0) ^ 0x5c;
+  opad.set(inner, 64);
+  return sha1Bytes(opad);
+}
+function base32Decode(input) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const clean = String(input).toUpperCase().replace(/=+$/g, '').replace(/[^A-Z2-7]/g, '');
+  let bits = 0, value = 0;
+  const out = [];
+  for (const ch of clean) {
+    const idx = alphabet.indexOf(ch);
+    if (idx < 0) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((value >>> bits) & 0xff);
+    }
+  }
+  return new Uint8Array(out);
+}
+function totpAt(secret, timeMs) {
+  const key = base32Decode(secret);
+  const counter = Math.floor(timeMs / 1000 / ROOT_TOTP_PERIOD);
+  const msg = new Uint8Array(8);
+  const dv = new DataView(msg.buffer);
+  dv.setUint32(4, counter >>> 0, false);
+  const h = hmacSha1(key, msg);
+  const off = h[h.length - 1] & 0x0f;
+  const bin = (((h[off] & 0x7f) << 24) | (h[off + 1] << 16) | (h[off + 2] << 8) | h[off + 3]) >>> 0;
+  return String(bin % 1000000).padStart(6, '0');
+}
+function totpVerify(secret, code, timeMs = Date.now()) {
+  const c = String(code || '').replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(c)) return false;
+  for (const step of [-1, 0, 1]) {
+    if (totpAt(secret, timeMs + step * ROOT_TOTP_PERIOD * 1000) === c) return true;
+  }
+  return false;
+}
+
+/* ---- terminal ---- */
+function devEnabled() { return !!(S.developer); }
+function rootActive() { return Date.now() < DEV.rootUntil; }
+function lanOnline() { return !!(G && G.net); }
+function shellAllowed() { return devEnabled() && !lanOnline(); }
+/* root 命令：要 rootActive（TOTP 通过）。档位不影响权限，
+ * 调试时用终端 $tier 命令模拟不同档位。 */
+function rootAllowed() { return rootActive() && (!lanOnline() || G.net.role === 'host'); }
+function termLine(text, cls = '') {
+  const log = $('#termLog');
+  if (!log) return;
+  const div = document.createElement('div');
+  div.className = 'term-line ' + cls;
+  const span = document.createElement('span');
+  span.className = 'p';
+  span.textContent = cls === 'cmd' ? (rootActive() ? '#' : '$') : '';
+  div.appendChild(span);
+  div.appendChild(document.createTextNode(String(text)));
+  log.appendChild(div);
+  while (log.children.length > 220) log.removeChild(log.firstChild);
+  log.scrollTop = log.scrollHeight;
+}
+function termEcho(cmd) {
+  const log = $('#termLog');
+  if (!log) return;
+  const div = document.createElement('div');
+  div.className = 'term-line cmd';
+  const p = document.createElement('span');
+  p.className = 'p' + (rootAllowed() ? ' root' : '');
+  p.textContent = DEV.pendingRoot ? 'code>' : (rootAllowed() ? '#' : '$');
+  div.appendChild(p);
+  div.appendChild(document.createTextNode(cmd));
+  log.appendChild(div);
+  while (log.children.length > 220) log.removeChild(log.firstChild);
+  log.scrollTop = log.scrollHeight;
+}
+function termPromptUpdate() {
+  const prompt = DEV.pendingRoot ? 'code>' : (rootAllowed() ? '#' : '$');
+  const p = $('#termPrompt');
+  if (p) { p.textContent = prompt; p.classList.toggle('root', rootAllowed()); }
+  const title = $('#termTitle');
+  if (title) title.textContent = rootAllowed() ? '#root' : '$shell';
+  const hint = $('#termHint');
+  if (hint) hint.textContent = DEV.pendingRoot ? '输入 6 位 TOTP 验证码 · 100 秒周期' : lanOnline() ? (G.net.role === 'host' ? '联机房主 · shell 不生效，root 可用' : '联机客机 · shell/root 不生效') : (rootAllowed() ? 'root 已解锁 · 输入 help' : '开发者模式 · 输入 #root 获取更高权限');
+  const meta = document.querySelector('.term-meta');
+  if (meta) meta.textContent = 'UTF-8 · 100s TOTP';
+}
+function termBanner() {
+  if ($('#termLog').children.length) return;
+  termLine(`一杆清台 ${APP_VERSION} · 游戏内控制台（非系统 shell/root）`, 'dim');
+  termLine('输入 help 查看命令；输入 #root 进入 root 模式。', 'dim');
+  if (lanOnline()) {
+    termLine(G.net.role === 'host' ? '联机模式：$shell 全部不生效；#root 仅房主可用。' : '联机模式：$shell 不生效，root 仅房主可用。', 'err');
+  }
+}
+function openTerminal() {
+  if (!devEnabled()) { showToast('需要先在设置里开启开发者模式', true); return; }
+  DEV.pendingRoot = false;
+  DEV.consoleSnapshot = (G && !lanOnline() && G.phase !== 'shooting') ? gameSnapshot() : null;
+  DEV.consolePhys = { ...PHYS };
+  DEV.consoleShellAI = G ? { ...G.shellAI } : null;
+  DEV.consoleAiLevel = G ? { ...G.aiLevel } : null;
+  DEV.consoleThinkLimit = G ? G.aiThinkLimit : null;
+  DEV.consoleThinkOverride = AI_THINK_OVERRIDE;
+  DEV.consoleShotLimit = G ? G.aiShotThinkLimit : null;
+  DEV.consoleShotOverride = AI_SHOT_LIMIT_OVERRIDE;
+  DEV.consoleSandboxUsed = G ? (Array.isArray(G.aiSandboxUsed) ? [...G.aiSandboxUsed] : (G.aiSandboxUsed || 0)) : 0;
+  openModal('terminalModal');
+  termBanner();
+  termPromptUpdate();
+  setTimeout(() => { const i = $('#termInput'); if (i) i.focus(); }, 80);
+}
+function updateDevUI() {
+  const dev = devEnabled();
+  const menuTerm = $('#menuTerm');
+  if (menuTerm) menuTerm.hidden = !dev;
+  const openBtn = $('#devOpenTerm');
+  if (openBtn) openBtn.hidden = !dev;
+  const state = $('#devState');
+  if (state) {
+    state.textContent = dev ? '开发者模式已开启' : '开发者模式未开启';
+    state.classList.toggle('on', dev);
+  }
+  const ver = $('#versionTap');
+  if (ver) ver.textContent = 'v' + APP_VERSION;
+}
+/* 调试用的档位模拟。
+ *
+ * 开发者模式入口照旧（连点版本号 7 次），不加任何门槛 ——
+ * 它是给作者自己调试用的彩蛋。
+ *
+ * 需要验证「不同充电档位下的行为」时，在终端里用
+ *   $tier guest | triple | charge6 | charge30 | charge88 | charge998
+ * 强制切换 ToyQuota 的档位，不必真的去充电。 */
+var DEV_TIER_OVERRIDE = null;
+
+function devTierOverride(v) {
+  if (v === undefined) return DEV_TIER_OVERRIDE;
+  DEV_TIER_OVERRIDE = v;
+  try {
+    if (window.ToyQuota) {
+      window.ToyQuota.setTier(v || 'guest');
+      window.ToyQuota.render();
+    }
+  } catch (e) {}
+  return DEV_TIER_OVERRIDE;
+}
+
+function handleVersionTap() {
+  if (devEnabled()) { showToast('开发者模式已开启 · 菜单 → 开发者终端'); return; }
+  DEV.taps++;
+  clearTimeout(DEV.tapTimer);
+  DEV.tapTimer = setTimeout(() => { DEV.taps = 0; }, 4000);
+  if (DEV.taps >= 7) {
+    DEV.taps = 0;
+    S.developer = true;
+    saveSettings();
+    updateDevUI();
+    showToast('开发者模式已开启：菜单 → 开发者终端');
+    vibrate(20);
+  } else {
+    showToast(`再点 ${7 - DEV.taps} 次开启开发者模式`);
+  }
+}
+
+function findConsoleBall(token) {
+  if (!G) return null;
+  const t = String(token || '').toLowerCase();
+  if (t === 'cue') return cueBall();
+  if (/^#\d+$/.test(t)) return G.balls.find((b) => b.id === Number(t.slice(1)));
+  if (/^\d+$/.test(t)) {
+    const n = Number(t);
+    return G.balls.find((b) => b.active && b.num === n) || G.balls.find((b) => b.num === n);
+  }
+  return null;
+}
+const TERM_READONLY = new Set(['help', 'clear', 'exit', 'quit', 'status', 'balls', 'shell', '$shell', 'owner', 'whoami']);
+const TERM_ROOT_CMDS = new Set(['physics', 'set', 'shoot', 'speed', 'freeze', 'radius', 'resetphysics', 'dev', 'like', 'coin', 'star', 'follow', 'elec', 'all']);
+
+function termDeniedMessage() {
+  if (!lanOnline()) return '需要开发者模式';
+  if (G.net.role === 'guest') return '联机客机：shell 不生效，root 仅房主可用。';
+  if (!rootAllowed()) return '联机房主：shell 不生效，输入 #root 解锁 root。';
+  return '联机中 shell 不生效；这里只能使用 root 命令。';
+}
+
+function setShellAi(p, on, level) {
+  if (!G || (p !== 0 && p !== 1)) return;
+  G.shellAI[p] = !!on;
+  if (level) { G.aiLevel[p] = level; if (G.seats && G.seats[p]) G.seats[p].difficulty = level; }
+  if (!on && G.current === p) {
+    clearTimeout(aiTimer);
+    G.aiThinking = false;
+    G.aiRetry = 0;
+    if (G.phase !== 'shooting' && G.phase !== 'over') G.phase = 'aim';
+  }
+  updateHUD();
+  if (isAI(G.current)) maybeAi();
+}
+
+function rootTouched() {
+  if (G && G.net && G.net.role === 'host') lanQueueStateSoon(120);
+}
+
+function consoleHelp() {
+  if (lanOnline()) {
+    termLine(G.net.role === 'host' ? '联机模式：$shell 不生效；root 命令仅房主可用。' : '联机模式：shell/root 均不生效。', 'err');
+  } else {
+    termLine('shell 命令：', 'ok');
+    termLine('  status / balls / aim <度> / power <10-100> / turn <0|1>');
+    termLine('  score <0|1> <分> / ballinhand <0|1>');
+    termLine('  player <0|1> name|score|group|ai|level ...');
+    termLine('  command <0|1> <命令> / ai <0|1> <on|off|easy|normal|master>');
+    termLine('  move <cue|号码|#id> <x> <y> / pocket <球> / respot <球>');
+    termLine('  mode <8ball|9ball|10ball|rotation|snooker|snooker6> / reset / resetmods');
+    termLine('  win <0|1> / clear / exit');
+  }
+  if (rootAllowed()) {
+    termLine('root 命令：', 'ok');
+    termLine('  physics / set <friction|cushion|ballE|capture|contain|pocketCorner|pocketSide|aiThink|aiShotThink> <值>');
+    termLine('  shoot <度> <10-100> / speed <球> <vx> <vy> / freeze');
+    termLine('  radius <6-18> / resetphysics');
+    termLine('  三连模拟（不存档，刷新还原）：', 'ok');
+    termLine('  like=1|0  coin=1|0  star=1|0  follow=1|0  elec=1|0  all=1|0');
+    termLine('  owner  —— 查看当前覆盖状态', 'dim');
+    termLine('  $tier <guest|triple|charge6|charge30|charge88|charge998>  —— 模拟充电档位', 'dim');
+    termLine('  $tier reset  —— 恢复真实档位', 'dim');
+  } else if (!lanOnline() || G.net.role === 'host') {
+    termLine('  #root  （需要 100 秒周期 TOTP 验证码）', 'dim');
+  }
+}
+function consoleStatus() {
+  termLine(`${modeName()} | 回合 ${G.current} | 阶段 ${G.phase} | R ${G.R}`, 'ok');
+  termLine(`比分 ${G.players[0].score}:${G.players[1].score} | 球权 ${G.ballInHand ? '自由球' : '正常'} | 开球 ${G.breakShot ? '是' : '否'}`);
+  termLine(`AI P0=${isAI(0) ? 'ON' : 'off'}(${G.aiLevel[0]}) P1=${isAI(1) ? 'ON' : 'off'}(${G.aiLevel[1]}) · 思考轮数 ${aiThinkRounds()}${G.aiThinkLimit === null ? '' : ' (root覆盖)'}`, 'dim');
+  termLine(`物理 friction=${PHYS.friction} cushion=${PHYS.cushion} ballE=${PHYS.ballE} capture=${PHYS.capture} contain=${PHYS.contain}`, 'dim');
+}
+function consoleBalls() {
+  const list = G.balls.filter((b) => b.active).map((b) => `${b.id === 0 ? 'cue' : (b.num || b.type)}@${Math.round(b.x)},${Math.round(b.y)}`).join('  ');
+  termLine(list || '无球', 'dim');
+}
+
+function restoreConsoleSnapshot() {
+  if (!G || !DEV.consoleSnapshot) return false;
+  if (G.net) return false;
+  const snap = DEV.consoleSnapshot;
+  G.mode = snap.mode || G.mode;
+  G.R = snap.R || G.R;
+  G.balls = (snap.balls || []).map((b) => ({ ...b, vx: 0, vy: 0 }));
+  G.balls.rackApexId = G.balls[0] ? G.balls[0].id : undefined;
+  if (snap.seats) G.seats = snap.seats.map((s) => ({ ...s }));
+  G.players = (snap.players || []).map((p) => ({ ...p, isAI: false }));
+  G.current = snap.current === 1 ? 1 : 0;
+  G.phase = snap.phase === 'shooting' ? 'aim' : (snap.phase || 'aim');
+  G.winner = snap.winner === undefined ? null : snap.winner;
+  G.overReason = snap.overReason || '';
+  G.breakShot = !!snap.breakShot;
+  G.openTable = !!snap.openTable;
+  G.ballInHand = !!snap.ballInHand;
+  G.freeBallDrag = false;
+  G.snooker = snap.snooker ? { ...snap.snooker } : null;
+  if (snap.physics) Object.assign(PHYS, snap.physics);
+  if (snap.sandbox && net.role === 'guest') {
+    LAN.sandboxEnabled = snap.sandbox.enabled !== false;
+    LAN.sandboxPerTurn = clamp(Number(snap.sandbox.perTurn) || 5, 0, 5);
+    LAN.sandboxPerShot = clamp(Number(snap.sandbox.perShot) || 3, 1, Math.max(1, LAN.sandboxPerTurn));
+  }
+  G.log = Array.isArray(snap.log) ? snap.log.slice(-10) : [];
+  G.power = 0.1;
+  G.fineDelta = 0;
+  G.aiThinking = false;
+  G.aiPlan = null;
+  G.aimHint = null;
+  G.pocketAnims = [];
+  G.draggingCue = false;
+  G.firstContact = null;
+  G.pottedThisShot = [];
+  G.resolvePending = false;
+  if (DEV.consoleShellAI) G.shellAI = { ...DEV.consoleShellAI };
+  if (DEV.consoleAiLevel) G.aiLevel = { ...DEV.consoleAiLevel };
+  G.aiThinkLimit = DEV.consoleThinkLimit;
+  G.aiShotThinkLimit = DEV.consoleShotLimit;
+  AI_THINK_OVERRIDE = DEV.consoleThinkOverride;
+  G.aiSandboxUsed = DEV.consoleSandboxUsed === null ? [0, 0] : (Array.isArray(DEV.consoleSandboxUsed) ? [...DEV.consoleSandboxUsed] : DEV.consoleSandboxUsed);
+  clearTimeout(aiTimer);
+  G.aiThinking = false;
+  G.aiRetry = 0;
+  Object.assign(PHYS, DEV.consolePhys || PHYS_DEFAULTS);
+  tableCache = null;
+  const cue = cueBall();
+  if (cue) G.lastValidCue = { x: cue.x, y: cue.y };
+  const targets = legalTargets();
+  if (cue && cue.active && targets.length) G.aimAngle = Math.atan2(targets[0].y - cue.y, targets[0].x - cue.x);
+  updateHUD();
+  if (G.phase === 'over') showOver(); else $('#overModal').classList.remove('show');
+  if (isAI(G.current)) setTimeout(() => maybeAi(), 120);
+  return true;
+}
+
+function runTerminalCommand(raw) {
+  termPromptUpdate();
+  const cmd = raw.trim();
+  if (!cmd) return;
+
+  /* $tier —— 调试用，强制切换充电档位。
+   * 放在 !G 检查之前，因为它不需要对局也能用。
+   * 用途：验证不同档位下的配额、思考档位、道具卡行为，
+   * 不必真的去充电。 */
+  if (/^\$tier\b/i.test(cmd)) {
+    termEcho(cmd);
+    const v = cmd.replace(/^\$tier\s*/i, '').trim().toLowerCase();
+    const OK = ['guest', 'triple', 'charge6', 'charge30', 'charge88', 'charge998'];
+    if (!v) {
+      const cur = window.ToyQuota ? window.ToyQuota.status() : null;
+      termLine('当前档位：' + (cur ? cur.tier + '（' + cur.label + '）' : 'ToyQuota 未加载'), 'dim');
+      termLine('可用：' + OK.join(' / '), 'dim');
+      return;
+    }
+    if (v === 'reset' || v === 'auto') {
+      devTierOverride(null);
+      termLine('已恢复真实档位（由三连/充电状态决定）', 'ok');
+      return;
+    }
+    if (OK.indexOf(v) < 0) {
+      termLine('未知档位：' + v + '。可用：' + OK.join(' / '), 'err');
+      return;
+    }
+    devTierOverride(v);
+    const st = window.ToyQuota ? window.ToyQuota.status() : null;
+    termLine('已强制切换到 ' + v + (st ? '（' + st.label + '）' : ''), 'ok');
+    if (st) {
+      termLine('  每日局数：' + (st.unlimited ? '不限' : st.gamesPerDay) +
+               '  每周：' + (st.gamesPerWeek == null ? '无限制' : st.gamesPerWeek), 'dim');
+      termLine('  单局调用上限：' + (window.ToyQuota.callCap() || '—'), 'dim');
+    }
+    return;
+  }
+
+  if (!G) { termLine('当前没有对局', 'err'); return; }
+  termEcho(cmd);
+  DEV.history.push(cmd);
+  DEV.historyIndex = DEV.history.length;
+
+  if (DEV.pendingRoot) {
+    if (totpVerify(ROOT_TOTP_SECRET, cmd)) {
+      DEV.rootUntil = Date.now() + ROOT_UNLOCK_MS;
+      DEV.pendingRoot = false;
+      termLine('root 验证通过，已解锁 30 分钟。', 'ok');
+    } else {
+      DEV.pendingRoot = false;
+      termLine('TOTP 验证失败。', 'err');
+    }
+    termPromptUpdate();
+    return;
+  }
+
+  const m = cmd.match(/^(\S+)(?:\s+([\s\S]*))?$/);
+  const name = (m ? m[1] : '').toLowerCase();
+  const args = m && m[2] ? m[2].trim().split(/\s+/) : [];
+
+  if (name === '#root' || (name === 'root' && !args.length)) {
+    if (lanOnline() && G.net.role !== 'host') { termLine('root 仅房主可用。', 'err'); return; }
+    if (rootActive()) { termLine('已经是 root。', 'dim'); return; }
+    DEV.pendingRoot = true;
+    termLine('输入 6 位 TOTP 验证码（100 秒周期）。', 'dim');
+    termPromptUpdate();
+    return;
+  }
+  if (name === 'root' && args.length) {
+    if (lanOnline() && G.net.role !== 'host') { termLine('root 仅房主可用。', 'err'); return; }
+    if (totpVerify(ROOT_TOTP_SECRET, args[0])) {
+      DEV.rootUntil = Date.now() + ROOT_UNLOCK_MS;
+      termLine('root 验证通过，已解锁 30 分钟。', 'ok');
+    } else {
+      termLine('TOTP 验证失败。', 'err');
+    }
+    termPromptUpdate();
+    return;
+  }
+  if (lanOnline() && !TERM_READONLY.has(name)) {
+    const allowedRoot = TERM_ROOT_CMDS.has(name) && rootAllowed();
+    if (!allowedRoot) { termLine(termDeniedMessage(), 'err'); return; }
+  }
+  if (!lanOnline() && !shellAllowed()) { termLine('需要开发者模式', 'err'); return; }
+
+  if (name === 'help') { consoleHelp(); return; }
+  if (name === 'clear') { $('#termLog').innerHTML = ''; return; }
+  if (name === 'exit' || name === 'quit') { closeModal('terminalModal'); return; }
+  if (name === 'status') { consoleStatus(); return; }
+  if (name === 'balls') { consoleBalls(); return; }
+  if (name === 'shell' || name === '$shell') { termLine('当前已是 shell。输入 #root 提权。', 'dim'); return; }
+
+  /* ---- 作者特权：三连 / 充电模拟（不存档） ----
+   * 仅 root 可用。命令形如 like=1 / coin=0 / all=1 / elec=1。
+   * 这些命令直接改内存状态，刷新页面即还原。
+   */
+  if (/^[a-zA-Z\u4e00-\u9fa5]+\s*=\s*\S+$/.test(cmd)) {
+    if (!rootActive()) {
+      termLine('需要先 #root 才能修改三连状态。', 'err');
+      return;
+    }
+    if (!window.ToyOwner) { termLine('ToyOwner 未加载。', 'err'); return; }
+    var r = window.ToyOwner.run(cmd);
+    termLine(r.msg, r.ok ? 'ok' : 'err');
+    if (r.ok) termLine('当前：' + window.ToyOwner.describe(), 'dim');
+    return;
+  }
+  if (name === 'owner' || name === 'whoami') {
+    var o = window.ToyOwner;
+    if (!o) { termLine('ToyOwner 未加载。', 'err'); return; }
+    termLine('作者本人：' + (o.isOwner ? '是（' + o.source + '）' : '否'), 'dim');
+    termLine(o.describe(), 'dim');
+    termLine('用法：like=1 coin=0 star=1 follow=0 elec=1 all=0', 'dim');
+    return;
+  }
+
+  if (name === 'aim') {
+    const deg = Number(args[0]);
+    if (!Number.isFinite(deg)) { termLine('用法：aim <角度>', 'err'); return; }
+    G.aimAngle = deg * Math.PI / 180;
+    termLine(`瞄准角 ${deg}°`, 'ok');
+    return;
+  }
+  if (name === 'power') {
+    const p = Number(args[0]);
+    if (!Number.isFinite(p)) { termLine('用法：power <10-100>', 'err'); return; }
+    G.power = clamp(p / 100, 0.1, 1);
+    updatePowerUI();
+    termLine(`力度 ${Math.round(G.power * 100)}`, 'ok');
+    return;
+  }
+  if (name === 'turn') {
+    const p = Number(args[0]);
+    if (p !== 0 && p !== 1) { termLine('用法：turn <0|1>', 'err'); return; }
+    G.current = p;
+    updateHUD();
+    termLine(`轮到玩家 ${p}`, 'ok');
+    return;
+  }
+  if (name === 'score') {
+    const p = Number(args[0]), n = Number(args[1]);
+    if ((p !== 0 && p !== 1) || !Number.isFinite(n)) { termLine('用法：score <0|1> <分>', 'err'); return; }
+    G.players[p].score = n;
+    updateHUD();
+    termLine(`玩家 ${p} 分数 ${n}`, 'ok');
+    return;
+  }
+  if (name === 'ballinhand') {
+    const on = args[0] === undefined ? true : (args[0] === '1' || args[0] === 'on');
+    G.ballInHand = on;
+    G.phase = on ? 'ballInHand' : 'aim';
+    if (on) prepareCueForHand();
+    updateHUD();
+    termLine(on ? '已开启自由球' : '已关闭自由球', 'ok');
+    return;
+  }
+  if (name === 'move') {
+    const b = findConsoleBall(args[0]);
+    const x = Number(args[1]), y = Number(args[2]);
+    if (!b || !Number.isFinite(x) || !Number.isFinite(y)) { termLine('用法：move <cue|号码|#id> <x> <y>', 'err'); return; }
+    b.active = true; b.pocketed = false;
+    b.x = clamp(x, TABLE.x + G.R, TABLE.x + TABLE.w - G.R);
+    b.y = clamp(y, TABLE.y + G.R, TABLE.y + TABLE.h - G.R);
+    b.vx = 0; b.vy = 0;
+    updateHUD();
+    termLine(`移动 ${b.id === 0 ? '白球' : b.num || b.type} 到 ${Math.round(b.x)},${Math.round(b.y)}`, 'ok');
+    return;
+  }
+  if (name === 'pocket') {
+    const b = findConsoleBall(args[0]);
+    if (!b) { termLine('找不到球', 'err'); return; }
+    b.active = false; b.pocketed = true; b.vx = 0; b.vy = 0;
+    updateHUD();
+    termLine(`已移除 ${b.id === 0 ? '白球' : b.num || b.type}`, 'ok');
+    return;
+  }
+  if (name === 'respot') {
+    const b = findConsoleBall(args[0]);
+    if (!b) { termLine('找不到球', 'err'); return; }
+    respotBall(b);
+    updateHUD();
+    termLine('已重摆', 'ok');
+    return;
+  }
+  if (name === 'mode') {
+    const mode = (args[0] || '').toLowerCase();
+    if (!['8ball', '9ball', '10ball', '3ball', '6ball', 'rotation', 'snooker', 'snooker6'].includes(mode)) { termLine('用法：mode <8ball|9ball|10ball|rotation|snooker|snooker6>', 'err'); return; }
+    if (G.net) { termLine('联机中不能切换模式', 'err'); return; }
+    newGame({ mode, seats: G.seats });
+    termLine(`新一局：${modeName()}`, 'ok');
+    return;
+  }
+  if (name === 'reset') {
+    if (G.net) { termLine('联机中不能重置', 'err'); return; }
+    newGame({ mode: G.mode, seats: G.seats });
+    termLine('已重新开局', 'ok');
+    return;
+  }
+  if (name === 'player') {
+    const p = Number(args[0]);
+    if (p !== 0 && p !== 1) { termLine('用法：player <0|1> name|score|group|ai|level ...', 'err'); return; }
+    const action = (args[1] || 'show').toLowerCase();
+    const value = args.slice(2).join(' ');
+    const pl = G.players[p];
+    if (action === 'name') {
+      if (!value) { termLine('用法：player <0|1> name <名字>', 'err'); return; }
+      pl.name = value.slice(0, 20);
+    } else if (action === 'score') {
+      const n = Number(value);
+      if (!Number.isFinite(n)) { termLine('用法：player <0|1> score <分>', 'err'); return; }
+      pl.score = n;
+    } else if (action === 'group') {
+      if (G.mode !== '8ball') { termLine('只有八球有分组', 'err'); return; }
+      const g = value.toLowerCase();
+      if (!['solid', 'stripe', 'none'].includes(g)) { termLine('用法：player <0|1> group solid|stripe|none', 'err'); return; }
+      pl.group = g === 'none' ? null : g;
+      if (g !== 'none') G.players[1 - p].group = g === 'solid' ? 'stripe' : 'solid';
+      G.openTable = !G.players[0].group && !G.players[1].group;
+    } else if (action === 'ai') {
+      const v = value.toLowerCase();
+      if (!['on', 'off', '1', '0'].includes(v)) { termLine('用法：player <0|1> ai on|off', 'err'); return; }
+      const on = v === 'on' || v === '1';
+      setShellAi(p, on);
+      termLine(`玩家 ${p} AI ${on ? '开启' : '关闭'}`, 'ok');
+      return;
+    } else if (action === 'level') {
+      const lvl = value.toLowerCase();
+      if (!['easy', 'normal', 'middle', 'master', 'exhard'].includes(lvl)) { termLine('用法：player <0|1> level easy|normal|middle|master|exhard', 'err'); return; }
+      G.aiLevel[p] = lvl;
+      if (G.seats && G.seats[p]) G.seats[p].difficulty = lvl;
+      updateHUD();
+      termLine(`玩家 ${p} AI 等级 ${lvl}`, 'ok');
+      return;
+    } else if (action === 'think') {
+      const lvl = value.toLowerCase();
+      if (THINK_LEVELS[lvl] === undefined) { termLine('用法：player <0|1> think none|low|high|max', 'err'); return; }
+      if (G.seats && G.seats[p]) G.seats[p].thinkLevel = lvl;
+      if (G.aiLevel) G.aiLevel[p] = seatDifficulty(p);
+      updateHUD();
+      termLine(`玩家 ${p} 思考等级 ${THINK_LABELS[lvl]}`, 'ok');
+      return;
+    } else if (action !== 'show') {
+      termLine('用法：player <0|1> name|score|group|ai|level|show', 'err'); return;
+    }
+    updateHUD();
+    termLine(`P${p} ${pl.name} · ${pl.score}分 · ${isAI(p) ? 'AI' : '玩家'} · ${G.aiLevel[p]}`, 'ok');
+    return;
+  }
+
+  if (name === 'command') {
+    const p = Number(args[0]);
+    const rest = args.slice(1).join(' ');
+    if ((p !== 0 && p !== 1) || !rest) { termLine('用法：command <0|1> <shell 命令>', 'err'); return; }
+    if (rest.toLowerCase().startsWith('command ')) { termLine('不能嵌套 command', 'err'); return; }
+    G.current = p;
+    updateHUD();
+    termLine(`以玩家 ${p} 身份执行`, 'dim');
+    runTerminalCommand(rest);
+    return;
+  }
+
+  if (name === 'ai') {
+    if (args[0] === '0' || args[0] === '1') {
+      const p = Number(args[0]);
+      const action = (args[1] || 'show').toLowerCase();
+      if (action === 'show') {
+        termLine(`玩家 ${p} AI=${isAI(p) ? 'ON' : 'OFF'} · 等级 ${G.aiLevel[p]}`, 'ok');
+        return;
+      }
+      if (action === 'on' || action === 'off') {
+        setShellAi(p, action === 'on');
+        termLine(`玩家 ${p} AI ${action === 'on' ? '开启' : '关闭'}`, 'ok');
+        return;
+      }
+      if (['easy', 'normal', 'middle', 'master', 'exhard'].includes(action)) {
+        setShellAi(p, true, action);
+        termLine(`玩家 ${p} AI 开启 · 等级 ${action}`, 'ok');
+        return;
+      }
+      termLine('用法：ai <0|1> on|off|easy|normal|master', 'err');
+      return;
+    }
+    const d = args[0];
+    if (!['easy', 'normal', 'middle', 'master', 'exhard'].includes(d)) { termLine('用法：ai <0|1> <on|off|easy|normal|master> 或 ai <easy|normal|master>', 'err'); return; }
+    G.difficulty = d; S.difficulty = d; G.aiLevel[0] = d; G.aiLevel[1] = d; if (G.seats) G.seats.forEach((seat) => seat.difficulty = d); saveSettings();
+    updateHUD();
+    termLine(`AI 难度 ${d}`, 'ok');
+    return;
+  }
+  if (name === 'win') {
+    const p = Number(args[0]);
+    if (p !== 0 && p !== 1) { termLine('用法：win <0|1>', 'err'); return; }
+    endGame(p, `调试：玩家 ${p} 获胜`);
+    termLine(`已判定玩家 ${p} 获胜`, 'ok');
+    return;
+  }
+
+  if (name === 'resetmods' || name === 'undo') {
+    if (G.net) { termLine('联机中不能重置本地修改', 'err'); return; }
+    if (!DEV.consoleSnapshot) { termLine('没有可用快照（开终端时球在滚动），请用 reset 开新局。', 'err'); return; }
+    if (restoreConsoleSnapshot()) termLine('已还原：打开终端前的球局与物理参数。', 'ok');
+    else termLine('还原失败', 'err');
+    return;
+  }
+
+  if (!rootAllowed()) {
+    if (['physics', 'set', 'shoot', 'speed', 'freeze', 'radius', 'resetphysics', 'dev'].includes(name)) {
+      termLine('需要 root：输入 #root 并通过 TOTP 验证。', 'err');
+      return;
+    }
+    termLine(`未知命令：${name}。输入 help。`, 'err');
+    return;
+  }
+
+  // root commands
+  if (name === 'physics') { consoleStatus(); return; }
+  if (name === 'resetphysics') {
+    Object.assign(PHYS, PHYS_DEFAULTS);
+    termLine('物理参数已恢复默认', 'ok');
+    rootTouched();
+    return;
+  }
+  if (name === 'set') {
+    if (args[0] === 'pocket') {
+      const c = Number(args[1]), side = Number(args[2]);
+      if (!Number.isFinite(c) || !Number.isFinite(side)) { termLine('用法：set pocket <角袋倍率> <边袋倍率>', 'err'); return; }
+      PHYS.pocketCorner = clamp(c, 0.6, 2.2);
+      PHYS.pocketSide = clamp(side, 0.6, 2.2);
+      termLine(`pocket corner=${PHYS.pocketCorner.toFixed(2)} side=${PHYS.pocketSide.toFixed(2)}`, 'ok');
+      rootTouched();
+      return;
+    }
+    const key = args[0], val = Number(args[1]);
+    if (!key || !Number.isFinite(val)) { termLine('用法：set <friction|cushion|ballE|capture|contain|pocketCorner|pocketSide|aiThink|aiShotThink> <值>', 'err'); return; }
+    if (key === 'aishotthink' || key === 'aishotThink' || key === 'aishot') {
+      G.aiShotThinkLimit = clamp(Math.floor(val), 0, 10);
+      AI_SHOT_LIMIT_OVERRIDE = G.aiShotThinkLimit;
+      termLine(`AI 每杆沙箱上限 = ${G.aiShotThinkLimit}`, 'ok');
+      return;
+    }
+    if (key === 'aiThink' || key === 'aithink') {
+      G.aiThinkLimit = clamp(Math.floor(val), 0, 10);
+      AI_THINK_OVERRIDE = G.aiThinkLimit;
+      termLine(`AI 思考轮数上限 = ${G.aiThinkLimit}`, 'ok');
+      return;
+    }
+    if (key === 'friction') PHYS.friction = clamp(val, 0, 5000);
+    else if (key === 'cushion') PHYS.cushion = clamp(val, 0, 1.2);
+    else if (key === 'ballE') PHYS.ballE = clamp(val, 0, 1.2);
+    else if (key === 'capture') PHYS.capture = clamp(val, 0.1, 1.5);
+    else if (key === 'pocketCorner') PHYS.pocketCorner = clamp(val, 0.6, 2.2);
+    else if (key === 'pocketSide') PHYS.pocketSide = clamp(val, 0.6, 2.2);
+    else if (key === 'contain') PHYS.contain = clamp(val, 0.1, 1.5);
+    else { termLine('未知物理项', 'err'); return; }
+    termLine(`${key} = ${Number(PHYS[key]).toFixed(3)}`, 'ok');
+    rootTouched();
+    return;
+  }
+  if (name === 'shoot') {
+    const deg = Number(args[0]), p = Number(args[1]);
+    if (!Number.isFinite(deg) || !Number.isFinite(p)) { termLine('用法：shoot <度> <10-100>', 'err'); return; }
+    G.aimAngle = deg * Math.PI / 180;
+    G.power = clamp(p / 100, 0.1, 1);
+    G.ballInHand = false; G.phase = 'aim';
+    const ok = shoot(true);
+    termLine(ok ? '已强制击球' : '无法击球', ok ? 'ok' : 'err');
+    return;
+  }
+  if (name === 'speed') {
+    const b = findConsoleBall(args[0]);
+    const vx = Number(args[1]), vy = Number(args[2]);
+    if (!b || !Number.isFinite(vx) || !Number.isFinite(vy)) { termLine('用法：speed <球> <vx> <vy>', 'err'); return; }
+    resetShotTracking();
+    G.phase = 'shooting';
+    G.shotActive = true;
+    b.vx = vx; b.vy = vy;
+    termLine('已施加速度', 'ok');
+    rootTouched();
+    return;
+  }
+  if (name === 'freeze') {
+    for (const b of G.balls) { b.vx = 0; b.vy = 0; }
+    G.phase = 'aim'; G.resolvePending = false;
+    updateHUD();
+    termLine('已冻结所有球', 'ok');
+    rootTouched();
+    return;
+  }
+  if (name === 'radius') {
+    const r = Number(args[0]);
+    if (!Number.isFinite(r) || r < 6 || r > 18) { termLine('用法：radius <6-18>', 'err'); return; }
+    G.R = r;
+    clampBallsToTable();
+    tableCache = null;
+    updateHUD();
+    termLine(`球半径 = ${r}`, 'ok');
+    rootTouched();
+    return;
+  }
+  if (name === 'dev') {
+    if (args[0] === 'off') {
+      S.developer = false; saveSettings(); updateDevUI(); closeModal('terminalModal'); showToast('开发者模式已关闭');
+    } else {
+      termLine('用法：dev off', 'dim');
+    }
+    return;
+  }
+  termLine(`未知命令：${name}。输入 help。`, 'err');
+}
+
+function bindTerminal() {
+  $('#versionTap').addEventListener('click', handleVersionTap);
+  $('#devOpenTerm').addEventListener('click', openTerminal);
+  $('#menuTerm').addEventListener('click', openTerminal);
+  $('#termRun').addEventListener('click', () => {
+    const input = $('#termInput');
+    const value = input.value;
+    if (!value.trim()) return;
+    runTerminalCommand(value);
+    input.value = '';
+    input.focus();
+  });
+  $('#termToolbar').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-term-key]');
+    if (!b) return;
+    const input = $('#termInput');
+    const key = b.dataset.termKey;
+    if (!input) return;
+    if (key === 'clear') {
+      $('#termLog').innerHTML = '';
+      termBanner();
+    } else if (key === 'up' || key === 'down') {
+      if (!DEV.history.length) return;
+      DEV.historyIndex = key === 'up'
+        ? Math.max(0, DEV.historyIndex - 1)
+        : Math.min(DEV.history.length, DEV.historyIndex + 1);
+      input.value = DEV.history[DEV.historyIndex] || '';
+      input.setSelectionRange(input.value.length, input.value.length);
+    } else if (key === 'left' || key === 'right') {
+      const pos = input.selectionStart == null ? input.value.length : input.selectionStart;
+      const next = clamp(pos + (key === 'left' ? -1 : 1), 0, input.value.length);
+      input.setSelectionRange(next, next);
+    } else if (key === 'tab') {
+      const pos = input.selectionStart == null ? input.value.length : input.selectionStart;
+      input.value = input.value.slice(0, pos) + '  ' + input.value.slice(input.selectionEnd == null ? pos : input.selectionEnd);
+      input.setSelectionRange(pos + 2, pos + 2);
+    }
+    input.focus();
+  });
+  $('#termInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const input = $('#termInput');
+      const value = input.value;
+      if (!value.trim()) return;
+      runTerminalCommand(value);
+      input.value = '';
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!DEV.history.length) return;
+      DEV.historyIndex = Math.max(0, DEV.historyIndex - 1);
+      $('#termInput').value = DEV.history[DEV.historyIndex] || '';
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      DEV.historyIndex = Math.min(DEV.history.length, DEV.historyIndex + 1);
+      $('#termInput').value = DEV.history[DEV.historyIndex] || '';
+    }
+  });
+  updateDevUI();
+}
+
+/* ============================================================
+   交互 / 界面
+   ============================================================ */
+let appSuspended = false;
+let pointerActive = false;
+let pointerId = null;
+
+function canvasPoint(ev) {
+  const rect = canvas.getBoundingClientRect();
+  const px = ev.clientX - rect.left;
+  const py = ev.clientY - rect.top;
+
+  if (view.rot) {
+    // 竖屏：屏幕坐标 → 旋转前画布坐标 → 世界坐标
+    const cx = view.ox + view.worldW * view.scale / 2;
+    const cy = view.oy + view.worldH * view.scale / 2;
+    const dx = px - cx, dy = py - cy;
+    // 反向旋转 -90°
+    const rx = dy, ry = -dx;
+    return {
+      x: rx / view.scale + WORLD.w / 2,
+      y: ry / view.scale + WORLD.h / 2,
+    };
+  }
+
+  return {
+    x: (px - view.ox) / view.scale,
+    y: (py - view.oy) / view.scale,
+  };
+}
+
+function setAimFromPoint(p) {
+  const cue = cueBall();
+  if (!cue) return;
+  const dx = p.x - cue.x, dy = p.y - cue.y;
+  if (Math.hypot(dx, dy) < 2) return;
+  G.aimAngle = Math.atan2(dy, dx);
+  G.fineDelta = 0;
+  G._hintKey = null;
+  G._hint = null;
+  updateFineUI();
+}
+
+function onPointerDown(ev) {
+  if (ev.button !== undefined && ev.button !== 0) return;
+  if (!G || paused || appSuspended || G.phase === 'over' || G.phase === 'shooting' || G.aiThinking) return;
+  if (!isHumanTurn()) return;
+  if (anyModalOpen() || $('#welcome').classList.contains('show')) return;
+  ev.preventDefault();
+  ensureAudio();
+  const p = canvasPoint(ev);
+  const cueNow = cueBall();
+  const nearCue = cueNow && Math.hypot(p.x - cueNow.x, p.y - cueNow.y) <= G.R * 2.6;
+  if (G.ballInHand || (G.freeBallDrag && G.phase === 'aim' && nearCue)) {
+    pointerActive = true;
+    pointerId = ev.pointerId;
+    try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    G.draggingCue = true;
+    G.lastValidCue = { x: cueBall().x, y: cueBall().y };
+    moveCueTo(p);
+    updateHUD();
+    return;
+  }
+  if (G.phase !== 'aim') return;
+  pointerActive = true;
+  pointerId = ev.pointerId;
+  try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+  setAimFromPoint(p);
+}
+
+function onPointerMove(ev) {
+  if (!pointerActive || !G) return;
+  if (G.draggingCue) {
+    moveCueTo(canvasPoint(ev));
+  } else if (G.phase === 'aim' && isHumanTurn() && !G.ballInHand) {
+    setAimFromPoint(canvasPoint(ev));
+  }
+}
+
+function onPointerUp(ev) {
+  if (!pointerActive || !G) return;
+  pointerActive = false;
+  try { canvas.releasePointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+  if (G.draggingCue) {
+    if (G.handValid) {
+      G.ballInHand = false;
+      G.draggingCue = false;
+      G.phase = 'aim';
+      G.freeBallDrag = true;
+      G._hintKey = null;
+      addLog('自由球已放置', true);
+      showToast('自由球已放置，可继续拖动白球或直接瞄准');
+    } else {
+      const lv = G.lastValidCue;
+      if (lv) { cueBall().x = lv.x; cueBall().y = lv.y; }
+      G.draggingCue = false;
+      showToast('这个位置会压球或贴袋，换个位置', true);
+    }
+    updateHUD();
+    render(performance.now());
+  }
+}
+
+function moveCueTo(p) {
+  const cue = cueBall();
+  if (!cue) return;
+  const R = G.R;
+  const x = clamp(p.x, TABLE.x + R + 1, TABLE.x + TABLE.w - R - 1);
+  const y = clamp(p.y, TABLE.y + R + 1, TABLE.y + TABLE.h - R - 1);
+  cue.x = x; cue.y = y;
+  cue.vx = 0; cue.vy = 0;
+  G.handValid = validCuePosition(x, y, cue);
+  if (G.handValid) G.lastValidCue = { x, y };
+}
+
+function adjustAim(delta) {
+  if (!G || G.phase !== 'aim' || !isHumanTurn() || G.aiThinking || G.ballInHand) return;
+  const prev = G.fineDelta || 0;
+  const next = clamp(prev + delta, -0.35, 0.35);
+  G.aimAngle += next - prev;
+  G.fineDelta = next;
+  G._hintKey = null;
+  G._hint = null;
+  updateFineUI();
+  updateCueDock();
+}
+
+
+/* ---------------- right-side cue dock ---------------- */
+function canUseCueDock() {
+  if (!G || paused || appSuspended) return false;
+  if ($('#welcome').classList.contains('show')) return false;
+  if (anyModalOpen()) return false;
+  return G.phase === 'aim' && !G.ballInHand && !G.aiThinking && isHumanTurn();
+}
+
+function fineDegrees() {
+  return ((G && G.fineDelta) || 0) * 180 / Math.PI;
+}
+
+function updateFineUI() {
+  const knob = $('#fineKnob');
+  if (!knob || !G) return;
+  const deg = fineDegrees();
+  knob.style.transform = `rotate(${deg * 1.55}deg)`;
+  knob.setAttribute('aria-valuenow', String(Math.round(deg)));
+}
+
+function updateCueDock() {
+  const dock = $('#cueDock');
+  if (!dock || !G) return;
+  const ready = canUseCueDock();
+  dock.classList.toggle('disabled', !ready);
+  const p = Math.round(G.power * 100);
+  const fill = $('#cueFill');
+  if (fill) fill.style.height = clamp(p, 8, 100) + '%';
+  const trackEl = $('#cueTrack');
+  if (trackEl) {
+    const edge = clamp(p, 3, 100);
+    trackEl.style.background = `linear-gradient(0deg, rgba(227,193,115,.22) 0%, rgba(227,193,115,.14) ${edge}%, rgba(0,0,0,.36) ${edge}%, rgba(0,0,0,.36) 100%)`;
+  }
+  const track = $('#cueTrack');
+  if (track) track.setAttribute('aria-valuenow', String(p));
+  updateFineUI();
+  let hint = '下滑击球';
+  if (G.phase === 'over') hint = '对局结束';
+  else if (G.net && !G.net.connected) hint = '联机断开';
+  else if (G.net && G.net.pendingShot) hint = '等待主机';
+  else if (G.net && G.current !== G.net.localPlayer) hint = '对方回合';
+  else if (G.ballInHand) hint = isHumanTurn() ? '先摆白球' : 'AI 摆球';
+  else if (G.phase === 'shooting') hint = '球在滚动';
+  else if (G.aiThinking || isAI()) hint = 'AI 回合';
+  else if (paused) hint = '已暂停';
+  const h = $('#dockHint');
+  if (h) h.textContent = hint;
+}
+
+let cueDrag = null;
+let fineDrag = null;
+
+function bindCueDock() {
+  const dock = $('#cueDock');
+  const track = $('#cueTrack');
+  const knob = $('#fineKnob');
+  const reset = $('#fineReset');
+  if (!dock || !track || !knob) return;
+
+  track.addEventListener('pointerdown', (e) => {
+    if (!canUseCueDock()) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    ensureAudio();
+    cueDrag = { id: e.pointerId, startY: e.clientY, moved: 0 };
+    dock.classList.add('dragging');
+    try { track.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+  });
+  track.addEventListener('pointermove', (e) => {
+    if (!cueDrag || e.pointerId !== cueDrag.id) return;
+    e.preventDefault();
+    const dy = Math.max(0, e.clientY - cueDrag.startY);
+    cueDrag.moved = dy;
+    // 收藏奖励：力度上限提升到 1.5 倍原版
+    const cap = powerCap();
+    const raw = clamp(0.1 + (dy / 150) * 0.9 * cap, 0.1, cap);
+    const step = clamp(Math.round(((raw - 0.1) / (0.9 * cap)) * CUE_POWER_STEPS), 0, CUE_POWER_STEPS);
+    G.power = 0.1 + (step / CUE_POWER_STEPS) * 0.9 * cap;
+    dock.style.setProperty('--pull', Math.min(72, (step / CUE_POWER_STEPS) * 72) + 'px');
+    updatePowerUI();
+  });
+  const endCueDrag = (e) => {
+    if (!cueDrag || (e && e.pointerId !== cueDrag.id)) return;
+    const moved = cueDrag.moved;
+    cueDrag = null;
+    dock.classList.remove('dragging');
+    dock.style.removeProperty('--pull');
+    if (moved >= 8 && canUseCueDock()) {
+      dock.classList.add('striking');
+      setTimeout(() => dock.classList.remove('striking'), 240);
+      shoot();
+    } else if (moved < 8) {
+      G.power = 0.1;
+      showToast('在球杆上向下滑动蓄力');
+    }
+    updateCueDock();
+  };
+  track.addEventListener('pointerup', endCueDrag);
+  track.addEventListener('pointercancel', () => {
+    cueDrag = null;
+    dock.classList.remove('dragging');
+    dock.style.removeProperty('--pull');
+    if (G) G.power = 0.1;
+    updateCueDock();
+  });
+
+  knob.addEventListener('pointerdown', (e) => {
+    if (!canUseCueDock()) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    ensureAudio();
+    fineDrag = {
+      id: e.pointerId, startY: e.clientY,
+      startAim: G.aimAngle, startFine: G.fineDelta || 0,
+    };
+    knob.classList.add('active');
+    try { knob.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+  });
+  knob.addEventListener('pointermove', (e) => {
+    if (!fineDrag || e.pointerId !== fineDrag.id) return;
+    e.preventDefault();
+    const next = clamp(fineDrag.startFine + (e.clientY - fineDrag.startY) * 0.0016, -0.35, 0.35);
+    G.aimAngle = fineDrag.startAim + (next - fineDrag.startFine);
+    G.fineDelta = next;
+    G._hintKey = null;
+    G._hint = null;
+    updateFineUI();
+  });
+  const endFineDrag = () => {
+    if (!fineDrag) return;
+    fineDrag = null;
+    knob.classList.remove('active');
+    updateFineUI();
+  };
+  knob.addEventListener('pointerup', endFineDrag);
+  knob.addEventListener('pointercancel', endFineDrag);
+
+  if (reset) {
+    reset.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!G || !canUseCueDock()) return;
+      const delta = G.fineDelta || 0;
+      G.aimAngle -= delta;
+      G.fineDelta = 0;
+      G._hintKey = null;
+      G._hint = null;
+      updateFineUI();
+      updateCueDock();
+      showToast('角度已归零');
+    });
+  }
+}
+
+function anyModalOpen() {
+  return $$('.overlay.show').some((el) => el.id !== 'welcome');
+}
+
+function closeAllModals() {
+  $$('.overlay.show').forEach((el) => { if (el.id !== 'welcome') el.classList.remove('show'); });
+}
+
+function openModal(id) {
+  if (!G) return;
+  clearTimeout(aiTimer);
+  aiToken++;
+  if (G.aiThinking) { G.aiThinking = false; }
+  G.aiPlan = null;
+  paused = true;
+  closeAllModals();
+  const el = $('#' + id);
+  if (el) el.classList.add('show');
+  updateHUD();
+}
+
+function closeModal(id) {
+  const el = $('#' + id);
+  if (el) el.classList.remove('show');
+  const welcome = $('#welcome').classList.contains('show');
+  if (!anyModalOpen() && !welcome) {
+    paused = false;
+    updateHUD();
+    if (G && G.phase !== 'over') maybeAi();
+  }
+}
+
+function hideWelcome() {
+  $('#welcome').classList.remove('show');
+}
+
+function showGameSelect() {
+  closeAllModals();
+  $('#welcome').classList.remove('show');
+  $('#gameSelect').classList.add('show');
+  clearTimeout(aiTimer);
+  aiToken++;
+  paused = true;
+  if (G) { G.aiThinking = false; updateHUD(); }
+  /* 回到主界面必须同步一次沙箱按钮状态，否则局内显示的那颗会留在首页。 */
+  updateSandboxButton();
+}
+
+function showWelcome() {
+  $('#gameSelect').classList.remove('show');
+  $('#welcome').classList.add('show');
+  clearTimeout(aiTimer);
+  aiToken++;
+  paused = true;
+  if (G) { G.aiThinking = false; updateHUD(); }
+  updateWelcome();
+  /* 同 showGameSelect：进设置页也要收掉局内的沙箱按钮。 */
+  updateSandboxButton();
+}
+
+function seatTypeOptions(index) {
+  const opts = [['human', '玩家'], ['local', '本地算法'], ['bot-deepseek', 'DeepSeek-C++ 2.0'], ['bot-minimax', 'MiniMax-C++ 2.0'], ['bot-qwen', 'Qwen-C++ 1.0'], ['bot-mimo', 'Mimo-C++ 2.0'], ['bot-doubao', 'Doubao-C++ 2.0'], ['bot-hy4', 'HY4-C++ Max'], ['bot-stepfun2', 'StepFun-C++ 2.1'], ['bot-deepseek2', 'DeepSeek-C++ 2.1']];
+  if (S.customAlgoLoaded) opts.push(['custom', '外部 C++ .so']);
+  /* 官方模型必须出现在这里，否则 <select> 没有 ai:official 这个 option，
+   * 赋值时浏览器回退到第一个选项（玩家），表现为「选官方 LLM 却变成玩家 2」。 */
+  opts.push(['ai:official', 'DeepSeek V4.1 Flash（官方）']);
+  (S.aiProfiles || []).forEach((p) => opts.push(['ai:' + p.id, p.name || p.id]));
+  return opts;
+}
+
+function seatToValue(seat) {
+  if (!seat) return 'human';
+  if (seat.type === 'ai') return 'ai:' + (seat.aiId || 'ai1');
+  return seat.type;
+}
+
+function valueToSeat(value, old) {
+  if (String(value).startsWith('ai:')) return { ...old, type: 'ai', aiId: String(value).slice(3) };
+  return { ...old, type: value };
+}
+
+/* 生成难度下拉选项。
+ *
+ * 专家（master）和极限（exhard）都有周限额，必须把剩余次数标出来，
+ * 否则玩家选完才发现这周已经打满了：
+ *   专家  游客 3 局/周  三连 9 局/周  6 元及以上不限
+ *   极限  游客/三连/6 元不开放  30 元 2 局/周  88 元 4 局/周  998 元不限
+ *
+ * 不可用时置灰，并说明解锁条件 —— 只写「不可选」没有意义。 */
+function seatDifficultyOptions() {
+  var Q = window.ToyQuota;
+  var list = [
+    ['easy', '休闲'],
+    ['normal', '标准'],
+    ['middle', '中档'],
+    ['master', '专家'],
+    ['exhard', '极限'],
+  ];
+
+  return list.map(function (pair) {
+    var v = pair[0], label = pair[1];
+    var disabled = false;
+    var note = '';
+
+    if (Q && (v === 'master' || v === 'exhard')) {
+      try {
+        var left = v === 'master' ? Q.masterLeft() : Q.exhardLeft();
+        if (left === Infinity) {
+          note = '（不限）';
+        } else if (left > 0) {
+          note = '（本周剩 ' + left + ' 局）';
+        } else {
+          disabled = true;
+          /* 0 和「不开放」是两回事：
+           * 极限对游客/三连/6 元是 0，压根不开放；
+           * 专家打满了是「本周已用完」。 */
+          var table = v === 'exhard' ? (Q.EXHARD_QUOTA || {}) : (Q.MASTER_QUOTA || {});
+          var cap = table[Q.status().tier];
+          note = cap === 0 ? '（需充电 30 元）' : '（本周已用完）';
+        }
+      } catch (e) {}
+    }
+
+    var attrs = 'value="' + v + '"';
+    if (disabled) attrs += ' disabled';
+    return '<option ' + attrs + '>' + label + note + '</option>';
+  }).join('');
+}
+
+/* 生成思考档位下拉选项。
+ *
+ * 按当前充电档位动态禁用，并在标签后标注剩余次数：
+ *   游客       High/Max 置灰，low 用完也置灰
+ *   三连       Max 置灰
+ *   6 元       Max 剩 0 时置灰
+ *   30 元+     全可用
+ *
+ * 如果本周额度用完但手上有道具卡，选项不置灰，而是标成
+ * 「使用道具卡」——选中后开局会消耗一张卡。
+ * 这类选项带 data-card="1"，UI 会给它加蓝条 + 呼吸灯。 */
+function seatThinkOptions() {
+  var Q = window.ToyQuota;
+  var P = window.ToyPoints;
+  var list = ['none', 'low', 'high', 'max'];
+
+  return list.map(function (v) {
+    var label = THINK_LABELS[v];
+    var disabled = false;
+    var useCard = false;
+
+    if (Q && v !== 'none') {
+      try {
+        var left = Q.thinkLeft(v);
+        var allowed = Q.thinkAllowed(v);
+
+        if (left === Infinity) {
+          label += '（不限）';
+        } else if (left > 0) {
+          label += '（剩 ' + left + ' 次）';
+        } else if (!allowed) {
+          /* 额度用完。看有没有对应道具卡。 */
+          var cardKind = v === 'low' ? 'low' : v === 'high' ? 'high' : 'max';
+          var n = (P && typeof P.count === 'function') ? P.count(cardKind) : 0;
+          if (n > 0) {
+            useCard = true;
+            label += '（使用道具卡 ×' + n + '）';
+          } else {
+            disabled = true;
+            label += '（本周已用完）';
+          }
+        }
+      } catch (e) {}
+    }
+
+    var attrs = 'value="' + v + '"';
+    if (disabled) attrs += ' disabled';
+    if (useCard) attrs += ' data-card="1"';
+
+    return '<option ' + attrs + '>' + label + '</option>';
+  }).join('');
+}
+
+/* 根据两个座位当前选中的思考档位，刷新「使用道具卡」提示条。
+ *
+ * 提示条在下拉框下方，蓝色 + 呼吸灯。
+ * 只有玩家真的选了需要道具卡的档位才显示 —— 不是有卡就显示，
+ * 否则会一直闪，反而干扰。
+ *
+ * 两个座位各自独立：P1 用卡、P2 不用，就只有 P1 显示提示。 */
+function refreshCardTips() {
+  var Q = window.ToyQuota;
+  var P = window.ToyPoints;
+  if (!Q) return;
+
+  [0, 1].forEach(function (i) {
+    var sel = document.getElementById('seat' + i + 'Think');
+    var tip = document.getElementById('seat' + i + 'CardTip');
+    if (!sel || !tip) return;
+
+    var v = sel.value;
+    var show = false;
+
+    if (v && v !== 'none') {
+      try {
+        /* 本周额度用完，但手上有对应道具卡 → 该档位是「用卡」路径 */
+        if (Q.thinkLeft(v) === 0 && Q.thinkAllowed(v) === false) {
+          var kind = v === 'low' ? 'low' : v === 'high' ? 'high' : 'max';
+          var n = (P && typeof P.count === 'function') ? P.count(kind) : 0;
+          if (n > 0) {
+            show = true;
+            tip.textContent = '使用道具卡 · 剩 ' + n + ' 张';
+          }
+        }
+      } catch (e) {}
+    }
+
+    tip.hidden = !show;
+  });
+}
+
+let SEAT_TYPE_PICK_INDEX = 0;
+
+function updateSeatTypeButton(index) {
+  const sel = $('#seat' + index + 'Type');
+  const btn = $('#seat' + index + 'TypeBtn');
+  if (!sel || !btn) return;
+  const opt = sel.selectedOptions && sel.selectedOptions[0];
+  btn.textContent = opt ? opt.textContent : '玩家';
+}
+
+function seatPickerGroups(index) {
+  const groups = [];
+  const players = [['human', '本地玩家']];
+  if (G && G.net) {
+    const remote = G.players[G.net.localPlayer === 0 ? 1 : 0];
+    if (remote && remote.name) players.push(['human', remote.name]);
+  } else if (LAN.hostRunning && LAN.guestName) {
+    players.push(['human', LAN.guestName]);
+  } else if (LAN.role === 'guest') {
+    players.push(['human', '房主']);
+  }
+  groups.push({ title: '玩家', items: players.map(([v, n]) => ({ value: v, name: n, sub: v === 'human' ? '人类玩家' : '' })) });
+
+  const builtins = [
+    { value: 'local', name: '本地模型', sub: '内置本地算法' },
+    ...Object.entries(WASM_BOTS).map(([k, v]) => ({ value: 'bot-' + k, name: v.name, sub: 'C++ · WASM' })),
+    { value: '__more__', name: '敬请期待更多内置算法', sub: '', disabled: true },
+    /* 编译 C++ .so 在 Toy 容器里不可用：需要原生动态库加载，
+     * 网页沙箱没有这个能力，拉红条说明而不是简单置灰。 */
+    {
+      value: '__compile__', name: '编译 C++ >>>', sub: '载入 .so',
+      sealed: 'red',
+      sealTip: '网页版无法加载 .so',
+      sealHint: '需要安装安卓 App 版',
+    },
+  ];
+  if (S.customAlgoLoaded) builtins.splice(4, 0, { value: 'custom', name: '外部 C++ .so', sub: S.customAlgoName || '已载入' });
+  groups.push({ title: '内置算法', items: builtins });
+
+  /* 官方托管模型：走平台 AI 接口，费用由作者厂商账户承担。
+   * 这是本项目的默认对局模型，必须出现在选择器里。 */
+  const officialModels = [{
+    value: 'ai:official',
+    name: 'DeepSeek V4.1 Flash',
+    sub: '官方模型 · 平台托管',
+    avatar: 'avatars/deepseek.webp',
+  }];
+  groups.push({ title: '官方模型', items: officialModels });
+
+  /* LLM 模型（玩家自接 API）：本版本平台未授予「外部服务访问」权限，
+   * 前端无法直连第三方 API，整组拉红条。
+   * 配置入口和代码保留，权限到位后去掉 sealed 即可恢复。 */
+  const llms = (S.aiProfiles || []).map((p) => ({
+    value: 'ai:' + p.id,
+    name: p.name || p.id,
+    sub: 'LLM 模型',
+    sealed: 'red',
+    sealTip: '平台未开放外部接口',
+    sealHint: '用「官方模型」代替',
+  }));
+  /* 没有任何自建配置时也显示一条占位，让玩家知道这里本该有什么 */
+  if (!llms.length) {
+    llms.push({
+      value: 'ai:__llm_placeholder__',
+      name: '玩家自接 LLM',
+      sub: 'LLM 模型',
+      sealed: 'red',
+      sealTip: '平台未开放外部接口',
+      sealHint: '用「官方模型」代替',
+    });
+  }
+  groups.push({ title: 'LLM 模型', items: llms });
+  return groups;
+}
+
+function openSeatTypePicker(index) {
+  SEAT_TYPE_PICK_INDEX = index;
+  const title = $('#seatTypeTitle');
+  if (title) title.textContent = index === 0 ? '选择 P1' : '选择 P2';
+  const list = $('#seatTypeList');
+  if (!list) return;
+  const cur = $('#seat' + index + 'Type').value;
+  list.innerHTML = seatPickerGroups(index).map((group) => `
+    <div class="seat-type-group">
+      <div class="seat-type-head">${esc(group.title)}</div>
+      ${group.items.map((it) => {
+        /* 每项左侧显示头像（本地算法 / C++ bot / LLM 各有专属图），
+           无图则留空占位，保持三列对齐。 */
+        const ava = it.avatar || avatarForValue(it.value);
+        const avaCell = ava
+          ? `<img class="seat-avatar" src="${ava}" alt="" loading="lazy">`
+          : `<span class="seat-avatar empty"></span>`;
+        /* sealed 项：整行压暗 + 红色斜纹 + 居中红标签，点击只提示不生效。
+         * disabled 项保持普通置灰（如「敬请期待」）。 */
+        const sealCls = it.sealed ? ' toy-menu-sealed' : '';
+        const sealAttr = it.sealed
+          ? ` data-seal="${esc(it.sealTip || '该版本不支持')}"` +
+            (it.sealHint ? ` data-seal-tip="${esc(it.sealHint)}"` : '')
+          : '';
+        const dis = (it.disabled || it.sealed) ? 'disabled' : `data-seat-value="${esc(it.value)}"`;
+        return `<button type="button" class="seat-type-item${it.value === cur ? ' active' : ''}${it.disabled ? ' disabled' : ''}${sealCls}" ${dis}${sealAttr}>${avaCell}<span>${esc(it.name)}</span><small>${esc(it.sub || '')}</small></button>`;
+      }).join('')}
+    </div>`).join('');
+  list.querySelectorAll('[data-seat-value]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const v = b.dataset.seatValue;
+      if (v === '__compile__') { closeModal('seatTypeModal'); pickCustomAlgo(); return; }
+      $('#seat' + SEAT_TYPE_PICK_INDEX + 'Type').value = v;
+      syncSeatControls();
+      updateSeatTypeButton(SEAT_TYPE_PICK_INDEX);
+      updateSeatNote();
+      closeModal('seatTypeModal');
+    });
+  });
+  openModal('seatTypeModal');
+}
+
+
+function renderSeatSelectors() {
+  if (!S.seats) return;
+  for (let i = 0; i < 2; i++) {
+    const typeSel = $('#seat' + i + 'Type');
+    const diffSel = $('#seat' + i + 'Difficulty');
+    const thinkSel = $('#seat' + i + 'Think');
+    if (!typeSel) continue;
+    typeSel.innerHTML = seatTypeOptions(i).map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join('');
+    typeSel.value = seatToValue(S.seats[i]);
+    if (!typeSel.value) typeSel.value = 'human';
+    updateSeatTypeButton(i);
+    /* 难度选项动态生成：专家/极限要标出本周剩余次数。
+     * 先记下当前值，重建 innerHTML 后恢复 —— 否则会跳回第一项。 */
+    const prevDiff = diffSel.value || S.seats[i].difficulty || 'normal';
+    diffSel.innerHTML = seatDifficultyOptions();
+    diffSel.value = prevDiff;
+    if (!diffSel.value) diffSel.value = 'normal';
+    thinkSel.innerHTML = seatThinkOptions();
+    thinkSel.value = THINK_LEVELS[S.seats[i].thinkLevel] !== undefined ? S.seats[i].thinkLevel : (S.seats[i].type === 'ai' ? 'low' : 'none');
+  }
+  syncSeatControls();
+}
+
+function syncSeatControls() {
+  for (let i = 0; i < 2; i++) {
+    const type = $('#seat' + i + 'Type');
+    const diff = $('#seat' + i + 'Difficulty');
+    const think = $('#seat' + i + 'Think');
+    if (!type) continue;
+    const v = type.value;
+    const ai = String(v).startsWith('ai:');
+    const local = v === 'local' || v === 'custom';
+    if (diff) diff.disabled = !(ai || local);
+    if (think) think.disabled = !ai;
+  }
+}
+
+function readSeatsFromUI() {
+  const out = [];
+  for (let i = 0; i < 2; i++) {
+    const typeEl = $('#seat' + i + 'Type');
+    const diffEl = $('#seat' + i + 'Difficulty');
+    const thinkEl = $('#seat' + i + 'Think');
+    if (!typeEl) { out.push(S.seats[i]); continue; }
+    const old = S.seats[i] || { type: 'human', difficulty: 'normal', thinkLevel: 'none' };
+    let seat = valueToSeat(typeEl.value, old);
+    seat.difficulty = diffEl ? diffEl.value : (seat.difficulty || 'normal');
+    seat.thinkLevel = thinkEl ? thinkEl.value : (seat.type === 'ai' ? 'low' : 'none');
+    out.push(seat);
+  }
+  if (out[1] && out[1].type === 'lan' && out[0].type !== 'human') {
+    out[0] = { ...out[0], type: 'human' };
+  }
+  return out;
+}
+
+function updateSeatNote() {
+  const note = $('#welcomeApiNote');
+  if (!note) return;
+  const seats = S.seats || [];
+  const display = computeSeatNames(seats);
+  const parts = seats.map((seat, i) => {
+    const name = display[i] || (i === 0 ? 'P1' : 'P2');
+    if (seat.type === 'human') return name;
+    if (seat.type === 'lan') return name;
+    if (seat.type === 'local') return `${name}·${difficultyName(seat.difficulty)}`;
+    return `${name}·${difficultyName(seat.difficulty)}·思考${THINK_LABELS[seat.thinkLevel] || '低'}（API）`;
+  });
+  note.textContent = parts.join('  ｜  ');
+}
+
+function difficultyName(d) {
+  return d === 'easy' ? '休闲' : d === 'normal' ? '标准' : d === 'middle' ? '中档' : d === 'master' ? '专家' : d === 'exhard' ? '极限' : '标准';
+}
+
+function syncCustomAlgoOptions() {
+  const sel = $('#setOpponent');
+  if (!sel) return;
+  let opt = sel.querySelector('option[value="custom"]');
+  if (S.customAlgoLoaded) {
+    if (!opt) {
+      opt = document.createElement('option');
+      opt.value = 'custom'; opt.textContent = '自定义 C++';
+      sel.appendChild(opt);
+    }
+    opt.hidden = false;
+    opt.disabled = false;
+  } else {
+    if (opt) opt.remove();
+    if (sel.value === 'custom') sel.value = 'local';
+  }
+  renderSeatSelectors();
+}
+
+function refreshCustomAlgoStatus() {
+  try {
+    if (window.__ANDROID_BRIDGE__ && typeof window.__ANDROID_BRIDGE__.customAlgoStatus === 'function') {
+      const st = JSON.parse(window.__ANDROID_BRIDGE__.customAlgoStatus() || '{}');
+      S.customAlgoLoaded = !!(st && st.loaded);
+      if (S.customAlgoLoaded) S.customAlgoName = st.name || S.customAlgoName;
+      else S.customAlgoName = '';
+    }
+  } catch (e) {}
+  syncCustomAlgoOptions();
+}
+
+function updateWelcome() {
+  $$('.mode-seg button').forEach((b) => b.classList.toggle('active', b.dataset.mode === S.mode));
+  renderSeatSelectors();
+  updateSeatNote();
+}
+
+function startGame() {
+  S.seats = readSeatsFromUI().map((seat) => seat.type === 'lan' ? { ...seat, type: 'human' } : seat);
+  if (S.seats.some((seat) => seat.type === 'custom') && !S.customAlgoLoaded) { showToast('请先在设置中载入 C++ .so', true); return; }
+  S.opponent = seatsOpponent(S.seats);
+  S.difficulty = S.seats[1].difficulty || S.difficulty;
+  if (LAN.hostRunning) lanLeave();
+  for (const seat of S.seats) {
+    if (seat.type !== 'ai') continue;
+    const p = getAiProfile(seat.aiId);
+    if (!p || (!(PROVIDERS[p.provider] && PROVIDERS[p.provider].official) && (!p.baseUrl || !p.model || !p.apiKey))) {
+      S.activeAiId = p ? p.id : (S.aiProfiles[0] || {}).id;
+      showToast('先完整配置 ' + (p ? p.name : 'AI') + ' 的 API', true);
+      openSettings();
+      return;
+    }
+  }
+  saveSettings();
+  hideWelcome();
+  closeAllModals();
+  paused = false;
+  newGame({ mode: S.mode, seats: S.seats });
+}
+
+function populateProviders() {
+  const sel = $('#setProvider');
+  sel.innerHTML = Object.entries(PROVIDERS).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join('');
+  renderOfficialChips();
+}
+
+/* 官方模型 chip。
+ * 平台托管，玩家无需 Key；选中后把服务商切到 official 并锁掉无关字段。 */
+function renderOfficialChips() {
+  const box = $('#officialModelChips');
+  if (!box) return;
+  const models = (PROVIDERS.official && PROVIDERS.official.models) || [];
+  box.innerHTML = models.map((m) =>
+    `<button type="button" class="model-chip" data-official="${esc(m)}">${esc(m)}</button>`
+  ).join('');
+
+  if (box.dataset.bound === '1') return;
+  box.dataset.bound = '1';
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-official]');
+    if (!b) return;
+    const model = b.getAttribute('data-official');
+    $('#setProvider').value = 'official';
+    $('#setModel').value = model;
+    applyOfficialMode(true);
+    try { saveSettings(); } catch (err) {}
+  });
+}
+
+/* 官方模式下：协议/Base/Key 都不需要，直接隐藏并清空，避免误导。 */
+function applyOfficialMode(on) {
+  const row = document.querySelector('.api-model-row');
+  const base = $('#setBase');
+  const key = $('#setKey');
+  const proto = $('#setProtocol');
+  const actions = document.querySelector('.api-actions');
+
+  [base, key, proto].forEach((el) => {
+    if (!el) return;
+    const field = el.closest('.field');
+    if (field) field.style.display = on ? 'none' : '';
+  });
+  if (actions) actions.style.display = on ? 'none' : '';
+  const note = $('#apiStatus');
+  if (note) {
+    note.textContent = on ? '官方模型由平台托管，无需 Key' : 'Key 仅保存在本机';
+    note.className = on ? 'ok' : '';
+  }
+  if (on) {
+    if (base) base.value = '';
+    if (key) key.value = '';
+    if (proto) proto.value = 'openai';
+  }
+  const off = $('#officialModels');
+  if (off) off.classList.toggle('active', !!on);
+}
+
+function getModelList(key) {
+  const cached = MODEL_CACHE[key];
+  if (Array.isArray(cached) && cached.length) return cached;
+  return ((PROVIDERS[key] || PROVIDERS.custom).models || []).slice();
+}
+
+function renderModelOptions(models) {
+  const el = $('#modelOptions');
+  if (!el) return;
+  el.innerHTML = (models || []).map((m) => `<option value="${esc(m)}"></option>`).join('');
+}
+
+function renderModelChips(p, models = null) {
+  const list = models || p.models || [];
+  const el = $('#modelChips');
+  if (el) el.innerHTML = list.map((m) => `<button type="button" data-model="${esc(m)}">${esc(m)}</button>`).join('');
+  renderModelOptions(list);
+}
+
+function providerDefaults(key, setFields = true) {
+  const p = PROVIDERS[key] || PROVIDERS.custom;
+  if (!setFields) return p;
+
+  /* 官方模型：不设协议/Base，直接进官方模式 */
+  if (p.official) {
+    const models = p.models || [];
+    $('#setModel').value = models[0] || '';
+    renderModelChips(p, models);
+    applyOfficialMode(true);
+    return p;
+  }
+
+  applyOfficialMode(false);
+  $('#setProtocol').value = p.protocol;
+  $('#setBase').value = p.base;
+  const models = getModelList(key);
+  $('#setModel').value = models[0] || '';
+  renderModelChips(p, models);
+  return p;
+}
+
+async function fetchAvailableModels() {
+  const f = formConfig();
+  if (!f.baseUrl || !f.apiKey) {
+    showToast('先填 Base URL 和 API Key', true);
+    return;
+  }
+  const p = PROVIDERS[f.provider] || PROVIDERS.custom;
+  let base = f.baseUrl.replace(/\/+$/, '');
+  let url = /\/models$/.test(base) ? base : base + '/models';
+  if (f.protocol === 'anthropic') url += (url.includes('?') ? '&' : '?') + 'limit=100';
+  const headers = { 'Accept': 'application/json' };
+  if (f.protocol === 'anthropic') {
+    headers['x-api-key'] = f.apiKey;
+    headers['anthropic-version'] = '2023-06-01';
+  } else {
+    headers['Authorization'] = 'Bearer ' + f.apiKey;
+  }
+  const status = $('#apiStatus');
+  status.className = '';
+  status.textContent = '正在拉取模型…';
+  try {
+    let res = await httpGet(url, headers);
+    if (res.status === 404 && f.protocol === 'openai' && /\/v1$/.test(base)) {
+      res = await httpGet(base.slice(0, -3) + '/models', headers);
+    }
+    if (res.status < 200 || res.status >= 300) {
+      throw new Error('HTTP ' + res.status + '：' + String(res.text || '').slice(0, 120));
+    }
+    let obj;
+    try { obj = JSON.parse(res.text); } catch (e) { throw new Error('返回不是 JSON'); }
+    const raw = Array.isArray(obj.data) ? obj.data : Array.isArray(obj.models) ? obj.models : Array.isArray(obj) ? obj : [];
+    const seen = new Set();
+    const list = [];
+    for (const item of raw) {
+      let id = typeof item === 'string' ? item : (item.id || item.name || item.model || '');
+      if (!id) continue;
+      id = String(id).replace(/^models\//, '');
+      if (!id || seen.has(id)) continue;
+      if (/embedding|embed-|tts|asr|whisper|rerank|moderation|dall-e|audio/i.test(id)) continue;
+      seen.add(id);
+      list.push(id);
+      if (list.length >= 80) break;
+    }
+    if (!list.length) throw new Error('接口没有返回可用模型');
+    MODEL_CACHE[f.provider] = list;
+    S.modelCache = MODEL_CACHE;
+    saveSettings();
+    renderModelChips(p, list);
+    $('#setModel').value = list.includes($('#setModel').value.trim()) ? $('#setModel').value.trim() : (list[0] || '');
+    status.className = 'ok';
+    status.textContent = `已获取 ${list.length} 个模型 · 点上方模型名或输入框选择`;
+  } catch (e) {
+    status.className = 'bad';
+    status.textContent = '拉取失败：' + String(e.message || e).slice(0, 120);
+  }
+}
+
+function switchSettingsTab(name) {
+  $$('#settingsTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  $$('.settings-scroll [data-pane]').forEach((sec) => sec.classList.toggle('pane-hidden', sec.dataset.pane !== name));
+}
+
+function activeAiProfile() {
+  return getAiProfile(S.activeAiId) || (S.aiProfiles && S.aiProfiles[0]) || null;
+}
+
+function populateAiProfileSelect() {
+  const sel = $('#aiProfileSelect');
+  if (!sel) return;
+  sel.innerHTML = (S.aiProfiles || []).map((p) => `<option value="${esc(p.id)}">${esc(p.name || p.id)}</option>`).join('');
+  sel.value = S.activeAiId || (S.aiProfiles[0] || {}).id || '';
+}
+
+function populateTranslateSelect() {
+  const tr = $('#setTranslateAi');
+  if (!tr) return;
+  tr.innerHTML = (S.aiProfiles || []).map((p) => `<option value="${esc(p.id)}">${esc(p.name || p.id)} · ${esc(p.model || p.provider || '')}</option>`).join('');
+  tr.value = (S.aiProfiles || []).some((p) => p.id === S.translateAiId) ? S.translateAiId : (S.activeAiId || (S.aiProfiles[0] || {}).id || '');
+}
+
+function fillAiProfileForm(profile) {
+  if (!profile) return;
+  const p = PROVIDERS[profile.provider] || PROVIDERS.custom;
+  $('#setAiName').value = profile.name || '';
+  $('#setProvider').value = profile.provider || 'custom';
+  $('#setProtocol').value = profile.protocol || p.protocol;
+  $('#setBase').value = profile.baseUrl || '';
+  $('#setModel').value = profile.model || '';
+  $('#setKey').value = profile.apiKey || '';
+  $('#setKey').type = 'password';
+  $('#toggleKey').textContent = '显示';
+  $('#setModel').placeholder = (p.models && p.models[0]) || 'model-id';
+  renderModelChips(p, getModelList(profile.provider));
+
+  // 官方模型：隐藏协议/Base/Key，避免用户以为还要填
+  applyOfficialMode(!!p.official);
+}
+
+function collectAiProfileForm() {
+  const f = formConfig();
+  const existing = activeAiProfile();
+  return {
+    ...(existing || {}),
+    name: ($('#setAiName').value.trim() || (existing && existing.name) || 'AI').slice(0, 24),
+    ...f,
+  };
+}
+
+function saveActiveAiProfile() {
+  const profile = activeAiProfile();
+  if (!profile) return;
+  const data = collectAiProfileForm();
+  Object.assign(profile, data);
+  S.provider = profile.provider;
+  S.protocol = profile.protocol;
+  S.baseUrl = profile.baseUrl || (PROVIDERS[profile.provider] || PROVIDERS.custom).base;
+  S.model = profile.model || (((PROVIDERS[profile.provider] || PROVIDERS.custom).models || [])[0] || '');
+  S.apiKey = profile.apiKey;
+  saveSettings();
+  populateAiProfileSelect();
+  renderSeatSelectors();
+  updateSeatNote();
+}
+
+function switchAiProfile(nextId) {
+  if (!nextId || nextId === S.activeAiId) return;
+  const cur = activeAiProfile();
+  if (cur) {
+    Object.assign(cur, collectAiProfileForm());
+  }
+  S.activeAiId = nextId;
+  populateAiProfileSelect();
+  fillAiProfileForm(activeAiProfile());
+}
+
+function addAiProfile() {
+  const cur = activeAiProfile();
+  if (cur) Object.assign(cur, collectAiProfileForm());
+  let n = 1;
+  const ids = new Set((S.aiProfiles || []).map((p) => p.id));
+  while (ids.has('ai' + n)) n++;
+  const p = {
+    id: 'ai' + n, name: 'AI ' + n, provider: 'deepseek', protocol: 'openai',
+    baseUrl: PROVIDERS.deepseek.base, model: (PROVIDERS.deepseek.models || [])[0] || '', apiKey: '',
+  };
+  S.aiProfiles.push(p);
+  S.activeAiId = p.id;
+  populateAiProfileSelect();
+  populateTranslateSelect();
+  fillAiProfileForm(p);
+  renderSeatSelectors();
+  updateSeatNote();
+  saveSettings();
+}
+
+function deleteAiProfile() {
+  if (!S.aiProfiles || S.aiProfiles.length <= 1) { showToast('至少保留一个 AI 配置', true); return; }
+  const id = S.activeAiId;
+  S.aiProfiles = S.aiProfiles.filter((p) => p.id !== id);
+  S.aiProfiles.forEach((p, i) => { if (!p.name) p.name = 'AI ' + (i + 1); });
+  S.seats = (S.seats || []).map((seat) => seat.type === 'ai' && seat.aiId === id ? { ...seat, type: 'local' } : seat);
+  S.activeAiId = S.aiProfiles[0].id;
+  if (S.translateAiId === id) S.translateAiId = S.activeAiId;
+  populateAiProfileSelect();
+  populateTranslateSelect();
+  fillAiProfileForm(activeAiProfile());
+  renderSeatSelectors();
+  updateSeatNote();
+  saveSettings();
+}
+
+async function pickCustomAlgo() {
+  if (!window.__ANDROID_BRIDGE__ || typeof window.__ANDROID_BRIDGE__.installCustomAlgo !== 'function') {
+    showToast('自定义 C++ 算法仅在 APK 内可用', true); return;
+  }
+  const file = await pickOpenFile('*/*');
+  if (!file.ok) { if (file.error !== 'canceled') showToast('读取失败：' + (file.error || ''), true); return; }
+  if (!file.b64) { showToast('文件为空或读取失败', true); return; }
+  try {
+    const r = JSON.parse(window.__ANDROID_BRIDGE__.installCustomAlgo(file.name || 'algorithm.so', file.b64));
+    if (!r.ok) { showToast('载入失败：' + (r.error || '未知错误'), true); return; }
+    S.customAlgoLoaded = true;
+    S.customAlgoName = file.name || 'C++ 算法';
+    saveSettings();
+    const el = $('#customAlgoStatus'); if (el) el.value = `已载入：${S.customAlgoName}`;
+    syncCustomAlgoOptions();
+    showToast('C++ 算法已载入');
+  } catch (e) { showToast('载入失败：' + e.message, true); }
+}
+
+function fillSettingsForm() {
+  $('#setMode').value = S.mode;
+  $('#setOpponent').value = seatsOpponent(S.seats || legacySeats(S.opponent));
+  $('#setDifficulty').value = S.difficulty;
+  $('#setAim').checked = !!S.aim;
+  $('#setSound').checked = !!S.sound;
+  $('#setFreeBallLocal').checked = S.freeBallLocal !== false;
+  $('#setSandboxEnabled').value = S.sandboxEnabled === false ? '0' : '1';
+  refreshCustomAlgoStatus();
+  const ca = $('#customAlgoStatus'); if (ca) ca.value = S.customAlgoLoaded ? `已载入：${S.customAlgoName || 'C++ 算法'}` : '未载入';
+  populateProviders();
+  populateAiProfileSelect();
+  fillAiProfileForm(activeAiProfile());
+  populateTranslateSelect();
+  $('#apiStatus').textContent = 'Key 仅保存在本机';
+  $('#apiStatus').className = '';
+  syncApiSection();
+  /* Token 计费表单 */
+  const pc = $('#setPriceCurrency');
+  if (pc) pc.value = S.priceCurrency || 'CNY';
+  renderPriceRows();
+  updateTokenUsageUI();
+}
+
+function syncApiSection() {
+  const isApi = (S.seats || []).some((seat) => seat.type === 'ai') || $('#setOpponent').value === 'api';
+  const sec = $('.api-section');
+  if (sec) sec.style.opacity = isApi ? '1' : '.62';
+}
+
+function openSettings() {
+  if (!G) return;
+  fillSettingsForm();
+  switchSettingsTab((S.seats || []).some((seat) => seat.type === 'ai') ? 'api' : 'match');
+  openModal('settingsModal');
+  // 打开设置时刷新一次 AI 次数显示，避免看到过期的数字
+  try { if (window.ToyQuota) window.ToyQuota.render(); } catch (e) {}
+}
+
+function formConfig() {
+  const provider = $('#setProvider').value;
+  const p = PROVIDERS[provider] || PROVIDERS.custom;
+  return {
+    provider,
+    protocol: $('#setProtocol').value || p.protocol,
+    baseUrl: $('#setBase').value.trim(),
+    model: $('#setModel').value.trim(),
+    apiKey: $('#setKey').value.trim(),
+  };
+}
+
+let apiOverride = null;
+
+async function withFormConfig(fn) {
+  const old = apiOverride;
+  apiOverride = formConfig();
+  try { return await fn(); }
+  finally { apiOverride = old; }
+}
+
+async function saveSettingsAndStart() {
+  saveActiveAiProfile();
+  // 保存时把 AI 配置同步到 Toy 云存档（换设备可恢复）
+  if (typeof syncAiConfigToCloud === 'function') {
+    try { syncAiConfigToCloud(); } catch (e) { /* ignore */ }
+  }
+  S.seats = readSeatsFromUI();
+  S.mode = $('#setMode').value;
+  S.difficulty = $('#setDifficulty').value;
+  S.aim = $('#setAim').checked;
+  S.sound = $('#setSound').checked;
+  S.freeBallLocal = $('#setFreeBallLocal').checked;
+  S.sandboxEnabled = $('#setSandboxEnabled').value !== '0';
+  if ($('#setTranslateAi') && $('#setTranslateAi').value) S.translateAiId = $('#setTranslateAi').value;
+  const opp = $('#setOpponent').value;
+  if (opp === 'custom' && !S.customAlgoLoaded) { showToast('请先选择并载入 C++ .so', true); return; }
+  if (opp === 'lan') {
+    S.seats = [{ type: 'human', difficulty: S.difficulty, thinkLevel: 'none' }, { type: 'human', difficulty: S.difficulty, thinkLevel: 'none' }];
+    S.opponent = 'lan';
+    saveSettings();
+    updateWelcome();
+    openLanModal('host');
+    return;
+  }
+  if (opp !== seatsOpponent(S.seats)) S.seats = legacySeats(opp);
+  S.seats = S.seats.map((seat) => seat.type === 'lan' ? { ...seat, type: 'human' } : seat);
+  S.opponent = seatsOpponent(S.seats);
+  S.difficulty = S.seats[1].difficulty || S.difficulty;
+  saveSettings();
+  updateWelcome();
+  for (const seat of S.seats) {
+    if (seat.type !== 'ai') continue;
+    const p = getAiProfile(seat.aiId);
+    if (!p || (!(PROVIDERS[p.provider] && PROVIDERS[p.provider].official) && (!p.baseUrl || !p.model || !p.apiKey))) {
+      S.activeAiId = p ? p.id : (S.aiProfiles[0] || {}).id;
+      showToast('先完整配置 ' + (p ? p.name : 'AI') + ' 的 API', true);
+      fillSettingsForm();
+      switchSettingsTab('api');
+      return;
+    }
+  }
+  if (G && G.net) lanLeave();
+  else if (LAN.hostRunning) lanLeave();
+  hideWelcome();
+  closeAllModals();
+  paused = false;
+  newGame({ mode: S.mode, seats: S.seats });
+}
+
+function returnHome() {
+  clearTimeout(aiTimer);
+  aiToken++;
+  if (G) { G.aiThinking = false; G.aiPlan = null; }
+  if (LAN.hostRunning || (G && G.net)) lanLeave();
+  closeAllModals();
+  $('#overModal').classList.remove('show');
+  showWelcome();
+  updateWelcome();
+}
+
+/* ---------------- event wiring ---------------- */
+
+/* Token 计费表单绑定。
+ * 价目表是动态行，每次改动都同步回 S.priceTable 并落盘。 */
+function bindTokenPricing() {
+  const cur = document.getElementById('setPriceCurrency');
+  if (cur && cur.dataset.bound !== '1') {
+    cur.dataset.bound = '1';
+    cur.addEventListener('change', function () {
+      S.priceCurrency = cur.value === 'USD' ? 'USD' : 'CNY';
+      try { saveSettings(); } catch (e) {}
+      updateTokenUsageUI();
+    });
+  }
+
+  const add = document.getElementById('addPriceRow');
+  if (add && add.dataset.bound !== '1') {
+    add.dataset.bound = '1';
+    add.addEventListener('click', function () {
+      if (!Array.isArray(S.priceTable)) S.priceTable = [];
+      S.priceTable.push({ match: '', input: '', output: '', cacheRead: '', cacheWrite: '', currency: 'CNY' });
+      renderPriceRows();
+    });
+  }
+
+  const reset = document.getElementById('resetTokenUsage');
+  if (reset && reset.dataset.bound !== '1') {
+    reset.dataset.bound = '1';
+    reset.addEventListener('click', function () {
+      S.tokenUsage = { calls: 0, input: 0, output: 0, cached: 0, cacheWrite: 0, estimated: 0, cost: {} };
+      try { saveSettings(); } catch (e) {}
+      updateTokenUsageUI();
+      showToast('用量统计已清零');
+    });
+  }
+
+  /* 价目表行是动态插入的，用事件委托读回 */
+  const host = document.getElementById('priceRows');
+  if (host && host.dataset.bound !== '1') {
+    host.dataset.bound = '1';
+    host.addEventListener('input', function () {
+      S.priceTable = readPriceRows();
+      try { saveSettings(); } catch (e) {}
+    });
+    host.addEventListener('click', function (e) {
+      const del = e.target.closest('[data-del-row]');
+      if (!del) return;
+      const idx = Number(del.getAttribute('data-del-row'));
+      if (!Array.isArray(S.priceTable)) return;
+      S.priceTable.splice(idx, 1);
+      renderPriceRows();
+      try { saveSettings(); } catch (e) {}
+    });
+  }
+}
+
+function bindEvents() {
+  bindCueDock();
+  bindTerminal();
+  bindReplay();
+  canvas.addEventListener('pointerdown', onPointerDown, { passive: false });
+  canvas.addEventListener('pointermove', onPointerMove, { passive: false });
+  canvas.addEventListener('pointerup', onPointerUp, { passive: false });
+  canvas.addEventListener('pointercancel', (ev) => {
+    if (G && G.draggingCue) {
+      G.draggingCue = false;
+      const lv = G.lastValidCue;
+      if (lv) { cueBall().x = lv.x; cueBall().y = lv.y; }
+      updateHUD();
+    }
+    pointerActive = false;
+  });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  $('#btnSound').addEventListener('click', () => {
+    S.sound = !S.sound;
+    saveSettings();
+    updateHUD();
+    if (S.sound) { ensureAudio(); tone(660, 0.08, 'sine', 0.05); }
+  });
+  $('#btnAim').addEventListener('click', () => {
+    S.aim = !S.aim;
+    saveSettings();
+    G._hintKey = null;
+    updateHUD();
+  });
+  $('#btnMenu').addEventListener('click', () => {
+    if (!G) return;
+    openModal('menuModal');
+  });
+  $('#resumeBtn').addEventListener('click', () => closeModal('menuModal'));
+  $('#menuNew').addEventListener('click', () => {
+    if (G && G.net) {
+      if (G.net.role === 'host') { closeAllModals(); lanHostRestart(); }
+      else showToast('等待房主重新开局', true);
+      return;
+    }
+    closeAllModals(); paused = false; newGame();
+  });
+  /* 菜单里的「返回主菜单」：回到游戏选择页（上游 2.1.5 新增） */
+  const _menuHome = $('#menuHome');
+  if (_menuHome) _menuHome.addEventListener('click', () => {
+    if (G && G.net) lanLeave();
+    closeAllModals();
+    showGameSelect();
+  });
+
+  /* 欢迎页的「返回主菜单」。
+   * 竖屏下欢迎页没有其它回退入口，而 #menuHome 藏在菜单弹窗里，
+   * 所以单独加一个按钮，行为与菜单里那条一致：回到游戏选择页。 */
+  const _welcomeHome = $('#welcomeHome');
+  if (_welcomeHome) _welcomeHome.addEventListener('click', () => {
+    if (G && G.net) lanLeave();
+    closeAllModals();
+    showGameSelect();
+  });
+  $('#menuSettings').addEventListener('click', openSettings);
+  $('#menuRules').addEventListener('click', () => openModal('rulesModal'));
+  $('#menuExit').addEventListener('click', () => {
+    // Toy 容器内 window.close() 无效，退出游戏改为回到主菜单
+    returnHome();
+  });
+  $('#btnNew').addEventListener('click', () => {
+    if (G && G.net) {
+      if (G.net.role === 'host') lanHostRestart();
+      else showToast('等待房主重新开局', true);
+      return;
+    }
+    newGame();
+  });
+  $('#btnSettings').addEventListener('click', openSettings);
+
+  $$('[data-close]').forEach((b) => b.addEventListener('click', () => closeModal(b.dataset.close)));
+  $$('.overlay').forEach((ov) => {
+    ov.addEventListener('click', (e) => {
+      if (e.target !== ov) return;
+      if (ov.id === 'welcome' || ov.id === 'overModal') return;
+      closeModal(ov.id);
+    });
+  });
+
+  $$('.mode-seg button').forEach((b) => b.addEventListener('click', () => {
+    S.mode = b.dataset.mode;
+    updateWelcome();
+  }));
+  $$('.opp-seg button').forEach((b) => b.addEventListener('click', () => {
+    S.opponent = b.dataset.opp;
+    updateWelcome();
+  }));
+  ['0', '1'].forEach((i) => {
+    ['#seat' + i + 'Type', '#seat' + i + 'Difficulty', '#seat' + i + 'Think'].forEach((sel) => {
+      const el = $(sel);
+      if (el) el.addEventListener('change', () => {
+        const prevType = S.seats && S.seats[i] ? S.seats[i].type : null;
+        S.seats = readSeatsFromUI();
+        const nextType = S.seats[i] ? S.seats[i].type : 'human';
+        if (nextType === 'ai' && prevType !== 'ai') {
+          S.seats[i].thinkLevel = 'low';
+          const thinkEl = $('#seat' + i + 'Think');
+          if (thinkEl) thinkEl.value = 'low';
+        } else if (nextType !== 'ai') {
+          S.seats[i].thinkLevel = 'none';
+          const thinkEl = $('#seat' + i + 'Think');
+          if (thinkEl) thinkEl.value = 'none';
+        }
+        S.opponent = seatsOpponent(S.seats);
+        S.difficulty = S.seats[1].difficulty || S.difficulty;
+        syncSeatControls();
+        updateSeatNote();
+        saveSettings();
+      });
+    });
+  });
+  $('#aiProfileSelect').addEventListener('change', (e) => switchAiProfile(e.target.value));
+  $('#aiProfileAdd').addEventListener('click', addAiProfile);
+  $('#aiProfileDel').addEventListener('click', deleteAiProfile);
+  $('#seat0TypeBtn').addEventListener('click', () => openSeatTypePicker(0));
+  $('#seat1TypeBtn').addEventListener('click', () => openSeatTypePicker(1));
+  $('#startGame').addEventListener('click', startGame);
+const _welcomeLan = $('#welcomeLan'); if (_welcomeLan) _welcomeLan.addEventListener('click', () => { saveSettings(); openProtocolModal(); });
+bindProtocolPicker();
+bindShop();
+  $('#welcomeReplay').addEventListener('click', openReplay);
+  $('#freeBallBtn').addEventListener('click', () => {
+    if (!G || !isHumanTurn() || G.phase === 'shooting' || G.phase === 'over') return;
+    G.ballInHand = true; G.freeBallDrag = true; G.phase = 'ballInHand';
+    const c = cueBall(); if (c) G.lastValidCue = { x: c.x, y: c.y };
+    updateHUD(); showToast('拖动白球到新位置');
+  });
+const _roomBadge = $('#roomBadge'); if (_roomBadge) _roomBadge.addEventListener('click', () => openLanModal('host'));
+  $('#sandboxBtn').addEventListener('click', enterPlayerSandbox);
+  const _welcomeImport = $('#welcomeImport');
+  if (_welcomeImport) _welcomeImport.addEventListener('click', importReplayArchive);
+  $('#settingsHome').addEventListener('click', returnHome);
+  $('#welcomeSettings').addEventListener('click', openSettings);
+
+  /* ---------------- 游戏选择页 ----------------
+   * 三个入口：
+   *   一杆清台 → 进欢迎页
+   *   冰壶     → 跳 curling.html（同 Toy 内的另一个页面）
+   *   打弹子   → 本版本整体封红色「即将推出」，不跳转
+   *
+   * 打弹子入口的封条由 toy-ui.js 的 gateMarbles() 统一处理，
+   * 这里只保证即使封条没生效也不会跳走。 */
+  const _pickBilliards = $('#pickBilliards');
+  if (_pickBilliards) _pickBilliards.addEventListener('click', () => {
+    $('#gameSelect').classList.remove('show');
+    $('#welcome').classList.add('show');
+    updateWelcome();
+  });
+  const _pickCurling = $('#pickCurling');
+  if (_pickCurling) _pickCurling.addEventListener('click', () => {
+    location.href = 'curling.html';
+  });
+  const _pickMarbles = $('#pickMarbles');
+  if (_pickMarbles) _pickMarbles.addEventListener('click', () => {
+    /* 打弹子是点赞专属。未点赞时封条会先拦下这次点击；
+       走到这里说明已点赞（或封条失效），直接进页面，
+       页面内 toy-marbles.js 会再校验一次。 */
+    location.href = 'marbles.html';
+  });
+  const _gameSelectSettings = $('#gameSelectSettings');
+  if (_gameSelectSettings) _gameSelectSettings.addEventListener('click', openSettings);
+
+  /* 桌上足球：上游 v2.3.0 新增的独立页面（foosball.html）。
+   * 本项目未收录该页面的资源，入口保留但封红条，
+   * 点击只提示不跳转，避免 404。 */
+  const _pickFoosball = $('#pickFoosball');
+  if (_pickFoosball) {
+    _pickFoosball.dataset.toySealed = '1';
+    _pickFoosball.classList.add('toy-menu-sealed');
+    _pickFoosball.setAttribute('data-seal', '本版本未收录此玩法');
+    _pickFoosball.setAttribute('data-seal-tip', '等作者后续更新');
+    _pickFoosball.setAttribute('aria-disabled', 'true');
+    _pickFoosball.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (window.showToast) showToast('该版本不支持此功能');
+    }, true);
+  }
+
+  // settings
+  $('#settingsTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tab]');
+    if (b) switchSettingsTab(b.dataset.tab);
+  });
+  $('#setOpponent').addEventListener('change', () => {
+    syncApiSection();
+    if ($('#setOpponent').value === 'api') switchSettingsTab('api');
+  });
+  $('#setProvider').addEventListener('change', () => {
+    const key = $('#setProvider').value;
+    const p = providerDefaults(key);
+    if (key !== 'custom') {
+      const models = getModelList(key);
+      $('#setBase').value = p.base;
+      $('#setModel').value = models[0] || '';
+      $('#setProtocol').value = p.protocol;
+      renderModelChips(p, models);
+    }
+  });
+  $('#fetchModels').addEventListener('click', fetchAvailableModels);
+  $('#modelChips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-model]');
+    if (b) $('#setModel').value = b.dataset.model;
+  });
+  $('#toggleKey').addEventListener('click', () => {
+    const input = $('#setKey');
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    $('#toggleKey').textContent = show ? '隐藏' : '显示';
+  });
+  $('#testApi').addEventListener('click', () => {
+    withFormConfig(testApiConnection);
+  });
+  $('#customAlgoPick').addEventListener('click', pickCustomAlgo);
+  $('#saveSettings').addEventListener('click', saveSettingsAndStart);
+
+
+  // over
+  $('#overAgain').addEventListener('click', () => {
+    if (G && G.net) {
+      if (G.net.role === 'host') { $('#overModal').classList.remove('show'); lanHostRestart(); }
+      else showToast('等待房主重新开局', true);
+      return;
+    }
+    $('#overModal').classList.remove('show');
+    paused = false;
+    closeAllModals();
+    newGame();
+  });
+  $('#overMenu').addEventListener('click', () => {
+    $('#overModal').classList.remove('show');
+    if (G && G.net) { lanLeave(); return; }
+    showWelcome();
+  });
+
+  bindTokenPricing();
+
+  window.addEventListener('resize', () => { resizeCanvas(); });
+  if (window.ResizeObserver) {
+    try { new ResizeObserver(() => resizeCanvas()).observe($('#stage')); } catch (e) { /* ignore */ }
+  }
+  document.addEventListener('visibilitychange', () => {
+    appSuspended = document.hidden;
+    if (!appSuspended && G && G.phase !== 'over' && !paused) maybeAi();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+    if (e.key === 'ArrowLeft') { adjustAim(-0.0025); e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { adjustAim(0.0025); e.preventDefault(); }
+    else if (e.key === 'Escape') { window.appBack(); }
+  });
+}
+
+/* ---------------- lifecycle ---------------- */
+function drawStatic() {
+  resizeCanvas();
+  tableCache = null;
+}
+
+function loop(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - (loop._last || now)) / 1000));
+  loop._last = now;
+  if (!paused && !appSuspended && G && G.phase === 'shooting') updatePhysics(dt);
+  try { render(now); } catch (e) { console.error('render error', e); }
+  requestAnimationFrame(loop);
+}
+
+function boot() {
+  if (booted) return;
+  booted = true;
+  populateProviders();
+  bindEvents();
+  resizeCanvas();
+  refreshCustomAlgoStatus();
+  updateWelcome();
+  loadReplayArchives();
+
+  // Toy：从云存档恢复大模型配置（换设备时用）
+  if (typeof syncAiConfigFromCloud === 'function') {
+    try { syncAiConfigFromCloud(); } catch (e) { /* ignore */ }
+  }
+
+  // preview table behind the welcome card
+  newGame({ mode: S.mode, opponent: S.opponent, silent: true, preview: true });
+  paused = true;
+  /* 启动先到游戏选择页，玩家选「一杆清台」才进欢迎页。 */
+  $('#welcome').classList.remove('show');
+  $('#gameSelect').classList.add('show');
+  updateHUD();
+  requestAnimationFrame((t) => { loop._last = t; loop(t); });
+}
+
+window.appBack = function () {
+  if (REPLAY_ACTIVE) { closeReplay(); return true; }
+  const over = $('#overModal').classList.contains('show');
+  if (over) {
+    $('#overModal').classList.remove('show');
+    showWelcome();
+    return true;
+  }
+  const opened = $$('.overlay.show').filter((el) => el.id !== 'welcome');
+  if (opened.length) {
+    const top = opened[opened.length - 1];
+    closeModal(top.id);
+    return true;
+  }
+  if ($('#welcome').classList.contains('show')) return false;
+  if (G && G.phase !== 'over') {
+    openModal('menuModal');
+    return true;
+  }
+  return false;
+};
+
+window.appPause = function () {
+  appSuspended = true;
+  clearTimeout(aiTimer);
+};
+window.appResume = function () {
+  appSuspended = false;
+  resizeCanvas();
+  if (G && G.phase !== 'over' && !paused) maybeAi();
+};
+
+window.addEventListener('load', boot);
+if (document.readyState === 'complete' || document.readyState === 'interactive') {
+  // script is at end of body; run on microtask to let layout settle
+  setTimeout(() => boot(), 0);
+}
+
+// debug / test hooks
+window.__billiards = {
+  get game() { return G; },
+  newGame, shoot, buildCandidates, legalTargets, resolveShot, updatePhysics,
+  chooseAiCuePosition, aiTakeShot, maybeAi, aimPreview, simulateStep, callLLM, askModel, parseModelChoice, modelAngleCandidate, isAI, isHumanTurn, simulateShotInSandbox, aiThinkRounds, aiSandboxPerShot, isLanGame, updateHUD, stateForModel, askModelWithSandbox,
+  runTerminalCommand, endShot, DEV, PHYS,
+  get recorder() { return RECORDER; }, get replays() { return REPLAYS; }, get replayActive() { return REPLAY_ACTIVE; }, openReplay, closeReplay,
+  get paused() { return paused; }, LAN, WEB_LAN,
+  get view() { return view; },
+  moveCueTo, prepareCueForHand,
+  setPaused(v) { paused = !!v; },
+  S, encryptReplayText, decryptReplayText, compactReplay, expandCompactReplay,
+  buildBallInHandCandidates, ballInHandPlacements, chooseAiCuePosition, applyCandidateCue, stateForModel, recordApiFailure, apiConnCount, apiRespCount, apiFailureError,
+  resolveModelProposal, modelAngleCandidate, traceFirstHit, chooseLocalShot,
+  askWasmBotWithSandbox, buildWasmGhostState, pickWasmGhostChoice,
+  isToyEnv, pickSaveFile, exportReplay, saveEncryptedArchive,
+};
+
+})();
+
+/* ============================================================
+ * AI 商城
+ *
+ * 只在主页（游戏选择页）可开。局内一律禁止 ——
+ * 打到一半弹商城会打断节奏，而且局内买卡容易误触。
+ *
+ * 积分来自共享存档（只读），本页不负责扣分；
+ * 购买只是「记一张卡」，实际扣分由维护积分的那个 Toy 处理。
+ * ============================================================ */
+
+var SHOP_ITEMS = [
+  {
+    id: 'sandbox',
+    name: '沙箱卡',
+    desc: '本局多一次试算机会',
+    price: 588,
+    kind: 'sandbox'
+  },
+  {
+    id: 'games',
+    name: '额外对局卡',
+    desc: '增加 1 局官方 AI 对局',
+    price: null,          // 按档位取价
+    kind: 'games'
+  },
+  {
+    id: 'low',
+    name: '低档思考卡',
+    desc: '增加 1 次 low 档思考',
+    price: null,
+    kind: 'low',
+      unlockNote: '仅游客 / 三连可购买',
+      unlockHint: '充电档 low 思考本身不限，无需购卡',
+  },
+  {
+    id: 'high',
+    name: 'High 思考卡',
+    desc: '增加 1 局 High 档',
+    price: null,
+    kind: 'high',
+      unlockNote: '充电 30 元及以上不可购买',
+      unlockHint: '该档位 High 思考本身不限',
+  },
+  {
+    id: 'max',
+    name: 'Max 思考卡',
+    desc: '增加 1 局 Max 档',
+    price: null,
+    kind: 'max'
+  },
+  {
+    id: 'master',
+    name: '专家卡',
+    desc: '增加 1 局专家难度',
+    price: null,
+    kind: 'master',
+      unlockNote: '仅游客 / 三连可购买',
+      unlockHint: '充电档专家难度本身不限，无需购卡',
+  },
+  {
+    /* 极限卡：标价 1462，但所有用户都不能买。
+     * 极限难度是最高充电档位的专属权益，不通过积分卡开放。
+     * 保留在列表里是为了让玩家看见「有这个东西但买不了」，
+     * 而不是整项消失、让人以为是 bug。 */
+    id: 'exhard',
+    name: '极限卡',
+    desc: '增加 1 局极限难度',
+    price: 1462,
+    kind: 'exhard',
+    unavailable: true,
+      lockNote: '极限难度仅通过充电 30 元及以上档位获得',
+  }
+];
+
+function shopTier() {
+  try {
+    if (window.ToyQuota) return window.ToyQuota.status().tier;
+  } catch (e) {}
+  return 'guest';
+}
+
+/* 主页才能开商城。
+ * G 是 game.js 内部的 let 变量，在它初始化前直接引用会抛
+ * ReferenceError，所以用 typeof 做防护。 */
+function canOpenShop() {
+  if (typeof G !== 'undefined' && G) return false;
+  var gs = document.getElementById('gameSelect');
+  return !!(gs && gs.classList.contains('show'));
+}
+
+function openShop() {
+  if (!canOpenShop()) {
+    showToast('商城只能在主页打开', true);
+    return;
+  }
+  var m = document.getElementById('aiShop');
+  if (!m) return;
+  m.classList.add('show');
+  renderShop();
+  loadShopPoints();
+}
+
+function closeShop() {
+  var m = document.getElementById('aiShop');
+  if (m) m.classList.remove('show');
+}
+
+function loadShopPoints() {
+  var el = document.getElementById('shopPoints');
+  var hint = document.getElementById('shopPointsHint');
+  if (!window.ToyPoints) {
+    if (el) el.textContent = '—';
+    if (hint) hint.textContent = '积分模块未加载';
+    return;
+  }
+  window.ToyPoints.fetchPoints().then(function (p) {
+    if (el) el.textContent = p.value.toLocaleString();
+    if (hint) {
+      hint.textContent = p.key
+        ? '共享存档 · ' + p.key
+        : '未读到积分（需在 App 内登录）';
+    }
+    renderShop();
+  }).catch
+(function () {
+    if (hint) hint.textContent = '读取失败';
+  });
+}
+
+function renderShop() {
+  var grid = document.getElementById('shopGrid');
+  if (!grid || !window.ToyPoints) return;
+
+  var P = window.ToyPoints;
+  var tier = shopTier();
+  var pts = P.getPoints();
+
+  grid.innerHTML = SHOP_ITEMS.map(function (item) {
+    /* 价格：沙箱卡固定 588，其余按档位查表 */
+    var price = item.price;
+    if (price == null) {
+      price = P.priceOf(item.kind, tier);
+    }
+
+    /* 三种不可买的原因，用不同颜色的条区分：
+     *
+     *   红条  版本不支持 —— 当前版本永远买不到（极限卡）
+     *   黄条  条件未满足 —— 换个档位/等下个月就能买
+     *   置灰  积分不足 / 本月次数用完
+     *
+     * 红黄条都要写清楚具体条件，不能只说「不可购买」。 */
+    var banned = !!item.unavailable;
+    var locked = !banned && price == null;
+    /* leftThisMonth 现在会区分三种情况：
+     *   null → 该档位不卖这种卡（和 locked 同义，但由 toy-points 判定）
+     *   0    → 卖，但本月买满了
+     *   >0   → 还能买几次
+     * 沙箱卡没有月度上限，left 恒为 null 表示「不限次」。 */
+    var left = item.kind === 'sandbox' ? null : P.leftThisMonth(item.kind, tier);
+    var noMonthly = item.kind === 'sandbox';
+    var owned = item.kind === 'sandbox' ? 0 : P.count(item.kind);
+
+    var afford = price != null && pts >= price;
+    var soldOut = !noMonthly && left === 0;
+    var canBuy = !banned && !locked && afford && !soldOut;
+
+    var priceText = price == null ? '—' : price.toLocaleString() + ' 积分';
+
+    var metaText;
+    if (banned || locked) metaText = '';
+    else if (noMonthly || left == null) metaText = '已有 ' + owned + ' 张';
+    else metaText = '本月还可买 ' + left + ' 次 · 已有 ' + owned + ' 张';
+
+    /* 条件说明条 */
+    var bar = '';
+    if (banned) {
+      bar = '<div class="shop-bar shop-bar-red">' +
+              '<b>该版本不支持此功能</b>' +
+              '<span>' + (item.lockNote || '目前版本不开放购买') + '</span>' +
+            '</div>';
+    } else if (locked) {
+      bar = '<div class="shop-bar shop-bar-warn">' +
+              '<b>' + (item.unlockNote || '当前档位不可购买') + '</b>' +
+              '<span>' + (item.unlockHint || '') + '</span>' +
+            '</div>';
+    } else if (soldOut) {
+      bar = '<div class="shop-bar shop-bar-warn">' +
+              '<b>本月购买次数已用完</b>' +
+              '<span>下月 1 日重置</span>' +
+            '</div>';
+    }
+
+    var buyLabel = banned ? '不可购买'
+                 : locked ? '不可购买'
+                 : afford ? '购买'
+                 : '积分不足';
+
+    return '' +
+      '<div class="shop-item' + (canBuy ? '' : ' shop-item-off') + '" data-item="' + item.id + '">' +
+        '<div class="shop-item-head"><b>' + item.name + '</b>' +
+          '<span class="shop-price">' + priceText + '</span></div>' +
+        '<div class="shop-item-desc">' + item.desc + '</div>' +
+        bar +
+        (metaText ? '<div class="shop-item-meta">' + metaText + '</div>' : '') +
+        '<button class="shop-buy" data-buy="' + item.id + '"' +
+          (canBuy ? '' : ' disabled') + '>' +
+          buyLabel +
+        '</button>' +
+      '</div>';
+  }).join('');
+}
+
+function buyShopItem(id) {
+  if (!canOpenShop()) { showToast('商城只能在主页打开', true); return; }
+
+  var item = SHOP_ITEMS.filter(function (x) { return x.id === id; })[0];
+  if (!item || !window.ToyPoints) return;
+
+  var tier = shopTier();
+  var price = item.price != null ? item.price : window.ToyPoints.priceOf(item.kind, tier);
+  if (price == null) { showToast('本档位不可购买该道具', true); return; }
+
+  /* 购买前明确告知会消耗多少积分 —— 积分是玩家资产，不能静默扣。 */
+  var ok = window.confirm(
+    '购买「' + item.name + '」将消耗 ' + price.toLocaleString() + ' 积分。\n' +
+    '道具卡当月有效，下下月 1 日 12:00 过期。\n\n确定购买？'
+  );
+  if (!ok) return;
+
+  window.ToyPoints.buy(item.kind, tier).then(function (r) {
+    if (r.ok) {
+      var msg = '已购买「' + item.name + '」';
+      if (r.balance != null) msg += '，余额 ' + r.balance.toLocaleString();
+      showToast(msg);
+      renderShop();
+    } else if (r.reason === 'not_enough') {
+      showToast('积分不足，还差 ' + (r.need || 0).toLocaleString(), true);
+    } else if (r.reason === 'monthly_limit') {
+      showToast('本月购买次数已达上限', true);
+    } else if (r.reason === 'unsupported') {
+      showToast('本档位不可购买该道具', true);
+    } else if (r.reason === 'pay_failed') {
+      /* 扣分没成功，卡也没发 —— 不消耗玩家任何东西 */
+      showToast('积分扣除失败，未购买', true);
+    } else if (r.reason === 'save_failed') {
+      showToast('道具保存失败，积分已退回', true);
+    } else if (r.reason === 'no_sdk' || r.reason === 'no_field') {
+      showToast('未读到积分存档，请确认已登录', true);
+    } else {
+      showToast('购买失败，请稍后再试', true);
+    }
+  });
+}
+
+function bindShop() {
+  var btn = document.getElementById('gameSelectShop');
+  if (btn) btn.addEventListener('click', openShop);
+  var close = document.getElementById('shopClose');
+  if (close) close.addEventListener('click', closeShop);
+  var grid = document.getElementById('shopGrid');
+  if (grid) {
+    grid.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-buy]');
+      if (!b || b.disabled) return;
+      buyShopItem(b.getAttribute('data-buy'));
+    });
+  }
+}

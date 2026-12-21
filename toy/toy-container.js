@@ -1,0 +1,134 @@
+﻿/* ==========================================================================
+ * toy-container.js — 容器适配（新版详情页 / 沉浸模式 / 安全区）
+ *
+ * 背景：2026-12-16 平台更新，新上传或更新的 Toy 会走新版详情页。
+ * 详情页会在顶部盖一层内容（标题、作者、操作按钮），底部也可能有
+ * 互动条。如果页面把自己的顶栏贴着视口边缘放，就会被遮住。
+ *
+ * SDK 提供 getContainerState() 和 onContainerChange() 给出真实安全区：
+ *
+ *   {
+ *     deviceType: 'ios' | 'android' | 'pc' | 'unknown',
+ *     orientation: 'portrait' | 'landscape',
+ *     immersive: boolean,
+ *     viewport: { width, height },
+ *     safeArea: { top, right, bottom, left },
+ *     changedFields: [...]
+ *   }
+ *
+ * 本文件把 safeArea 写进 CSS 变量 --toy-safe-top / -bottom / -left / -right，
+ * 页面样式用 var() 取用，这样详情页高度变化时布局会自动跟随。
+ *
+ * 注意：getContainerState 在纯网页环境会抛 unsupported，
+ * 所以整段逻辑都要能安静降级，不能影响游戏本身。
+ * ========================================================================== */
+(function (global) {
+  'use strict';
+
+  var root = document.documentElement;
+  var lastKey = '';
+  var unsub = null;
+  var pollTimer = 0;
+
+  /* 把 safeArea 写进 CSS 变量。
+   * 值同时以 px 形式给出，方便 calc() 直接参与运算。 */
+  function applySafeArea(sa) {
+    if (!sa) return;
+    var t = Math.max(0, Number(sa.top) || 0);
+    var r = Math.max(0, Number(sa.right) || 0);
+    var b = Math.max(0, Number(sa.bottom) || 0);
+    var l = Math.max(0, Number(sa.left) || 0);
+
+    var key = t + ',' + r + ',' + b + ',' + l;
+    if (key === lastKey) return;      // 没变就不动 DOM
+    lastKey = key;
+
+    root.style.setProperty('--toy-safe-top', t + 'px');
+    root.style.setProperty('--toy-safe-right', r + 'px');
+    root.style.setProperty('--toy-safe-bottom', b + 'px');
+    root.style.setProperty('--toy-safe-left', l + 'px');
+
+    // 标记：详情页占了顶部时，顶栏要额外下移
+    if (t > 0) root.setAttribute('data-toy-inset-top', '1');
+    else root.removeAttribute('data-toy-inset-top');
+
+    if (b > 0) root.setAttribute('data-toy-inset-bottom', '1');
+    else root.removeAttribute('data-toy-inset-bottom');
+  }
+
+  /* 读一次容器状态。失败就静默返回 null。 */
+  function readState() {
+    var t = global.toy;
+    if (!t || typeof t.getContainerState !== 'function') return Promise.resolve(null);
+    return Promise.resolve(t.getContainerState()).then(function (st) {
+      if (!st) return null;
+      applySafeArea(st.safeArea);
+      // 沉浸模式：横屏游戏可以让出更多空间
+      if (st.immersive) root.setAttribute('data-toy-immersive', '1');
+      else root.removeAttribute('data-toy-immersive');
+      /* 方向以实际可视尺寸为准，不直接采信 SDK 的 orientation ——
+       * 手机强制横屏时 SDK 可能仍报 portrait，但容器已经是横的了，
+       * 采信它会让布局停在竖屏。 */
+      var w = window.innerWidth || root.clientWidth || 0;
+      var h = window.innerHeight || root.clientHeight || 0;
+      var realPortrait = (w > 0 && h > 0) ? (h > w * 1.05) : (st.orientation === 'portrait');
+      root.setAttribute('data-toy-orient', realPortrait ? 'portrait' : 'landscape');
+      return st;
+    }).catch(function () { return null; });
+  }
+
+  /* 订阅容器变化。没有 SDK 时用轮询兜底（详情页展开/收起会变高度）。 */
+  function subscribe() {
+    var t = global.toy;
+    if (t && typeof t.onContainerChange === 'function') {
+      try {
+        unsub = t.onContainerChange(function () { readState(); });
+        if (typeof unsub === 'function') return;
+      } catch (e) { /* 落到轮询 */ }
+    }
+    // 兜底：3 秒查一次，页面隐藏时跳过
+    pollTimer = setInterval(function () {
+      if (document.hidden) return;
+      readState();
+    }, 3000);
+  }
+
+  function boot() {
+    readState();
+    subscribe();
+
+    // 视口尺寸变化（旋转屏幕 / 详情页展开）也重读一次
+    try {
+      window.addEventListener('resize', function () {
+        clearTimeout(boot._t);
+        boot._t = setTimeout(readState, 250);
+      });
+      window.addEventListener('orientationchange', function () {
+        setTimeout(readState, 350);
+      });
+    } catch (e) {}
+
+    // 页面从后台回来时刷新一次，避免尺寸过期
+    try {
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) readState();
+      });
+    } catch (e) {}
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+
+  global.ToyContainer = {
+    refresh: readState,
+    applySafeArea: applySafeArea,
+    stop: function () {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }
+      if (typeof unsub === 'function') { try { unsub(); } catch (e) {} }
+      unsub = null;
+    }
+  };
+})(window);

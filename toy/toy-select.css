@@ -1,0 +1,271 @@
+/* ==========================================================================
+ * toy-select.css — 下拉框美化（配合 select-ui.js）
+ *
+ * 上游 2.1.8 引入了 select-ui.js：它把每个原生 <select> 包进 .select-wrap，
+ * 加 .native-select-hidden 类隐藏原生控件，再插入一个 .custom-select-btn
+ * 作为可见的按钮，点击弹出底部选择器。
+ *
+ * 但上游没有提供配套 CSS —— 结果是原生 <select> 和自定义按钮
+ * 同时显示，出现「双球 8 壶（原版）双球 8 壶（原版）」这种文字重复。
+ * 这个文件补上缺失的样式。
+ *
+ * 只在触屏设备启用自定义选择器；桌面端保留原生 select，
+ * 因为桌面下拉菜单的体验比底部弹层更好，而且能键盘操作。
+ * ========================================================================== */
+
+/* ---------- 包装容器 ---------- */
+
+.select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+/* ---------- 隐藏原生 select ----------
+ * 只在触屏上隐藏。桌面端让原生 select 保持可见可用。 */
+.select-wrap > select.native-select-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* ---------- 自定义按钮 ---------- */
+
+.custom-select-btn {
+  display: none;               /* 桌面端不显示，用原生 select */
+  width: 100%;
+  min-width: 0;
+  padding: 8px 28px 8px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(227, 193, 115, .22);
+  background: rgba(255, 255, 255, .045);
+  color: #e8e2d6;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  position: relative;
+  transition: border-color .16s, background .16s;
+}
+
+/* 右侧小箭头 */
+.custom-select-btn::after {
+  content: "";
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  width: 0;
+  height: 0;
+  margin-top: -2px;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid rgba(227, 193, 115, .65);
+  pointer-events: none;
+}
+
+.custom-select-btn:active {
+  background: rgba(255, 255, 255, .08);
+  border-color: rgba(227, 193, 115, .42);
+}
+
+.custom-select-btn.placeholder {
+  color: rgba(232, 226, 214, .45);
+}
+
+/* 所有设备都用自定义按钮 —— 原生下拉在 Toy 容器里样式不可控，
+ * 且部分安卓 WebView 会弹出系统级选择框盖住整个页面。 */
+.custom-select-btn {
+  display: block;
+}
+
+/* ---------- 座位行里的紧凑选择器 ----------
+ * 座位行横向空间紧张：P1 + 类型 + 难度 + 思考要挤在一行。
+ * 默认按钮的 11px 左内边距和 28px 右内边距在小宽度下会把文字
+ * 挤到只剩一两个字，所以这里收紧内边距、缩小箭头、缩字号。 */
+.seat-row .select-wrap {
+  width: auto;
+  flex: 0 1 auto;
+}
+
+.seat-row .custom-select-btn {
+  padding: 0 15px 0 6px;
+  font-size: 11px;
+  border-radius: 6px;
+  height: 28px;
+  line-height: 26px;
+}
+
+.seat-row .custom-select-btn::after {
+  right: 6px;
+  border-left-width: 3px;
+  border-right-width: 3px;
+  border-top-width: 4px;
+}
+
+/* ---------- 底部选择器弹层 ---------- */
+
+.custom-select-modal {
+  width: min(420px, 92vw);
+}
+
+.custom-select-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 2px 8px;
+  max-height: 60vh;
+  max-height: 60dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.custom-select-item {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .07);
+  background: rgba(255, 255, 255, .035);
+  color: #ddd7cb;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background .14s, border-color .14s;
+}
+
+.custom-select-item:active {
+  background: rgba(255, 255, 255, .08);
+}
+
+.custom-select-item.active {
+  border-color: rgba(227, 193, 115, .55);
+  background: rgba(227, 193, 115, .12);
+  color: #f2dfae;
+  font-weight: 600;
+}
+
+.custom-select-item:disabled {
+  opacity: .38;
+  cursor: default;
+  text-decoration: line-through;
+}
+
+/* ==========================================================================
+ * 场地里的内联选择器（冰壶/打弹子设置行）
+ * ========================================================================== */
+
+/* ---- 冰壶模式行：<label>冰壶模式<select>...</select></label> ----
+ * select 被包成 .select-wrap 后成为 label 的第二个子节点，
+ * label 默认 inline，导致文字被挤压换行。改成 flex 横向排列。 */
+.c-submode label {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+}
+
+.c-submode label > .select-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* ---- 座位卡片：<b>红队</b><select>... ---- */
+.c-seat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.c-seat-card > b {
+  white-space: nowrap;
+  font-size: 11px;
+  letter-spacing: .04em;
+}
+
+.c-seat-card > .select-wrap {
+  width: 100%;
+}
+
+.c-seat-extra {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.c-seat-extra > .select-wrap {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* 通用：设置行 label 不换行、不被压缩 */
+.field-row {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.field-row .field {
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.field-row .field > span {
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+html body .field-row .select-wrap {
+  max-width: 100%;
+  flex: 1 1 auto;
+}
+
+@media (orientation: portrait) {
+  /* 竖屏下自定义按钮字号略小，避免撑破窄面板 */
+  .custom-select-btn {
+    font-size: 11px;
+    padding: 7px 24px 7px 9px;
+  }
+  .custom-select-item {
+    padding: 11px 12px;
+    font-size: 12.5px;
+  }
+  /* 竖屏下座位卡片纵向堆叠 */
+  .c-seats {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .c-seat-card {
+    width: 100%;
+  }
+}
+
+/* ---------- 弹窗层级 ----------
+ * .overlay 默认 z-index:50，但游戏选择页 .game-select 是 80、
+ * 商城 aiShop 也是 80 以上。选择器弹窗如果不抬高层级，
+ * 会被这些页面整个盖住 —— 点了没反应，其实是藏在下面。
+ * 抬到 120，高于所有页面层和封条层。 */
+#customSelectModal.overlay {
+  z-index: 120 !important;
+}
+
+/* 弹窗里的列表项要多行文本，允许换行 */
+#customSelectList .custom-select-item {
+  white-space: normal;
+  text-align: left;
+  line-height: 1.35;
+}

@@ -1,0 +1,70 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>打弹子 · 清台冰壶</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="marbles.css">
+<link rel="stylesheet" href="toy-gate.css"><link rel="stylesheet" href="toy-marbles.css"><link rel="stylesheet" href="toy-font.css"><link rel="stylesheet" href="toy-select.css"><link rel="stylesheet" href="toy-container.css"></head>
+<body class="marble-body">
+<div class="overlay show game-select" id="mLobby">
+  <div class="game-select-card"><div class="eyebrow">MARBLES</div><h1>打弹子</h1><p>正方形场地 · 画圈彩头 · 出圈赢弹珠</p>
+  <div class="game-cards" style="grid-template-columns:1fr 1fr">
+    <button class="game-card" id="mStart"><b>开始对局</b><small>出圈 / 五洞 · 本地算法 / LLM</small></button>
+    <button class="game-card" id="mLobbyNet"><b>联机</b><small>PeerJS / WiFi</small></button>
+    <button class="game-card" id="mLobbyReplay"><b>回放</b><small>最近投弹</small></button>
+  </div>
+  <div class="game-select-foot"><button class="ghost" id="mLobbySettings">设置</button><button class="ghost" id="mLobbyBack">返回主菜单</button></div></div>
+</div>
+
+<div id="marbleApp" class="app">
+  <main class="stage" id="stage">
+    <canvas id="mField" width="1000" height="550"></canvas>
+    <div class="stage-top">
+      <div class="brand"><div class="logo-ball"><span>●</span></div><div class="brand-text"><h1>打弹子</h1><span id="mModeTag">MARBLES · 2–4 PLAYERS</span></div></div>
+      <div class="top-actions"><button class="icon-btn" id="mBack">←</button><button class="icon-btn" id="mNet">⇄</button><button class="icon-btn" id="mSettings">⚙</button></div>
+    </div>
+    <div class="hint-bar" id="mStatus">拖拽瞄准 · 右侧拉杆松手弹出</div>
+    <div class="cue-dock" id="mCueDock">
+      <div class="dock-top"><span>微调</span><button id="mFineReset">↺</button></div>
+      <div class="fine-knob" id="mFineKnob" role="slider" tabindex="0"><i></i></div>
+      <div class="cue-track" id="mCueTrack"><div class="cue-fill" id="mCueFill"></div>
+        <div class="cue-stick" id="mCueStick"><span class="cue-tip"></span><span class="cue-shaft"></span><span class="cue-wrap"></span><span class="cue-butt"></span></div>
+      </div>
+      <div class="dock-power"><span>力度</span></div>
+      <div class="dock-hint" id="mFineVal">0.0°</div>
+    </div>
+  </main>
+  <aside class="panel">
+    <div class="panel-head"><span class="panel-kicker">MARBLES</span><span class="rule-tag" id="mModeTag2">2P</span></div>
+    <div class="scoreboard" id="mScore"></div>
+    <div class="match-box"><div class="match-line" id="mMatchLine">准备弹出</div><div class="target-line">把圈内弹珠打出圈</div></div>
+    <div class="log" id="mLog"></div>
+    <div class="panel-foot"><button id="mReplay"><span>▶</span>回放</button><button id="mSandbox"><span>◎</span>沙箱</button></div>
+  </aside>
+</div>
+<div class="overlay" id="mOverModal">
+  <div class="modal over"><div class="over-emblem" id="mOverEmblem">🏆</div><div class="eyebrow">MARBLES · GAME</div><h2 id="mOverTitle">VICTORY</h2><p id="mOverSub"></p><div class="over-score" id="mOverScore"></div>
+  <div class="modal-actions"><button class="ghost" id="mOverReplay">回放</button><button class="ghost" id="mOverMenu">返回主菜单</button><button class="primary" id="mOverAgain">再来一局</button></div></div>
+</div>
+<div class="overlay" id="mNetModal">
+  <div class="modal protocol-modal"><div class="modal-head"><div><div class="eyebrow">LAN</div><h2>打弹子联机</h2></div><button class="x" data-mclose="mNetModal">✕</button></div>
+  <div class="settings-scroll">
+    <div class="field-row"><label class="field"><span>联机方式</span><select id="mNetKind"><option value="peer">PeerJS 配对码</option><option value="wifi">同 WiFi / 热点</option></select></label></div>
+    <div class="field-row"><label class="field"><span>房间码 / IP</span><input id="mRoomCode" placeholder="PeerJS 4~6 位"></label><label class="field"><span>WiFi 房主 IP</span><input id="mWifiIp" placeholder="192.168.x.x"></label></div>
+    <div class="c-net-actions"><button class="primary" id="mHost">创建 / 开房</button><button class="ghost" id="mJoin">加入 / 连接</button></div>
+    <p class="fineprint" id="mNetStatus">房主执 P1，加入者执 P2；房主可设置 P3/P4 为 AI。</p>
+  </div><div class="modal-actions"><button class="ghost" data-mclose="mNetModal">关闭</button></div></div>
+</div>
+<div class="overlay" id="mSettingsModal"><div class="modal protocol-modal"><div class="modal-head"><div><div class="eyebrow">MARBLES</div><h2>打弹子设置</h2></div><button class="x" data-mclose="mSettingsModal">✕</button></div>
+  <div class="settings-scroll"><div class="field-row"><label class="field"><span>玩法</span><select id="mRule"><option value="ring">出圈（原玩法）</option><option value="hole">五洞进洞</option></select></label></div><div class="field-row"><label class="field"><span>对手</span><select id="mMode"><option value="ai">单人 + 本地算法</option><option value="llm">单人 + LLM</option><option value="pvp">双人同机</option></select></label><label class="field"><span>人数</span><select id="mPlayers"><option value="2">2 人</option><option value="3">3 人</option><option value="4">4 人</option></select></label><label class="field"><span>思考强度</span><select id="mThink"><option value="none">无</option><option value="low" selected>低</option><option value="high">高</option><option value="max">最高</option></select></label><label class="field"><span>难度</span><select id="mDifficulty"><option value="easy">休闲</option><option value="normal">标准</option><option value="master">大师</option></select></label></div><div class="field-row"><label class="field"><span>LLM 配置</span><span class="profile-pick"><select id="mProfile"></select><img class="model-avatar" id="mProfileAvatar" alt=""></span></label></div><p class="fineprint">出圈：把圈内弹珠打出圈就赢走，自己的弹珠停在圈内可继续打。<br>五洞：打进 1~4 号洞各 +1，先到 5 分获胜；中间大洞是死洞，掉进去扣 1 分并换人。</p></div>
+  <div class="modal-actions"><button class="ghost" id="mSettingsHome">返回主菜单</button><button class="ghost" data-mclose="mSettingsModal">关闭</button><button class="primary" id="mApply">应用并重开</button></div></div></div>
+<div class="overlay" id="mReplayModal"><div class="modal protocol-modal"><div class="modal-head"><div><div class="eyebrow">REPLAY</div><h2>打弹子回放</h2></div><button class="x" data-mclose="mReplayModal">✕</button></div><div class="m-replay-list" id="mReplayList"></div><div class="modal-actions"><button class="ghost" data-mclose="mReplayModal">关闭</button><button class="primary" id="mPlayReplay">播放</button></div></div></div>
+<!-- 联机（PeerJS / WiFi）在本版本不可用，入口已封红：
+     PeerJS 需外部信令服务，WiFi 联机需宿主 App 原生桥，网页容器都没有。
+     因此不打包 peerjs.min.js（含长连接外部通信，会触发包体安全检查）。
+     marbles.js 里的联机函数都有 window.Peer 保护，缺库时直接返回。 -->
+<script src="toy-container.js"></script><script src="toy-bridge.js"></script>
+<script src="select-ui.js"></script>
+<script src="marbles.js"></script>
+<script src="toy-marbles.js"></script>
+<script src="toy-marbles-orient.js"></script>
+</body></html>

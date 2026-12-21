@@ -1,0 +1,1028 @@
+﻿/* ==========================================================================
+ * toy-gate.css — Toy 版不可用功能的封锁样式
+ *
+ * 设计目标：不是「藏起来」，而是「明确告诉玩家这里有什么、为什么不能用」。
+ *   1. 页面级封锁：整块区域去饱和压暗 + 中央红色封条
+ *   2. 控件级封锁：置灰 + 红色斜纹 + 角标
+ *   3. 菜单项封锁：整项灰掉并压红封条
+ *   4. 奖励面板
+ *
+ * 配色沿用原版 MD3 深色主题（墨绿 #07100c / 金 #e3c173 / 青 #7ee0ec）
+ * ========================================================================== */
+
+/* ============================================================
+   一、页面级封锁（整块区域 + 中央红封条）
+   ============================================================ */
+
+.toy-seal-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(6, 12, 9, .74);
+  backdrop-filter: grayscale(1) brightness(.42) blur(2px);
+  -webkit-backdrop-filter: grayscale(1) brightness(.42) blur(2px);
+  animation: toySealIn .26s ease-out;
+  cursor: not-allowed;
+  border-radius: inherit;
+}
+
+@keyframes toySealIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* 封条本体 —— 红色：该版本不支持；橙色：需三连解锁 */
+.toy-seal {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  padding: 22px 24px 20px;
+  text-align: center;
+  color: #fff;
+  background: linear-gradient(158deg, #d13a44 0%, #b02a33 52%, #8e1f27 100%);
+  border: 1px solid rgba(255, 255, 255, .26);
+  border-radius: 3px;
+  box-shadow:
+    0 16px 44px rgba(0, 0, 0, .66),
+    0 0 0 5px rgba(209, 58, 68, .14),
+    inset 0 1px 0 rgba(255, 255, 255, .2);
+  transform: rotate(-1.1deg);
+}
+
+/* 橙色（赞助解锁）变体 */
+.toy-seal.toy-tone-gold {
+  background: linear-gradient(158deg, #e08a2e 0%, #c2701f 52%, #9c5715 100%);
+  box-shadow:
+    0 16px 44px rgba(0, 0, 0, .66),
+    0 0 0 5px rgba(224, 138, 46, .14),
+    inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+
+.toy-seal-overlay.toy-tone-gold {
+  background: rgba(16, 10, 4, .72);
+  backdrop-filter: grayscale(.75) brightness(.5) blur(2px);
+  -webkit-backdrop-filter: grayscale(.75) brightness(.5) blur(2px);
+}
+
+/* 封条两端斜纹装饰 */
+.toy-seal::before,
+.toy-seal::after {
+  content: "";
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 13px;
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(255, 255, 255, .18) 0 5px,
+    rgba(255, 255, 255, 0) 5px 10px
+  );
+}
+.toy-seal::before { left: -6px; }
+.toy-seal::after  { right: -6px; }
+
+.toy-seal .toy-seal-kicker {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 2px 9px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, .94);
+  border: 1px solid rgba(255, 255, 255, .42);
+  border-radius: 2px;
+}
+
+.toy-seal .toy-seal-title {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.4;
+  letter-spacing: .02em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .4);
+}
+
+.toy-seal .toy-seal-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: rgba(255, 255, 255, .88);
+}
+
+/* ============================================================
+   二、控件级封锁（置灰 + 红斜纹 + 角标）
+   ============================================================ */
+
+/* 注意：filter 会连带把封条伪元素一起变灰，且子元素的 filter:none 无法撤销。
+   所以置灰只作用在「内容子元素」上，封条本体保持原色。 */
+.toy-disabled {
+  position: relative !important;
+  cursor: not-allowed !important;
+  pointer-events: auto !important;
+}
+
+.toy-disabled > *:not(.toy-disabled-flag) {
+  opacity: .5;
+  filter: grayscale(1);
+}
+
+.toy-disabled::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(209, 58, 68, .2) 0 5px,
+    rgba(209, 58, 68, 0) 5px 10px
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* 红色角标 */
+.toy-disabled-flag {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  z-index: 3;
+  padding: 0 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 15px;
+  color: #fff;
+  background: #d13a44;
+  border-radius: 0 3px 0 4px;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .4);
+}
+
+/* ============================================================
+   三、菜单项封锁（整项压红封条）
+   ============================================================ */
+
+.toy-menu-sealed {
+  position: relative !important;
+  overflow: hidden;
+}
+
+.toy-menu-sealed > * {
+  opacity: .35;
+  filter: grayscale(1);
+}
+
+/* 横贯整项的红色封条 */
+.toy-menu-sealed::before {
+  content: attr(data-seal);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  transform: translate(-50%, -50%) rotate(-2.2deg);
+  padding: 3px 14px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  white-space: nowrap;
+  color: #fff;
+  background: linear-gradient(150deg, #d13a44, #a8232d);
+  border: 1px solid rgba(255, 255, 255, .3);
+  border-radius: 2px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .55);
+  pointer-events: none;
+}
+
+/* 封条下方的斜纹底 */
+.toy-menu-sealed::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(209, 58, 68, .13) 0 6px,
+    rgba(209, 58, 68, 0) 6px 12px
+  );
+  pointer-events: none;
+}
+
+/* 橙色（赞助解锁）菜单封条 */
+.toy-menu-sealed.toy-tone-gold::before {
+  background: linear-gradient(150deg, #e08a2e, #b8681a);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .55);
+}
+
+.toy-menu-sealed.toy-tone-gold::after {
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(224, 138, 46, .14) 0 6px,
+    rgba(224, 138, 46, 0) 6px 12px
+  );
+}
+
+.toy-menu-sealed.toy-tone-gold > * {
+  opacity: .4;
+  filter: grayscale(.7) sepia(.25);
+}
+
+/* ============================================================
+   四、设置页字段封锁
+   ============================================================ */
+
+/* 字段封锁：整格去饱和 + 横贯封条带（红色 = 该版本不支持）
+   封条横穿整个字段，盖住标签与控件，一眼可见
+   注意：filter 只加在子元素上，否则封条会被一起变灰 */
+.toy-field-locked {
+  position: relative;
+  pointer-events: none;
+}
+
+.toy-field-locked > * {
+  opacity: .32;
+  filter: grayscale(1);
+}
+
+.toy-field-locked::before {
+  content: attr(data-seal);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 3;
+  transform: translate(-50%, -50%) rotate(-1.4deg);
+  padding: 5px 22px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .1em;
+  white-space: nowrap;
+  color: #fff;
+  background: linear-gradient(150deg, #d13a44, #a8232d);
+  border: 1px solid rgba(255, 255, 255, .32);
+  border-radius: 2px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .72);
+  pointer-events: none;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .35);
+}
+
+/* 封条下方的斜纹底 */
+.toy-field-locked::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 6px;
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(209, 58, 68, .16) 0 6px,
+    rgba(209, 58, 68, 0) 6px 12px
+  );
+  pointer-events: none;
+}
+
+/* 橙色变体（需三连解锁） */
+.toy-field-locked.toy-tone-gold > * {
+  opacity: .5;
+  filter: grayscale(.5) sepia(.22);
+}
+
+.toy-field-locked.toy-tone-gold::before {
+  background: linear-gradient(150deg, #e08a2e, #b8681a);
+}
+
+.toy-field-locked.toy-tone-gold::after {
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(224, 138, 46, .16) 0 6px,
+    rgba(224, 138, 46, 0) 6px 12px
+  );
+}
+
+/* 设置页标签封锁（大模型 tab）：灰掉 + 横贯封条 */
+.toy-tab-locked {
+  position: relative;
+  cursor: not-allowed !important;
+  overflow: visible;
+}
+
+.toy-tab-locked > * {
+  opacity: .45;
+  filter: grayscale(1);
+}
+
+/* 标签自身没有子元素时，直接压暗文字 */
+.toy-tab-locked:not(:has(> *)) {
+  color: rgba(233, 243, 238, .45);
+  filter: none;
+}
+
+.toy-tab-locked::before {
+  content: attr(data-seal);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 3;
+  transform: translate(-50%, -50%) rotate(-2deg);
+  padding: 2px 9px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 14px;
+  letter-spacing: .04em;
+  color: #fff;
+  background: linear-gradient(150deg, #d13a44, #a8232d);
+  border: 1px solid rgba(255, 255, 255, .26);
+  border-radius: 2px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .6);
+}
+
+/* ============================================================
+   五、三连奖励面板
+   ============================================================ */
+
+.toy-reward-panel {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 55;
+  width: min(560px, calc(100vw - 28px));
+  transform: translateX(-50%);
+  padding: 13px 15px 14px;
+  color: #e9f3ee;
+  background: linear-gradient(170deg, rgba(14, 32, 25, .975), rgba(8, 20, 15, .985));
+  border: 1px solid rgba(227, 193, 115, .26);
+  border-radius: 10px;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, .6);
+  font-size: 12.5px;
+  animation: toyPanelIn .3s ease-out;
+}
+
+@keyframes toyPanelIn {
+  from { opacity: 0; transform: translate(-50%, 12px); }
+  to   { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.toy-reward-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 10px;
+}
+
+.toy-reward-head b {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f0e2bd;
+  letter-spacing: .02em;
+}
+
+.toy-reward-head .toy-reward-sub {
+  flex: 1;
+  font-size: 11px;
+  color: rgba(233, 243, 238, .48);
+}
+
+.toy-reward-head .toy-reward-close {
+  flex: 0 0 auto;
+  width: 23px;
+  height: 23px;
+  padding: 0;
+  color: rgba(233, 243, 238, .58);
+  background: transparent;
+  border: 1px solid rgba(233, 243, 238, .16);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.toy-reward-head .toy-reward-close:hover {
+  color: #fff;
+  border-color: rgba(233, 243, 238, .4);
+}
+
+.toy-reward-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+
+@media (max-width: 520px) {
+  .toy-reward-grid { grid-template-columns: 1fr; }
+}
+
+.toy-reward-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 9px;
+  background: rgba(255, 255, 255, .028);
+  border: 1px solid rgba(255, 255, 255, .07);
+  border-radius: 7px;
+  transition: border-color .18s, background .18s;
+}
+
+.toy-reward-item.on {
+  background: rgba(84, 214, 162, .085);
+  border-color: rgba(84, 214, 162, .32);
+}
+
+.toy-reward-item .tri {
+  flex: 0 0 auto;
+  width: 19px;
+  height: 19px;
+  margin-top: 1px;
+  display: grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  border-radius: 50%;
+  color: rgba(233, 243, 238, .4);
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 255, 255, .1);
+}
+
+.toy-reward-item.on .tri {
+  color: #0b1a13;
+  background: #54d6a2;
+  border-color: #54d6a2;
+}
+
+.toy-reward-item .body { flex: 1; min-width: 0; }
+
+.toy-reward-item .body b {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e9f3ee;
+  line-height: 1.5;
+}
+
+.toy-reward-item.on .body b { color: #b6f2d6; }
+
+.toy-reward-item .body small {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: rgba(233, 243, 238, .46);
+}
+
+.toy-reward-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, .07);
+}
+
+.toy-reward-foot .toy-reward-note {
+  flex: 1;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: rgba(233, 243, 238, .42);
+}
+
+.toy-reward-foot button {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #0b1a13;
+  background: linear-gradient(170deg, #f0d79a, #d9b877);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: filter .16s;
+}
+
+.toy-reward-foot button:hover { filter: brightness(1.08); }
+
+.toy-reward-foot button.ghost {
+  color: #e9f3ee;
+  background: transparent;
+  border: 1px solid rgba(233, 243, 238, .2);
+}
+
+/* ============================================================
+   六、主页礼包按钮
+   ============================================================ */
+
+.toy-gift-btn {
+  position: relative;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+}
+
+.toy-gift-btn .toy-gift-icon {
+  font-size: 13px;
+  line-height: 1;
+  filter: saturate(1.15);
+}
+
+/* 有可领取奖励时的小红点 */
+.toy-gift-btn .toy-gift-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e08a2e;
+  box-shadow: 0 0 0 2px rgba(7, 16, 12, .9);
+  animation: toyGiftPulse 2s ease-in-out infinite;
+}
+
+@keyframes toyGiftPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: .55; transform: scale(.82); }
+}
+
+/* ============================================================
+   八、规则页：封锁段落 + 可滚动
+   ============================================================ */
+
+/* 规则弹窗整体可滚动，头部与底部按钮固定 */
+.modal.rules {
+  max-height: 90vh;
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal.rules .rules-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(227, 193, 115, .32) transparent;
+}
+
+.modal.rules .rules-scroll::-webkit-scrollbar { width: 7px; }
+.modal.rules .rules-scroll::-webkit-scrollbar-track { background: transparent; }
+.modal.rules .rules-scroll::-webkit-scrollbar-thumb {
+  background: rgba(227, 193, 115, .28);
+  border-radius: 4px;
+}
+.modal.rules .rules-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(227, 193, 115, .45);
+}
+
+/* 被封锁的规则段落：整段去饱和 + 横贯封条
+   置灰只作用于子元素，封条保持原色 */
+.toy-rule-locked {
+  position: relative;
+  pointer-events: none;
+  padding: 2px 0;
+}
+
+.toy-rule-locked > * {
+  opacity: .4;
+  filter: grayscale(1);
+}
+
+.toy-rule-locked::before {
+  content: attr(data-seal);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 3;
+  transform: translate(-50%, -50%) rotate(-1.4deg);
+  padding: 4px 18px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .09em;
+  white-space: nowrap;
+  color: #fff;
+  background: linear-gradient(150deg, #d13a44, #a8232d);
+  border: 1px solid rgba(255, 255, 255, .3);
+  border-radius: 2px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .68);
+  pointer-events: none;
+}
+
+/* 橙色变体（点赞解锁） */
+.toy-rule-locked.toy-tone-gold > * {
+  opacity: .58;
+  filter: grayscale(.45) sepia(.22);
+}
+
+.toy-rule-locked.toy-tone-gold::before {
+  background: linear-gradient(150deg, #e08a2e, #b8681a);
+}
+
+/* 封锁标题（h3 没有子元素，直接压暗文字） */
+h3.toy-rule-locked {
+  color: rgba(227, 193, 115, .45);
+  padding: 2px 0;
+}
+
+h3.toy-rule-locked::before {
+  font-size: 9.5px;
+  padding: 2px 10px;
+  letter-spacing: .06em;
+}
+
+/* ============================================================
+   十、语言切换
+   ============================================================ */
+
+.toy-lang-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.toy-lang-switch > span {
+  font-size: 8.5px;
+  letter-spacing: .12em;
+  color: var(--muted);
+  margin-right: 2px;
+}
+
+.toy-lang-switch button {
+  padding: 4px 12px;
+  font-size: 11px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, .035);
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: .16s;
+}
+
+.toy-lang-switch button:hover {
+  color: #e5eee8;
+  border-color: rgba(227, 193, 115, .45);
+}
+
+.toy-lang-switch button.on {
+  color: #0b1a13;
+  font-weight: 700;
+  background: linear-gradient(170deg, #f0d79a, #d9b877);
+  border-color: transparent;
+}
+
+/* ============================================================
+   十一、横屏适配
+   ============================================================ */
+
+/* 竖屏提示：不阻断操作，只是建议 */
+.toy-rotate-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(4, 10, 8, .72);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+.toy-rotate-hint.show {
+  display: flex;
+  animation: toyHintIn .26s ease-out;
+}
+
+@keyframes toyHintIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.toy-rotate-card {
+  width: min(300px, 88vw);
+  padding: 22px 20px 18px;
+  text-align: center;
+  color: #e9f3ee;
+  background: linear-gradient(170deg, rgba(15, 34, 26, .985), rgba(8, 20, 15, .99));
+  border: 1px solid rgba(227, 193, 115, .28);
+  border-radius: 14px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .7);
+}
+
+.toy-rotate-icon {
+  font-size: 34px;
+  line-height: 1;
+  margin-bottom: 10px;
+  color: var(--gold, #e3c173);
+  animation: toyRotate 2.4s ease-in-out infinite;
+}
+
+@keyframes toyRotate {
+  0%, 60%  { transform: rotate(0deg); }
+  80%      { transform: rotate(90deg); }
+  100%     { transform: rotate(90deg); }
+}
+
+.toy-rotate-card b {
+  display: block;
+  font-size: 14px;
+  letter-spacing: .04em;
+  margin-bottom: 7px;
+}
+
+.toy-rotate-card small {
+  display: block;
+  font-size: 11px;
+  line-height: 1.75;
+  color: rgba(233, 243, 238, .58);
+  margin-bottom: 15px;
+}
+
+.toy-rotate-ok {
+  width: 100%;
+  padding: 9px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #0b1a13;
+  background: linear-gradient(170deg, #f0d79a, #d9b877);
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+/* ---------- 竖屏布局收紧 ---------- */
+
+/* 竖屏：右侧面板改为底部紧凑条，球台独占上方 */
+body.toy-portrait .app {
+  flex-direction: column;
+  overflow: hidden;
+}
+
+body.toy-portrait .stage {
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+body.toy-portrait .panel {
+  width: 100%;
+  height: auto;
+  max-height: 22vh;
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-top: 1px solid rgba(233, 243, 238, .1);
+  border-left: 0;
+  scrollbar-width: none;
+}
+
+body.toy-portrait .panel::-webkit-scrollbar { display: none; }
+
+/* 面板内部块横排，不换行 */
+body.toy-portrait .panel > * {
+  flex: 0 0 auto;
+}
+
+body.toy-portrait .panel-head {
+  display: none;            /* 竖屏隐藏 MATCH 标题，省空间 */
+}
+
+body.toy-portrait .panel-foot {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  display: flex;
+  gap: 6px;
+}
+
+/* 球员卡与比分块在竖屏下压扁 */
+body.toy-portrait .player-card,
+body.toy-portrait .score-row {
+  min-width: 108px;
+  padding: 5px 8px;
+}
+
+body.toy-portrait .match-box {
+  min-width: 132px;
+}
+
+body.toy-portrait .power-box {
+  min-width: 120px;
+}
+
+/* 竖屏球杆区：保持在右侧，但要预留宽度，不能盖住球台 */
+body.toy-portrait .cue-dock,
+body.toy-portrait #cueDock {
+  right: 2px;
+  width: 44px;
+  /* 高度跟随视口，避免在小屏上溢出 */
+  height: clamp(150px, calc(100% - 80px), 300px);
+  /* 竖屏时略降一点，避开顶部品牌栏 */
+  top: calc(50% + 10px);
+  z-index: 6;
+}
+
+/* 旋钮与拉杆在竖屏下稍微放大，手指更好按 */
+body.toy-portrait .fine-knob {
+  width: 32px;
+  height: 32px;
+}
+
+body.toy-portrait .dock-top > span {
+  font-size: 7.5px;
+}
+
+/* 竖屏时品牌栏缩小，别占球台空间 */
+body.toy-portrait .brand-text h1 {
+  font-size: 13px;
+}
+
+body.toy-portrait .logo-ball {
+  width: 26px;
+  height: 26px;
+}
+
+body.toy-portrait .stage-top {
+  top: 4px;
+  left: 8px;
+  right: 56px;      /* 给右侧球杆让位 */
+}
+
+body.toy-portrait .hint-bar {
+  font-size: 9.5px;
+  bottom: 4px;
+}
+
+body.toy-portrait .top-bar {
+  padding-top: calc(6px + env(safe-area-inset-top, 0px));
+}
+
+body.toy-portrait .hud {
+  font-size: 10px;
+}
+
+body.toy-portrait .sandbox-fab {
+  font-size: 10px;
+  padding: 5px 9px;
+}
+
+/* 横屏：更宽松的留白 */
+body.toy-landscape .top-bar {
+  padding-top: calc(10px + env(safe-area-inset-top, 0px));
+}
+
+/* 触摸设备：加大可点区域 */
+body.toy-touch .toy-lang-switch button {
+  padding: 7px 14px;
+}
+
+/* ============================================================
+   十二、版本徽标
+   ============================================================ */
+
+.toy-version-badge {
+  position: fixed;
+  left: 10px;
+  bottom: 8px;
+  z-index: 40;
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: rgba(233, 243, 238, .42);
+  background: rgba(7, 16, 12, .55);
+  border: 1px solid rgba(233, 243, 238, .1);
+  border-radius: 3px;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================
+   十三、作者面板
+   只有作者本人可见，用于模拟三连状态。视觉上刻意区别于礼包面板。
+   ============================================================ */
+.toy-owner-panel .toy-reward-head b { color: #7ee0ec; }
+.toy-owner-panel .toy-reward-sub { color: rgba(126,224,236,.62); }
+
+/* 作者按钮：低调但可辨 */
+#welcomeOwner {
+  border-color: rgba(126,224,236,.34) !important;
+  color: rgba(196,248,252,.9) !important;
+}
+#welcomeOwner:active {
+  background: rgba(126,224,236,.12) !important;
+}
+
+/* 三态格子的中间态（跟随真实）用虚线边框表示 */
+.toy-owner-panel .toy-reward-item:not(.on) .tri {
+  opacity: .55;
+}
+
+/* 作者身份区 */
+.toy-owner-id {
+  margin: 10px 14px 4px;
+  padding: 10px 12px;
+  border: 1px solid rgba(126,224,236,.18);
+  border-radius: 8px;
+  background: rgba(126,224,236,.045);
+}
+.toy-owner-idrow {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  line-height: 22px;
+  color: rgba(226,232,240,.62);
+}
+.toy-owner-idrow b {
+  color: rgba(196,248,252,.92);
+  font-weight: 500;
+  word-break: break-all;
+  text-align: right;
+}
+.toy-owner-claim {
+  margin: 6px 14px 10px;
+  display: flex;
+}
+.toy-owner-claim button {
+  width: 100%;
+}
+/* 未识别作者时的迷你入口：不喧宾夺主 */
+.toy-owner-mini {
+  min-width: 42px !important;
+  padding-left: 10px !important;
+  padding-right: 10px !important;
+  opacity: .55;
+}
+.toy-owner-mini:active { opacity: 1; }
+
+/* ============================================================
+   封条 · 告诉用户怎么解锁
+   ------------------------------------------------------------
+   只有「该版本不支持」对用户没有意义 —— 他不知道自己能做什么。
+   所以在封条下方再给一行 data-seal-tip，写清楚具体动作：
+     红封条  永远不可能 → 说明为什么不可能，别让用户白等
+     橙封条  能解锁     → 说明解锁条件（充电 / 三连 / 点赞）
+   ============================================================ */
+
+/* 两行封条：主文案 + 提示。用 ::before 装两段文本做不到换行，
+   所以主文案仍由 ::before 出，提示由 ::after 的 attr 出，
+   再把斜纹底挪到子元素上。 */
+.toy-menu-sealed[data-seal-tip]::before {
+  transform: translate(-50%, calc(-50% - 9px)) rotate(-2.2deg);
+}
+
+.toy-menu-sealed[data-seal-tip]::after {
+  content: attr(data-seal-tip);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  inset: auto;
+  z-index: 2;
+  transform: translate(-50%, calc(-50% + 10px)) rotate(-2.2deg);
+  padding: 2px 9px;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, .88);
+  background: rgba(12, 8, 8, .82);
+  border: 1px solid rgba(255, 255, 255, .16);
+  border-radius: 2px;
+  pointer-events: none;
+  background-image: none;
+}
+
+/* 有提示时，斜纹底改由内层伪元素之外的元素承担 ——
+   直接给容器加背景，避免和 ::after 的文案冲突。 */
+.toy-menu-sealed[data-seal-tip] {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(209, 58, 68, .13) 0 6px,
+    rgba(209, 58, 68, 0) 6px 12px
+  );
+}
+
+.toy-menu-sealed[data-seal-tip].toy-tone-gold {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(224, 138, 46, .14) 0 6px,
+    rgba(224, 138, 46, 0) 6px 12px
+  );
+}
+
+.toy-menu-sealed[data-seal-tip].toy-tone-gold::after {
+  color: #ffe2b8;
+  border-color: rgba(224, 138, 46, .4);
+}

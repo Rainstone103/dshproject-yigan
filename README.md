@@ -1,3 +1,9 @@
+> **分支说明**：当前分支 `Btoy-version(Channel_Version)` 是 **B站 Toy 渠道版**，把本项目移植到 Bilibili Toy 平台。
+> Android 主线请看 [`main`](../../tree/main) 分支；渠道版说明见 [README-toy.md](README-toy.md)。
+> 渠道版代码位于 `toy/` 目录，以 **MITNC-1.0** 授权（见 [LICENSE](LICENSE)）。
+
+---
+
 # 清台冰壶
 
 一个基于 Android WebView + HTML5 Canvas 的 2D 物理游戏合集。  

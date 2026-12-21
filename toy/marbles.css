@@ -1,0 +1,180 @@
+﻿.marble-body{margin:0;background:#0b0e0b;color:#e6e2da;font-family:system-ui,"Noto Sans SC",sans-serif;overflow:hidden}
+#marbleApp{height:100dvh;display:flex;flex-direction:column}
+.m-top{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid #343a34;background:#111411}
+.m-top .ghost{height:34px;border-radius:17px;font-size:11px;padding:0 14px}
+.m-score{display:flex;gap:16px;font-weight:700;font-size:13px}
+.m-score b{font-size:20px;margin-left:5px;color:#e3c173}
+.m-top-actions{display:flex;gap:6px}
+.m-main{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 54px 0 8px}
+#mField{width:100%;height:100%;display:block;max-width:1100px}
+.m-status{position:absolute;left:14px;bottom:10px;background:rgba(17,20,17,.88);color:#a9b0a9;font-size:11px;padding:5px 9px;border-radius:8px;max-width:60%}
+.m-tools{position:absolute;left:14px;top:12px;display:flex;gap:6px}
+.m-tools .ghost{height:34px;border-radius:17px;font-size:11px}
+.m-power{position:absolute;right:8px;top:12px;bottom:12px;width:44px;display:flex;flex-direction:column;align-items:center;gap:6px;color:#a9b0a9;font-size:10px}
+.m-power-track{position:relative;flex:1;width:16px;border-radius:8px;background:#1a1d1a;border:1px solid #343a34}
+.m-power-fill{position:absolute;left:0;right:0;bottom:0;height:10%;background:linear-gradient(#e3c173,#8e6b2f);border-radius:8px}
+.m-power-stone{position:absolute;left:50%;bottom:10%;width:32px;height:32px;transform:translate(-50%,50%);border-radius:50%;background:radial-gradient(circle at 35% 30%,#f7f4ec,#b9c9d9 55%,#5f7f9e);border:2px solid #e9e2d4;box-shadow:0 2px 8px #000;cursor:pointer;touch-action:none}
+.m-power-stone i{position:absolute;inset:8px;border-radius:50%;background:#e3c173;opacity:.85}
+.m-replay-list{padding:8px 18px;display:flex;flex-direction:column;gap:4px;max-height:50vh;overflow:auto}
+.m-replay-item{display:flex;justify-content:space-between;padding:9px 10px;border-radius:8px;background:#1a1d1a;font-size:11px}
+.m-replay-item b{color:#e3c173}
+@media(max-width:620px){.m-main{padding-right:48px}.m-tools .ghost{height:30px;font-size:10px}.m-status{font-size:10px;max-width:55%}.m-top .ghost{font-size:10px;padding:0 9px}}
+
+#mLobby{background:radial-gradient(circle at 50% 35%,#1d271d,#080c08 70%);z-index:90}
+.profile-pick{display:flex;align-items:center;gap:8px}
+.profile-pick select{flex:1}
+.model-avatar{width:36px;height:36px;border-radius:50%;object-fit:cover;background:rgba(227,193,115,.08);flex:0 0 36px}
+
+.m-fine{display:flex;align-items:center;gap:2px;height:34px;border:1px solid #565b54;border-radius:17px;background:#202520;padding:0 3px}
+.m-fine button{width:24px;height:26px;border:0;border-radius:50%;background:transparent;color:#e3c173;font-size:15px}
+.m-fine span{min-width:38px;text-align:center;font-size:10px;color:#a9b0a9}
+.m-fine .fine-knob{width:28px;height:28px}
+.m-fine .fine-knob i{height:9px;transform-origin:50% 10px}
+#mField{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#marbleApp{display:flex;flex-direction:row;height:100dvh;width:100vw}
+#marbleApp .stage{position:relative;flex:1;min-width:0;height:100%;overflow:hidden}
+#marbleApp .panel{width:clamp(190px,23.5vw,252px)}
+#mCueDock{position:absolute;right:4px;top:calc(50% + 4px);transform:translateY(-50%);z-index:5}
+.m-net-actions{display:flex;gap:8px;margin:10px 0}
+.m-net-actions button{flex:1}
+
+/* ==========================================================================
+ * 竖屏适配
+ *
+ * 原来 #marbleApp 是 flex-direction:row，侧栏固定 190~252px。
+ * 手机上竖屏宽度只有 360~430px，侧栏吃掉一大半，画布被压成细条。
+ *
+ * 改成竖屏时上下排列：画布占满上方，侧栏收到底部当横向工具条。
+ * ========================================================================== */
+@media (orientation: portrait) {
+  #marbleApp {
+    flex-direction: column;
+    height: 100dvh;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  /* 画布区占满剩余空间 */
+  #marbleApp .stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+  }
+
+  /* 侧栏变底部工具条，横向滚动而不是竖着堆 */
+  #marbleApp .panel {
+    flex: 0 0 auto;
+    width: 100%;
+    max-height: 42dvh;
+    overflow-y: auto;
+    border-top: 1px solid #343a34;
+    border-left: none;
+  }
+
+  /* 顶部栏压缩 + 下移避开 B站详情页的返回栏 */
+  .m-top {
+    padding: 6px 9px;
+    padding-top: max(75px, calc(8px + var(--toy-safe-top, 0px)));
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  .m-top .ghost { height: 30px; font-size: 10px; padding: 0 10px; }
+  .m-score { font-size: 11px; gap: 10px; }
+  .m-score b { font-size: 16px; }
+
+  /* 力度条移到右侧窄条，不遮挡画布中心 */
+  .m-power {
+    width: 38px;
+    right: 4px;
+    top: 8px;
+    bottom: 8px;
+  }
+  .m-power-track { width: 14px; }
+  .m-power-stone { width: 26px; height: 26px; }
+
+  /* 状态条和工具栏缩小，避免挡住弹珠 */
+  .m-status {
+    left: 8px;
+    bottom: 6px;
+    font-size: 9.5px;
+    padding: 4px 7px;
+    max-width: 52%;
+  }
+  .m-tools { left: 8px; top: 8px; gap: 4px; }
+  .m-tools .ghost { height: 28px; font-size: 9.5px; padding: 0 9px; }
+
+  /* 瞄准微调盘放到右下，拇指够得到 */
+  #mCueDock {
+    right: 6px;
+    top: auto;
+    bottom: 8px;
+    transform: none;
+  }
+
+  /* 回放列表限制高度 */
+  .m-replay-list { max-height: 38dvh; }
+}
+
+/* 超窄屏（<360px）再收紧一档 */
+@media (orientation: portrait) and (max-width: 360px) {
+  .m-top .ghost { font-size: 9px; padding: 0 7px; height: 27px; }
+  .m-score b { font-size: 14px; }
+  .m-power { width: 32px; }
+  .m-power-track { width: 12px; }
+  .m-power-stone { width: 22px; height: 22px; }
+  #marbleApp .panel { max-height: 46dvh; }
+}
+/* ---------- 大厅竖屏适配 ---------- */
+@media (orientation: portrait) {
+  #mLobby {
+    padding: 12px !important;
+    box-sizing: border-box !important;
+    overflow-x: hidden !important;
+  }
+  #mLobby .game-select-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    padding: 18px 14px !important;
+    box-sizing: border-box !important;
+    border-radius: 20px;
+    overflow: hidden;
+  }
+  #mLobby .game-select-card h1 { font-size: 26px; }
+  #mLobby .game-select-card p { font-size: 11px; margin-bottom: 14px; }
+
+  /* 三个卡片（开始/联机/回放）在窄屏排成单列。
+   * 两列会留下一个空位，看起来像布局坏了。 */
+  #mLobby .game-cards {
+    grid-template-columns: 1fr !important;
+    gap: 8px;
+  }
+  #mLobby .game-card {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 12px 10px;
+  }
+  #mLobby .game-card b { font-size: 14px; }
+  #mLobby .game-card small { font-size: 9px; }
+
+  #mLobby .game-select-foot {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  #mLobby .game-select-foot button {
+    flex: 1 1 calc(50% - 6px);
+    min-width: 0;
+    font-size: 11px;
+  }
+}
+/* 打弹子球台同步下移，避开 B站详情页返回栏。
+ * #mField 是 position:absolute;inset:0，铺满整个 stage，
+ * 只给 .m-top 加 padding 会让球台顶部被顶部栏压住。
+ * 这里把 canvas 的 top 也推下去，两者高度一致。 */
+@media (orientation: portrait) {
+  #marbleApp #mField {
+    top: max(75px, calc(8px + var(--toy-safe-top, 0px)));
+    bottom: 0;
+  }
+}

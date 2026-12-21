@@ -1,0 +1,125 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>冰壶对决 · 清台冰壶</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="curling.css">
+<link rel="stylesheet" href="toy-gate.css">
+<link rel="stylesheet" href="toy-curling.css"><link rel="stylesheet" href="toy-font.css"><link rel="stylesheet" href="toy-select.css"><link rel="stylesheet" href="toy-container.css">
+</head>
+<body class="curling-body">
+<div class="overlay show game-select" id="cLobby">
+  <div class="game-select-card"><div class="eyebrow">CURLING</div><h1>冰壶对决</h1><p>4 局 · 每队 8 壶 · 2 壶一轮</p>
+  <div class="game-cards" style="grid-template-columns:1fr 1fr">
+    <button class="game-card" id="cStart"><b>开始对局</b><small>本机 / AI / LLM</small></button>
+    <button class="game-card" id="cLobbyNet"><b>联机</b><small>PeerJS / 蓝牙 / WiFi</small></button>
+  </div>
+  <div class="c-submode"><label>冰壶模式<select id="cSubMode">
+    <option value="double8">双球 8 壶（原版）</option>
+    <option value="single8">单球 8 壶</option>
+    <option value="double32">双球 32 壶</option>
+    <option value="single32">单球 32 壶</option>
+    <option value="single64">单球 64 壶</option>
+  </select></label></div>
+  <div class="c-seats">
+    <div class="c-seat-card"><b id="cSeatLabel0">红队</b><select id="cSeat0"><option value="human">玩家</option><option value="local">本地算法</option><option value="llm">LLM</option></select>
+      <div class="c-seat-extra"><select id="cSeat0Diff"><option value="easy">休闲</option><option value="normal" selected>标准</option><option value="master">大师</option></select><select id="cSeat0Think"><option value="none">思考·无</option><option value="low" selected>思考·低</option><option value="high">思考·高</option><option value="max">思考·最高</option></select></div></div>
+    <div class="c-seat-card"><b id="cSeatLabel1">蓝队</b><select id="cSeat1"><option value="human">玩家</option><option value="local" selected>本地算法</option><option value="llm">LLM</option></select>
+      <div class="c-seat-extra"><select id="cSeat1Diff"><option value="easy">休闲</option><option value="normal" selected>标准</option><option value="master">大师</option></select><select id="cSeat1Think"><option value="none">思考·无</option><option value="low" selected>思考·低</option><option value="high">思考·高</option><option value="max">思考·最高</option></select></div></div>
+  </div>
+  <div class="game-select-foot"><button class="ghost" id="cLobbySettings">设置</button><button class="ghost" id="cLobbyBack">返回主菜单</button><button class="ghost" id="cLobbyReplay">回放</button></div></div>
+</div>
+
+<div id="curlingApp" class="app">
+  <main class="stage" id="stage">
+    <canvas id="cSheet" width="1000" height="550"></canvas>
+    <div class="stage-top">
+      <div class="brand">
+        <div class="logo-ball"><span>🥌</span></div>
+        <div class="brand-text"><h1>冰壶对决</h1><span>4 ENDS · 8 STONES · 2 PER TURN</span></div>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="cBack" aria-label="返回">←</button>
+        <button class="icon-btn" id="cNet" aria-label="联机">⇄</button>
+        <button class="icon-btn" id="cSettings" aria-label="设置">⚙</button>
+      </div>
+    </div>
+    <div class="hint-bar" id="cStatus">拖拽冰面瞄准 · 右侧拉杆松手投出</div>
+    <div class="cue-dock" id="cCueDock">
+      <div class="dock-top"><span>微调</span><button id="cFineReset">↺</button></div>
+      <div class="fine-knob" id="cFineKnob" role="slider" tabindex="0"><i></i></div>
+      <div class="cue-track" id="cCueTrack"><div class="cue-fill" id="cCueFill"></div>
+        <div class="cue-stick" id="cCueStick"><span class="cue-tip"></span><span class="cue-shaft"></span><span class="cue-wrap"></span><span class="cue-butt"></span></div>
+      </div>
+      <div class="dock-power"><span>力度</span></div>
+      <div class="dock-hint" id="cFineVal">0.0°</div>
+    </div>
+  </main>
+  <aside class="panel">
+    <div class="panel-head"><span class="panel-kicker">CURLING</span><span class="rule-tag" id="cEnd">第 1 局</span></div>
+    <div class="scoreboard">
+      <div class="pcard"><div class="pava"><img class="c-team-avatar" id="cAvatar0" hidden><span id="cAvatarFallback0">红</span></div><div class="pmain"><div class="ptop"><b id="cTeam0">红队</b><span class="ptag solid">RED</span></div><div class="pballs"><span class="log-line">大本营实时分</span></div></div><div class="pnum"><b id="cRedScore">0</b><small>分</small></div></div>
+      <div class="pcard"><div class="pava"><img class="c-team-avatar" id="cAvatar1" hidden><span id="cAvatarFallback1">蓝</span></div><div class="pmain"><div class="ptop"><b id="cTeam1">蓝队</b><span class="ptag stripe">BLUE</span></div><div class="pballs"><span class="log-line">大本营实时分</span></div></div><div class="pnum"><b id="cBlueScore">0</b><small>分</small></div></div>
+    </div>
+    <div class="match-box"><div class="match-line" id="cMatchLine">准备投壶</div><div class="target-line" id="cTargetLine">距离越近分越高</div></div>
+    <div class="log" id="cLog"></div>
+    <div class="c-spin-row"><button class="c-spin" id="cSpinL">↶</button><button class="c-spin" id="cSpinR">↷</button><button class="ghost" id="cSandbox">沙箱</button></div>
+    <div class="panel-foot"><button id="cReplay"><span>▶</span>回放</button><button id="cShellBtn"><span>$</span>Shell</button></div>
+  </aside>
+</div>
+<div class="overlay" id="cSettingsModal">
+  <div class="modal protocol-modal">
+    <div class="modal-head"><div><div class="eyebrow">CURLING</div><h2>冰壶设置</h2></div><button class="x" data-cclose="cSettingsModal">✕</button></div>
+    <div class="settings-scroll">
+      <div class="field-row"><label class="field"><span>对局</span><select id="cMode"><option value="ai">单人 + 本地算法</option><option value="llm">单人 + LLM</option><option value="pvp">双人同机</option></select></label>
+      <label class="field"><span>难度</span><select id="cDifficulty"><option value="easy">休闲</option><option value="normal">标准</option><option value="master">大师</option></select></label></div>
+      <div class="field-row"><label class="field"><span>LLM 配置</span><span class="profile-pick"><select id="cProfile"></select><img class="model-avatar" id="cProfileAvatar" alt=""></span></label></div>
+      <p class="fineprint">4 局，每队 8 壶，2 壶一轮。共享台球设置中的模型 API；没有 Key 时使用本地算法。</p>
+    </div>
+    <div class="modal-actions"><button class="ghost" id="cSettingsHome">返回主菜单</button><button class="ghost" data-cclose="cSettingsModal">关闭</button><button class="primary" id="cApply">应用并重开</button></div>
+  </div>
+</div>
+<div class="overlay" id="cReplayModal">
+  <div class="modal protocol-modal"><div class="modal-head"><div><div class="eyebrow">REPLAY</div><h2>冰壶回放</h2></div><button class="x" data-cclose="cReplayModal">✕</button></div><div class="c-replay-list" id="cReplayList"></div><div class="modal-actions"><button class="ghost" data-cclose="cReplayModal">关闭</button><button class="primary" id="cPlayReplay">播放</button></div></div>
+</div>
+<div class="overlay" id="cNetModal">
+  <div class="modal protocol-modal"><div class="modal-head"><div><div class="eyebrow">LAN</div><h2>冰壶联机</h2></div><button class="x" data-cclose="cNetModal">✕</button></div>
+  <div class="settings-scroll">
+    <div class="field-row"><label class="field"><span>联机方式</span><select id="cNetKind"><option value="peer">PeerJS 配对码</option><option value="bt">蓝牙</option><option value="wifi">同 WiFi / 安卓热点</option></select></label>
+    <label class="field"><span>蓝牙设备</span><select id="cBtDevice"></select></label></div>
+    <div class="field-row"><label class="field"><span>房间码</span><input id="cRoomCode" maxlength="6" placeholder="PeerJS 房间码"></label><label class="field"><span>WiFi 房主 IP</span><input id="cWifiIp" placeholder="192.168.x.x"></label></div>
+    <div class="c-net-actions"><button class="ghost" id="cHotspot">开启安卓 WiFi 热点</button></div>
+    <div class="c-net-actions"><button class="primary" id="cHost">创建 / 开房</button><button class="ghost" id="cJoin">加入 / 连接</button></div>
+    <p class="fineprint" id="cNetStatus">同一房间内，房主执红队，加入者执蓝队。需要两端都能访问 PeerJS 云。</p>
+  </div>
+  <div class="modal-actions"><button class="ghost" data-cclose="cNetModal">关闭</button></div></div>
+</div>
+
+<div class="overlay" id="cShellModal">
+  <div class="modal protocol-modal"><div class="modal-head"><div><div class="eyebrow">ROOT / SHELL</div><h2>冰壶 Shell</h2></div><button class="x" data-cclose="cShellModal">✕</button></div>
+  <div class="c-shell" id="cShellLog">输入 help 查看命令。</div>
+  <div class="c-shell-input"><input id="cShellCmd" placeholder="set ice 45 / state / win 1"><button class="primary" id="cShellRun">执行</button></div>
+  <div class="modal-actions"><button class="ghost" data-cclose="cShellModal">关闭</button></div></div>
+</div>
+
+<div class="overlay" id="cOverModal">
+  <div class="modal over"><div class="over-emblem" id="cOverEmblem">🏆</div><div class="eyebrow">CURLING · END</div><h2 id="cOverTitle">VICTORY</h2><p id="cOverSub"></p><div class="over-score" id="cOverScore"></div>
+  <div class="modal-actions"><button class="ghost" id="cOverReplay">回放</button><button class="ghost" id="cOverMenu">返回主菜单</button><button class="primary" id="cOverAgain">再来一局</button></div></div>
+</div>
+
+<!-- 联机（P2P 配对 / 蓝牙 / 同 WiFi）在本版本全部不可用，已封红：
+       · P2P 配对需要访问外部信令云服务，容器内无法建立通道
+       · 蓝牙 / 同 WiFi 需要宿主 App 原生接口，网页端不存在
+     因此不打包 peerjs.min.js（含外部通信，会触发包体安全检查）。
+     curling.js 里的联机函数已替换为存根，点击只提示不支持。 -->
+<script src="select-ui.js"></script>
+<script src="toy-container.js"></script><script src="toy-bridge.js"></script>
+<script src="curling.js"></script>
+<script src="toy-curling.js"></script>
+<script src="toy-curling-orient.js"></script>
+</body>
+</html>
+
+

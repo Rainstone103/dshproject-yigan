@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#07100c">
+<link rel="icon" href="icon.png">
+<title>一杆清台 · Toy</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="toy-gate.css"><link rel="stylesheet" href="toy-font.css"><link rel="stylesheet" href="toy-select.css"><link rel="stylesheet" href="toy-container.css">
+<!-- B站 Toy 平台 SDK。必须用协议相对地址，页面在 /toy/<slug>/ 子路径下运行。 -->
+<script src="//s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js"></script>
+</head>
+<body>
+<div class="app" id="app">
+  <main class="stage" id="stage">
+    <canvas id="felt" aria-label="台球桌"></canvas>
+
+    <div class="stage-top">
+      <div class="brand">
+        <div class="logo-ball"><span>8</span></div>
+        <div class="brand-text">
+          <h1>一杆清台</h1>
+          <span id="modeTag">经典八球</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="btnSound" aria-label="音效" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.6L13 19V5L7.6 9.5H4z"/><path class="wave" d="M16 8.6a5 5 0 010 6.8"/><path class="wave" d="M18.4 6a8.6 8.6 0 010 12"/><path class="mute" d="M4 4l16 16"/></svg>
+        </button>
+        <button class="icon-btn on" id="btnAim" aria-label="辅助线" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.1" class="fill"/></svg>
+        </button>
+        <button class="icon-btn" id="btnMenu" aria-label="菜单">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="banner" id="banner"><b></b><span></span></div>
+    <div class="ai-badge" id="aiBadge"><i></i><span>AI 正在思考</span></div>
+    <div class="hint-bar" id="hintBar">拖动桌面瞄准 · 右侧球杆下滑击球</div>
+    <div class="hand-hint" id="handHint">拖动白球，放到合适的位置</div>
+    <button class="free-ball-btn" id="freeBallBtn" hidden>摆白球</button>
+    <div class="room-badge" id="roomBadge" hidden></div>
+    <div class="room-badge" id="adbLogBadge" hidden style="bottom:30px">ADB 日志</div>
+    <button class="sandbox-fab" id="sandboxBtn" hidden>进入沙箱</button>
+    <div class="sim-notice" id="simNotice" hidden>演算中 · 最终以回合方结果为准</div>
+
+    <div class="cue-dock" id="cueDock" aria-label="球杆控制">
+      <div class="dock-top">
+        <span>微调</span>
+        <button id="fineReset" aria-label="角度归零" title="角度归零">↺</button>
+      </div>
+      <div class="fine-knob" id="fineKnob" role="slider" tabindex="0"
+           aria-label="上下滑动微调角度" aria-valuemin="-20" aria-valuemax="20" aria-valuenow="0">
+        <i></i>
+      </div>
+      <div class="cue-track" id="cueTrack" role="slider" tabindex="0"
+           aria-label="向下滑动球杆，滑动越长力度越大" aria-valuemin="10" aria-valuemax="100" aria-valuenow="10">
+        <div class="cue-fill" id="cueFill"></div>
+        <div class="cue-stick" id="cueStick">
+          <span class="cue-tip"></span>
+          <span class="cue-shaft"></span>
+          <span class="cue-wrap"></span>
+          <span class="cue-butt"></span>
+        </div>
+      </div>
+      <div class="dock-power"><span>力度</span></div>
+      <div class="dock-hint" id="dockHint">下滑击球</div>
+    </div>
+  </main>
+
+  <aside class="panel">
+    <div class="panel-head">
+      <span class="panel-kicker">MATCH</span>
+      <span class="rule-tag" id="ruleTag">8-BALL</span>
+    </div>
+
+    <div class="scoreboard" id="scoreboard"></div>
+
+    <div class="match-box">
+      <div class="match-line" id="matchStatus">准备开球</div>
+      <div class="target-line" id="targetLine">目标：任意球</div>
+    </div>
+
+    <div class="swing-card">
+      <div class="swing-arrow">↓</div>
+      <div class="swing-text">
+        <b>下滑球杆击球</b>
+        <span>滑动越长 · 力度越大</span>
+      </div>
+    </div>
+    <div class="fine-tip"><span>↕</span> 竖杆顶部旋钮：上下滑动微调方向</div>
+
+    <div class="log" id="log"></div>
+
+    <div class="panel-foot">
+      <button id="btnNew"><span>↻</span> 新一局</button>
+      <button id="btnSettings"><span>⚙</span> 设置</button>
+    </div>
+  </aside>
+</div>
+
+<!-- 游戏选择页 -->
+<div class="overlay show game-select" id="gameSelect">
+  <div class="game-select-card">
+    <div class="eyebrow">DSH GAMES</div>
+    <h1>清台冰壶</h1>
+    <p>三个 2D 物理游戏，共用设置与账号</p>
+    <div class="game-cards">
+      <button class="game-card" id="pickBilliards"><b>一杆清台</b><small>8/9/10 球 · 斯诺克</small></button>
+      <button class="game-card" id="pickCurling"><b>冰壶对决</b><small>4 局 · 双人/算法/LLM</small></button>
+      <button class="game-card" id="pickMarbles"><b>打弹子</b><small>画圈 · 彩头 · 弹珠</small></button>
+      <button class="game-card" id="pickFoosball"><b>桌上足球</b><small>8 根球杆 · 独立旋转 · 先到 5 球</small></button>
+    </div>
+    <div class="game-select-foot">
+      <button class="ghost" id="gameSelectShop">AI 商城</button>
+      <button class="ghost" id="gameSelectSettings">通用设置</button>
+    </div>
+  </div>
+</div>
+
+<!-- AI 商城：用积分换道具卡 -->
+<div class="overlay" id="aiShop">
+  <div class="modal shop-modal">
+    <div class="modal-head">
+      <div>
+        <div class="eyebrow">AI STORE</div>
+        <h2>AI 商城</h2>
+      </div>
+      <button class="icon-btn" id="shopClose" aria-label="关闭">✕</button>
+    </div>
+
+    <div class="shop-body">
+      <div class="shop-points">
+        <span>我的积分</span>
+        <b id="shopPoints">—</b>
+        <small id="shopPointsHint">读取中…</small>
+      </div>
+
+      <div class="shop-section-head">AI 对局道具</div>
+      <div class="shop-grid" id="shopGrid"></div>
+
+      <div class="shop-note" id="shopNote">
+        道具卡购买后当月有效，下下月 1 日 12:00 过期。积分由共享存档提供，本页只读不扣。
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 欢迎页 -->
+<div class="overlay" id="welcome">
+  <div class="welcome-card">
+    <div class="welcome-glow"></div>
+    <div class="eyebrow">PHYSICS POOL · DSH</div>
+    <h1>一杆清台</h1>
+    <p class="sub">真实碰撞物理 · 完整规则 · 本地 AI 与双人同机</p>
+
+    <div class="welcome-block">
+      <label>玩法</label>
+      <div class="segment mode-seg">
+        <button data-mode="8ball" class="active"><b>经典八球</b><small>全色 / 花色 / 黑八</small></button>
+        <button data-mode="9ball"><b>九球</b><small>1 → 9 顺序</small></button>
+        <button data-mode="10ball"><b>十球</b><small>1 → 10 顺序</small></button>
+        <button data-mode="3ball"><b>三球</b><small>1 → 3 顺序</small></button>
+        <button data-mode="6ball"><b>六球</b><small>1 → 6 顺序</small></button>
+        <button data-mode="rotation"><b>轮转</b><small>最低球先碰</small></button>
+        <button data-mode="snooker"><b>斯诺克</b><small>红球 / 彩球 / 计分</small></button>
+        <button data-mode="snooker6"><b>6 红球</b><small>短局斯诺克</small></button>
+      </div>
+    </div>
+
+    <div class="welcome-block">
+      <label>对局</label>
+      <div class="seat-setup">
+        <div class="seat-row">
+          <span class="seat-tag">P1</span>
+          <button type="button" class="seat-type-btn" id="seat0TypeBtn" aria-label="玩家1类型">玩家</button>
+          <!-- 座位类型的真实状态存在这个 select 里（openSeatTypePicker /
+               renderSeatSelectors 读写它），界面由 seat0TypeBtn + 弹窗呈现。
+               hidden 让它不显示；select-ui.js 会跳过带 hidden 的 select。 -->
+          <select id="seat0Type" class="seat-native" aria-label="玩家1类型" hidden></select>
+          <select id="seat0Difficulty" class="seat-diff" aria-label="玩家1难度">
+            <option value="easy">休闲</option><option value="normal">标准</option><option value="middle">中档</option><option value="master">专家</option><option value="exhard">极限</option>
+          </select>
+          <select id="seat0Think" class="seat-think" aria-label="玩家1思考深度（API参数）" title="思考深度（API参数）"></select>
+        </div>
+        <div class="seat-card-tip" id="seat0CardTip" hidden>使用道具卡</div>
+        <div class="seat-row">
+          <span class="seat-tag">P2</span>
+          <button type="button" class="seat-type-btn" id="seat1TypeBtn" aria-label="玩家2类型">本地算法</button>
+          <!-- 同上：P2 的座位类型状态容器 -->
+          <select id="seat1Type" class="seat-native" aria-label="玩家2类型" hidden></select>
+          <select id="seat1Difficulty" class="seat-diff" aria-label="玩家2难度">
+            <option value="easy">休闲</option><option value="normal">标准</option><option value="middle">中档</option><option value="master">专家</option><option value="exhard">极限</option>
+          </select>
+          <select id="seat1Think" class="seat-think" aria-label="玩家2思考深度（API参数）" title="思考深度（API参数）"></select>
+        </div>
+        <div class="seat-card-tip" id="seat1CardTip" hidden>使用道具卡</div>
+      </div>
+      <div class="api-note" id="welcomeApiNote">沙箱次数由难度决定（休闲 0 / 标准 1 / 专家 5）；思考深度作为 API 参数。</div>
+    </div>
+
+    <div class="welcome-actions">
+      <button class="primary" id="startGame">开始对局</button>
+      <button class="ghost" id="welcomeLan">多人联机</button>
+      <button class="ghost" id="welcomeReplay">回放</button>
+      <button class="ghost" id="welcomeSettings">设置</button>
+      <button class="ghost toy-gift-btn" id="welcomeGift" title="三连奖励">
+        <span class="toy-gift-icon">🎁</span><span>礼包</span>
+        <i class="toy-gift-dot" id="toyGiftDot" hidden></i>
+      </button>
+      <button class="ghost" id="welcomeHome">返回主菜单</button>
+    </div>
+    <div class="fineprint">离线单机运行，无需登录；本版本不含联机与大模型功能。</div>
+  </div>
+</div>
+
+<!-- 菜单 -->
+<div class="overlay" id="menuModal">
+  <div class="modal small">
+    <div class="modal-head"><h2>暂停</h2><button class="x" data-close="menuModal">✕</button></div>
+    <div class="menu-list">
+      <button id="resumeBtn"><span>▶</span><b>继续对局</b><small>回到球桌</small></button>
+      <button id="menuHome"><span>⌂</span><b>返回主菜单</b><small>回到游戏选择</small></button>
+      <button id="menuNew"><span>↻</span><b>重新开局</b><small>当前比分将清空</small></button>
+      <button id="menuSettings"><span>⚙</span><b>设置</b><small>模式、对手与 API</small></button>
+      <button id="menuRules"><span>?</span><b>玩法说明</b><small>八球与斯诺克规则</small></button>
+        <button id="menuLan"><span>⇄</span><b>多人联机</b><small>选择联机协议</small></button>
+      <button id="menuReplay" hidden><span>▶</span><b>回放</b><small>最近的对局</small></button>
+      <button id="menuTerm" hidden><span>$</span><b>开发者终端</b><small>$shell · #root</small></button>
+      <button id="menuExit"><span>⏻</span><b>退出游戏</b><small>关闭 App</small></button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="seatTypeModal">
+  <div class="modal protocol-modal seat-type-modal">
+    <div class="modal-head"><div><div class="eyebrow">SEAT</div><h2 id="seatTypeTitle">选择 P1</h2></div><button class="x" data-close="seatTypeModal">✕</button></div>
+    <div class="seat-type-list" id="seatTypeList"></div>
+  </div>
+</div>
+
+<!-- 设置 -->
+<div class="overlay" id="settingsModal">
+  <div class="modal settings">
+    <div class="modal-head settings-head">
+      <div class="settings-title"><div class="eyebrow">SETTINGS</div><h2>设置</h2></div>
+      <div class="settings-tabs" id="settingsTabs">
+        <button data-tab="match" class="active">对局</button>
+        <button data-tab="api">大模型</button>
+      </div>
+      <button class="x" data-close="settingsModal">✕</button>
+    </div>
+    <div class="settings-scroll">
+      <section data-pane="match">
+        <h3>对局</h3>
+        <div class="field-row">
+          <label class="field"><span>玩法模式</span>
+            <select id="setMode"><option value="8ball">经典八球</option><option value="9ball">九球</option><option value="10ball">十球</option><option value="rotation">轮转追分</option><option value="snooker">斯诺克（简化）</option><option value="snooker6">6 红球斯诺克</option></select>
+          </label>
+          <label class="field"><span>对手</span>
+            <select id="setOpponent"><option value="local">本地 AI</option><option value="api">大模型 API</option><option value="bots">C++ 三模型</option><option value="human">双人同机</option><option value="lan">局域网联机</option></select>
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field"><span>AI 难度</span>
+            <select id="setDifficulty"><option value="easy">休闲</option><option value="normal">标准</option><option value="master">大师</option></select>
+          </label>
+          <div class="field switches">
+            <span>辅助</span>
+            <label class="switch"><input type="checkbox" id="setAim"><i></i><em>瞄准线</em></label>
+            <label class="switch"><input type="checkbox" id="setSound"><i></i><em>音效</em></label>
+            <label class="switch"><input type="checkbox" id="setFreeBallLocal"><i></i><em>自由球本地</em></label>
+          </div>
+        </div>
+        <div class="field-row">
+          <label class="field"><span>单机沙箱</span><select id="setSandboxEnabled"><option value="1">开启</option><option value="0">关闭</option></select></label>
+          <label class="field"><span>固定额度</span><input value="每回合 5 / 每杆 3" disabled></label>
+        </div>
+        <div class="field-row">
+          <label class="field"><span>自定义 C++</span><button type="button" id="customAlgoPick" class="ghost">选择 .so</button></label>
+          <label class="field"><span>状态</span><input id="customAlgoStatus" value="未载入" disabled></label>
+        </div>
+      </section>
+
+      <section class="api-section" data-pane="api">
+        <h3>大模型对手 <span>OpenAI 兼容 / Anthropic</span></h3>
+        <div id="apiFields">
+          <div class="ai-profile-bar">
+            <label>AI 配置 <select id="aiProfileSelect"></select></label>
+            <button type="button" id="aiProfileAdd">新增</button>
+            <button type="button" id="aiProfileDel">删除</button>
+          </div>
+          <label class="field"><span>显示名称</span><input id="setAiName" type="text" autocomplete="off" spellcheck="false" placeholder="AI 1"></label>
+          <label class="field"><span>回放思考翻译模型</span><select id="setTranslateAi"></select></label>
+          <div class="field-row">
+            <label class="field"><span>服务商</span>
+              <select id="setProvider"></select>
+            </label>
+            <label class="field"><span>协议</span>
+              <select id="setProtocol"><option value="openai">OpenAI 兼容</option><option value="anthropic">Anthropic</option></select>
+            </label>
+          </div>
+          <label class="field"><span>Base URL</span><input id="setBase" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/v1"></label>
+          <div class="model-group" id="officialModels">
+            <div class="model-group-head">---官方模型---</div>
+            <div class="model-chips" id="officialModelChips"></div>
+            <div class="model-group-note">由平台托管，玩家无需自备 Key</div>
+          </div>
+          <div class="field-row api-model-row">
+            <label class="field"><span>模型</span><input id="setModel" type="text" autocomplete="off" spellcheck="false" placeholder="deepseek-v4-flash" list="modelOptions"><datalist id="modelOptions"></datalist><div class="chips" id="modelChips"></div></label>
+            <label class="field"><span>API Key</span><div class="key-wrap"><input id="setKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…"><button type="button" id="toggleKey">显示</button></div></label>
+          </div>
+          <div class="api-actions">
+            <button id="fetchModels">拉取模型</button>
+            <button id="testApi">测试连接</button>
+            <span id="apiStatus">Key 仅保存在本机</span>
+          </div>
+          <div id="aiQuotaLine" class="ai-quota">正在检查 AI 次数…</div>
+        </div>
+      </section>
+      <section class="about">
+        <h3>Token 计费 <span>Token 计数 / API usage</span></h3>
+        <div class="field-row">
+          <label class="field"><span>计价方案（CNY/USD）</span>
+            <select id="setPriceCurrency"><option value="CNY">CNY · 人民币</option><option value="USD">USD · 美元</option></select>
+          </label>
+          <div class="field"><span>累计用量</span><div id="tokenUsageSummary" class="token-usage-summary">暂无</div></div>
+        </div>
+        <div class="price-head"><b>自定义价目表</b><span><button type="button" id="addPriceRow">添加一行</button><button type="button" id="resetTokenUsage">清零统计</button></span></div>
+        <div id="priceRows" class="price-rows"></div>
+        <p class="fineprint">单位：每百万 Token。自定义模型匹配优先于官方预设；币种可填 CNY、USD 或任意单位。官方预设价目为参考价，可在自定义表覆盖。</p>
+        <h3>关于</h3>
+        <div class="about-row">
+          <span>一杆清台</span>
+          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v2.7.0</button>
+          <span id="devState">开发者模式未开启</span>
+        </div>
+        <button type="button" id="devOpenTerm" class="ghost dev-open" hidden>打开 $shell</button>
+        <div id="toyLangHost"></div>
+      </section>
+      <p class="fineprint">修改模式或对手后，保存会开始新的一局。大模型只负责从合法候选中选杆，几何计算由本地引擎完成。</p>
+    </div>
+    <div class="modal-actions">
+      <button class="ghost" id="settingsHome">返回主菜单</button>
+      <button class="ghost" data-close="settingsModal">取消</button>
+      <button class="primary" id="saveSettings">保存并开局</button>
+    </div>
+  </div>
+</div>
+
+<!-- 规则 -->
+<div class="overlay" id="rulesModal">
+  <div class="modal rules">
+    <div class="modal-head"><h2>玩法说明</h2><button class="x" data-close="rulesModal">✕</button></div>
+    <div class="rules-scroll">
+      <h3>经典八球</h3>
+      <p>开球后球桌为开放状态，第一颗合法入袋的球决定你的组别：全色（1–7）或花色（9–15）。清完本组后打进黑八获胜。提前打进黑八、打黑八时白球落袋、或先碰到对方的球，都会判负或犯规。</p>
+      <h3>九球</h3>
+      <p>按 1 到 9 的顺序，每一杆必须先碰台面上号码最小的球。任何球入袋都可以继续击球；9 号球在任何合法击球中入袋即获胜。犯规后对手获得自由球。</p>
+      <h3>十球</h3>
+      <p>与九球规则相同，但台面上有 1 到 10 号共十颗球，每一杆必须先碰号码最小的球。10 号球在任何合法击球中入袋即获胜；若 10 号球在犯规击球中入袋，则重新摆回台面。犯规后对手获得自由球。</p>
+      <h3>轮转追分</h3>
+      <p>15 颗球，每杆必须先碰号码最小的球，但可以打进任意球并得到该球号码的分数。先到 61 分获胜；如果球全部打完还没到 61 分，分高者胜。</p>
+      <h3>斯诺克</h3>
+      <p>红球 1 分，黄 2、绿 3、咖啡 4、蓝 5、粉 6、黑 7。红球与彩球交替击打；还有红球时彩球入袋会重摆。红球清完后按分值从低到高打彩球。犯规会送给对手至少 4 分。</p>
+      <h3>6 红球斯诺克</h3>
+      <p>斯诺克的短局版本：台面上只有 6 颗红球，其余彩球与规则相同。红球减少让一局节奏更快，适合快速对局。红球清完后仍按分值从低到高打彩球，犯规同样至少送对手 4 分。</p>
+      <h3>操作</h3>
+      <p>在桌面上拖动瞄准。右侧竖杆：向下滑动蓄力，松手击球，滑动越长力度越大。杆上方的旋钮上下滑动可微调角度，↺ 归零。力度完全由下滑距离决定，不显示数字；AI 回合、球滚动或自由球未摆放时球杆区会禁用。犯规后获得自由球，拖动白球到合法位置即可。</p>
+      <div class="toy-rule-locked" id="toyRuleAim" data-seal="点赞解锁" data-seal-tip="给本 Toy 点赞即可">
+        <p>开启辅助线会显示假想球、目标球去向、白球撞击后约 3cm 的青色偏转参考线，以及库边反射。斯诺克中当前可打的球会有金色标记。</p>
+      </div>
+      <div class="toy-rule-locked" id="toyRuleLan" data-seal="网页版无法局域网联机" data-seal-tip="用「跨端联机」代替">
+        <h3>局域网联机</h3>
+        <p>同一 Wi-Fi 下，一方“开服”后把屏幕上的 IP:端口 告诉另一方，另一方“加入”。房主先手，双方各自在手机上看到同一张球桌；房主负责物理与规则判定。</p>
+      </div>
+      <h3>对手</h3>
+      <p>本地 AI 会枚举所有“目标球 × 袋口”组合，检查遮挡、切球角度和走位风险，再按难度加入误差。</p>
+    </div>
+    <div class="modal-actions"><button class="primary" data-close="rulesModal">知道了</button></div>
+  </div>
+</div>
+
+<!-- 结算 -->
+<div class="overlay" id="overModal">
+  <div class="modal over">
+    <div class="over-emblem" id="overEmblem">🏆</div>
+    <div class="eyebrow" id="overEyebrow">FRAME OVER</div>
+    <h2 id="overTitle">你赢了</h2>
+    <p id="overSub">清台成功</p>
+    <div class="over-score" id="overScore"></div>
+    <div class="modal-actions">
+      <button class="ghost" id="overReplay">回放</button>
+      <button class="ghost" id="overMenu">返回菜单</button>
+      <button class="primary" id="overAgain">再来一局</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="versionWarnModal">
+  <div class="modal protocol-modal">
+    <div class="modal-head"><div><div class="eyebrow">VERSION</div><h2>版本不一致</h2></div><button class="x" data-close="versionWarnModal">✕</button></div>
+    <p class="protocol-note" id="versionWarnText"></p>
+    <div class="modal-actions"><button class="primary" data-close="versionWarnModal">知道了，继续</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="sandboxResultModal">
+  <div class="modal protocol-modal">
+    <div class="modal-head"><div><div class="eyebrow">PLAYER SANDBOX</div><h2>沙箱推演</h2></div><button class="x" data-close="sandboxResultModal">✕</button></div>
+    <div class="sandbox-result" id="sandboxResultText"></div>
+    <div class="modal-actions"><button class="primary" data-close="sandboxResultModal">返回击球</button></div>
+  </div>
+</div>
+
+<!-- 局域网联机 -->
+<div class="overlay" id="protocolModal">
+  <div class="modal protocol-modal">
+    <div class="modal-head"><div><div class="eyebrow">MULTIPLAYER</div><h2>选择联机方式</h2></div><button class="x" data-close="protocolModal">✕</button></div>
+    <div class="protocol-list">
+      <button data-proto="xmeta" id="protoXmeta" class="toy-menu-sealed" data-seal="平台未开放外部接口" data-seal-tip="用「跨端联机」代替"><b>B站联机（民间）</b><small>需自建中转服务</small></button>
+      <button data-proto="cross"><b>跨端联机</b><small>APK / 网页，PeerJS 配对码；需要互联网信令</small></button>
+      <button data-proto="lan"><b>局域网 / USB-C / 热点</b><small>Wi-Fi、USB 网络共享或手机热点，统一主机 IP 直连</small></button>
+      <button data-proto="bt"><b>蓝牙</b><small>APK↔APK，经典蓝牙 RFCOMM</small></button>
+      <button data-proto="adb"><b>ADB（USB）</b><small>APK→APK，本机做 ADB Host，另一台开 USB 调试</small></button>
+    </div>
+    <p class="protocol-note">本版本推荐「B站联机（民间）」。其余通道依赖 APK 原生能力，网页端无法实现。</p>
+  </div>
+</div>
+
+<div class="overlay" id="xmetaModal">
+  <div class="modal protocol-modal">
+    <div class="modal-head"><div><div class="eyebrow">XMETA ONLINE</div><h2>B站联机（民间）</h2></div><button class="x" data-close="xmetaModal">✕</button></div>
+
+    <div class="xm-status" id="xmStatus">正在检查联机凭证…</div>
+
+    <div id="xmAuthBox" style="display:none">
+      <p class="protocol-note" style="text-align:left">首次使用需要授权一次：跳转到 XMETA 中心完成授权后会自动回到本页。</p>
+      <button class="primary" id="xmAuthBtn" style="width:100%">授权联机凭证</button>
+
+      <details class="xm-manual">
+        <summary>跳不过去？手动粘贴授权码</summary>
+        <p class="protocol-note" style="text-align:left">在 XMETA 中心完成授权后，把拿到的授权码粘贴到这里。</p>
+        <input id="xmCodeInput" type="text" autocomplete="off" placeholder="粘贴授权码">
+        <button class="ghost" id="xmCodeBtn" style="width:100%;margin-top:6px">用这个码登录</button>
+        <div class="xm-code-msg" id="xmCodeMsg"></div>
+      </details>
+    </div>
+
+    <div id="xmMainBox" style="display:none">
+      <div class="xm-me" id="xmMe"></div>
+
+      <div class="xm-list-head">在线房间</div>
+      <div class="xm-rooms" id="xmRooms"></div>
+
+      <div class="xm-list-head">在线玩家</div>
+      <div class="xm-list" id="xmList"></div>
+
+      <div class="xm-row2">
+        <button class="ghost" id="xmRefreshBtn">刷新</button>
+        <button class="ghost" id="xmLeaveBtn">离开房间</button>
+      </div>
+      <div class="bt-status" id="xmRoomState">未进入房间</div>
+    </div>
+
+    <p class="protocol-note">民间联机基于第三方凭证与云端存储，靠轮询同步，延迟约 0.3–1 秒。上线时会向联机端发送你的昵称与头像，用于显示对手身份。</p>
+  </div>
+</div>
+
+<div class="overlay" id="btModal">
+  <div class="modal protocol-modal">
+    <div class="modal-head"><div><div class="eyebrow">BLUETOOTH</div><h2>蓝牙联机</h2></div><button class="x" data-close="btModal">✕</button></div>
+    <div class="protocol-list">
+      <button id="btHostBtn"><b>作为房主</b><small>开启蓝牙房，等待另一台 APK 加入</small></button>
+      <div class="bt-status" id="btStatus">未连接</div>
+      <label class="field"><span>已配对设备</span><select id="btDevices"></select></label>
+      <div class="field-row">
+        <button class="ghost" id="btRefresh">刷新设备</button>
+        <button class="primary" id="btJoinBtn">连接并加入</button>
+      </div>
+      <button class="ghost" id="btSettings">打开系统蓝牙设置/配对</button>
+    </div>
+    <p class="protocol-note">需要双方先在系统蓝牙中配对；HTML 不支持蓝牙 Classic。</p>
+  </div>
+</div>
+
+<div class="overlay" id="adbModal">
+  <div class="modal protocol-modal">
+    <div class="modal-head"><div><div class="eyebrow">ADB USB</div><h2>ADB 连接另一台手机</h2></div><button class="x" data-close="adbModal">✕</button></div>
+    <div class="protocol-list">
+      <button id="adbConnectBtn"><b>本机作为 ADB Host</b><small>另一台先开服并开启 USB 调试；本机扫描 USB 并连接</small></button>
+      <div class="bt-status" id="adbStatus">未连接</div>
+      <button class="ghost" id="adbJoinBtn">ADB 通了，加入 127.0.0.1:8765</button>
+    </div>
+    <p class="protocol-note">手机 B 做 ADB Host，手机 A 做房主。A 必须开启 USB 调试并允许授权；B 需要 USB Host/OTG。APK→APK，不经电脑。</p>
+  </div>
+</div>
+
+<div class="overlay" id="lanModal">
+  <div class="modal lan">
+    <div class="modal-head">
+      <div><div class="eyebrow">LAN PLAY</div><h2>局域网联机</h2></div>
+      <button class="x" data-close="lanModal">✕</button>
+    </div>
+    <div class="lan-tabs" id="lanTabs">
+      <button data-lan-tab="host" class="active">开服</button>
+      <button data-lan-tab="join">加入</button>
+    </div>
+    <label class="lan-web-toggle"><input type="checkbox" id="lanWebMode"><i></i><span>跨端联机（网页 / APK，PeerJS 配对码）</span></label>
+    <div class="offline-links">
+      <button type="button" id="openUsbNet">USB-C 网络共享设置</button>
+      <button type="button" id="openHotspot">Wi-Fi 热点设置</button>
+      <button type="button" id="openLocalHotspot">仅局域网热点</button>
+    </div>
+    <div class="offline-note">无网联机：USB 网络共享/局域网/仅局域网热点统一走主机 IP；USB 裸数据接口已移除。</div>
+    <div class="local-hotspot-info" id="localHotspotInfo" hidden></div>
+    <div class="lan-scroll">
+      <section data-lan-pane="host">
+        <p class="lan-lead">同一 Wi-Fi 下开一个房间，朋友输入地址加入。房主先手。</p>
+        <div class="field-row" id="lanSandboxRow">
+          <label class="field"><span>沙箱</span><select id="lanSandboxEnabled"><option value="1">开启</option><option value="0">关闭</option></select></label>
+          <label class="field"><span>每回合</span><select id="lanSandboxTurn"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+          <label class="field"><span>每杆</span><select id="lanSandboxShot"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+        </div>
+        <div class="offline-note" id="lanSandboxNote">房主配置：默认每回合 5 / 每杆 3</div>
+        <div class="field-row lan-start-row" id="lanPortRow">
+          <label class="field"><span>端口</span><input id="lanPort" type="number" inputmode="numeric" value="8765" min="1024" max="65535"></label>
+          <button id="lanHostBtn" class="primary">开启服务器</button>
+        </div>
+        <div id="lanWebHostRow" hidden><button id="lanWebHostBtn" class="primary">生成配对码</button></div>
+        <div class="lan-status" id="lanHostStatus">未开启</div>
+        <div class="lan-address" id="lanAddress">—</div>
+        <p class="lan-note">把上面的地址告诉朋友；需要同一局域网，且手机未被防火墙隔离。</p>
+      </section>
+      <section data-lan-pane="join" hidden>
+        <p class="lan-lead">输入房主屏幕上显示的地址。</p>
+        <button id="lanDiscover" class="ghost">自动发现主机（不用输 IP）</button>
+        <div class="lan-status" id="lanDiscoverStatus">未检测</div>
+        <label class="field"><span id="lanJoinLabel">主机地址</span><input id="lanJoinAddr" placeholder="192.168.1.10:8765" autocomplete="off" spellcheck="false"></label>
+        <label class="field"><span>你的名字</span><input id="lanJoinName" value="远程玩家" maxlength="12" autocomplete="off"></label>
+        <button id="lanJoinBtn" class="primary">连接服务器</button>
+        <div class="lan-status" id="lanJoinStatus">未连接</div>
+        <p class="lan-note">房主收到连接后会开始对局；连接失败请检查 IP、端口和 Wi-Fi。</p>
+      </section>
+    </div>
+    <div class="modal-actions">
+      <button class="ghost" id="lanHostNew" hidden>重新开局</button>
+      <button class="ghost" id="lanLeave" hidden>断开联机</button>
+      <button class="ghost" data-close="lanModal">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 导出选项 -->
+<div class="overlay" id="exportModal">
+  <div class="modal export-modal">
+    <div class="modal-head">
+      <div><div class="eyebrow">EXPORT</div><h2>导出回放</h2></div>
+      <button class="x" data-close="exportModal">✕</button>
+    </div>
+    <div class="export-scroll">
+      <p class="lan-lead">对局过程必选，其余按需导出。</p>
+      <label class="export-check"><input type="checkbox" checked disabled><span><b>对局过程</b><small>球局、击球、比分、胜负</small></span></label>
+      <label class="export-check"><input type="checkbox" id="exportSandbox" checked><span><b>模型沙箱</b><small>沙箱推演和桌台片段</small></span></label>
+      <label class="export-check"><input type="checkbox" id="exportThinking" checked><span><b>模型思考</b><small>模型返回的 reasoning / thinking 片段</small></span></label>
+      <label class="export-check"><input type="checkbox" id="exportApi" checked><span><b>模型调用详情</b><small>请求、响应、输出、token 用量；不含 API Key</small></span></label>
+      <label class="export-check"><input type="checkbox" id="exportFrames" checked><span><b>逐帧球位</b><small>关闭后文件更小，但回放不能逐帧移动</small></span></label>
+      <label class="export-check"><input type="checkbox" id="archiveCompact"><span><b>紧凑加密存档</b><small>只存关键帧，导入后插值还原；完整沙箱/思考/API 仍保留</small></span></label>
+    </div>
+    <div class="modal-actions">
+      <button class="ghost" id="archiveImport">导入存档</button>
+      <button class="ghost" id="archiveSave">保存加密存档</button>
+      <button class="ghost" data-close="exportModal">取消</button>
+      <button class="primary" id="exportGo">导出 JSON</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="passwordModal">
+  <div class="modal password-modal">
+    <div class="modal-head"><div><div class="eyebrow">PASSWORD</div><h2 id="passwordTitle">加密存档</h2></div><button class="x" id="passwordCancel">✕</button></div>
+    <div class="password-body">
+      <p id="passwordDesc">设置一个密码。忘记密码将无法恢复存档。</p>
+      <input type="password" id="passwordInput" autocomplete="new-password" spellcheck="false" placeholder="存档密码">
+      <div class="password-actions"><button class="ghost" id="passwordCancel2">取消</button><button class="primary" id="passwordOk">确定</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- 开发者终端 -->
+<div class="overlay" id="terminalModal">
+  <div class="modal terminal">
+    <div class="term-head">
+      <div class="term-titlebar">
+        <span class="term-app">LOCAL</span>
+        <h2><span id="termTitle">$shell</span></h2>
+        <span class="term-session">pts/0</span>
+      </div>
+      <button class="x" data-close="terminalModal">✕</button>
+    </div>
+    <div class="term-log" id="termLog"></div>
+    <div class="term-toolbar" id="termToolbar">
+      <button data-term-key="tab">TAB</button>
+      <button data-term-key="up">↑</button>
+      <button data-term-key="down">↓</button>
+      <button data-term-key="left">←</button>
+      <button data-term-key="right">→</button>
+      <button data-term-key="clear">CLR</button>
+      <span class="term-meta">UTF-8</span>
+    </div>
+    <div class="term-row">
+      <span class="term-prompt" id="termPrompt">$</span>
+      <input id="termInput" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="输入 help">
+      <button id="termRun">↵</button>
+    </div>
+    <div class="term-hint" id="termHint">开发者模式 · 输入 #root 获取更高权限</div>
+  </div>
+</div>
+
+<!-- 回放 -->
+<div class="replay-overlay" id="replayModal">
+  <div class="replay-top">
+    <div class="replay-brand">
+      <span class="replay-kicker">REPLAY</span>
+      <b id="replayTitle">对局回放</b>
+      <select id="replaySelect"></select>
+    </div>
+    <div class="replay-modes">
+      <button data-rmode="match" class="active">对局</button>
+      <button data-rmode="thinking">对局+沙箱</button>
+    </div>
+    <button id="replayGuide" class="active" title="显示击球辅助线">辅助线</button>
+    <button id="replayExport">导出 JSON</button>
+    <button class="x replay-x" id="replayClose">✕</button>
+  </div>
+  <div class="replay-caption" id="replayCaption"></div>
+  <div class="replay-transparent"></div>
+  <div class="replay-think-prompt" id="replayThinkPrompt" hidden>
+    <b>检测到模型思考片段</b>
+    <p id="replayThinkPromptText">是否在空白处显示？</p>
+    <div>
+      <button id="replayThinkShow">显示思考</button>
+      <button id="replayThinkTranslate" hidden>先翻译思考片段</button>
+      <button id="replayThinkHide">不显示</button>
+    </div>
+  </div>
+  <div class="replay-think-panel" id="replayThinkPanel" hidden>
+    <div class="rtp-head"><b id="replayThinkTitle">模型思考</b><span id="replayThinkMeta"></span><button id="replayThinkClose">✕</button></div>
+    <div class="rtp-body" id="replayThinkBody"></div>
+  </div>
+  <div class="replay-panel">
+    <div class="replay-controls">
+      <button id="replayPrev">◀</button>
+      <button id="replayPlay">▶</button>
+      <button id="replayNext">▶|</button>
+      <input type="range" id="replayRange" min="0" max="0" value="0">
+      <span id="replayCounter">0 / 0</span>
+    </div>
+    <div class="replay-body">
+      <div class="replay-info" id="replayInfo"></div>
+      <div class="replay-trace" id="replayTrace"></div>
+    </div>
+    <div class="replay-costs" id="replayCosts"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="bots/deepseek.js"></script>
+<script src="bots/minimax.js"></script>
+<script src="bots/qwen.js"></script>
+<script src="bots/mimo.js"></script>
+<script src="bots/doubao.js"></script>
+<script src="bots/hy4.js"></script>
+<script src="bots/stepfun2.js"></script>
+<script src="bots/ds2.js"></script>
+<script src="toy-crypto.js"></script>
+<script src="toy-safety.js"></script>
+<script src="toy-i18n.js"></script>
+<script src="toy-orient.js"></script>
+<script src="toy-owner.js"></script>
+<script src="toy-container.js"></script><script src="toy-llm.js"></script><script src="toy-quota.js"></script><script src="toy-points.js"></script><script src="toy-netsync.js"></script><script src="toy-bridge.js"></script>
+<!-- 内置选择器：把原生 <select> 换成触屏友好的弹窗列表。
+     必须在 game.js 之前加载 —— 它只增强「加载时已存在」的 select，
+     game.js 之后动态生成的由 refreshSelectLabels() 补。 -->
+<script src="select-ui.js"></script>
+
+
+<script src="game.js"></script>
+<script src="toy-ui.js"></script>
+</body>
+</html>

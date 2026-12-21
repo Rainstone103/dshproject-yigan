@@ -1,0 +1,167 @@
+﻿/* ==========================================================================
+ * toy-container.css — 新版详情页 / 沉浸模式 / 安全区适配
+ *
+ * 配合 toy-container.js 使用。后者把容器给的 safeArea 写进：
+ *   --toy-safe-top / --toy-safe-right / --toy-safe-bottom / --toy-safe-left
+ * 并在详情页占用顶部/底部时设置：
+ *   html[data-toy-inset-top] / html[data-toy-inset-bottom]
+ *   html[data-toy-immersive]
+ *
+ * 设计原则：只在有实际占用时才让位，不占用时不产生额外空隙，
+ * 避免旧版详情页下出现大片空白。
+ * ========================================================================== */
+
+/* ---------- 兜底默认值 ----------
+ * 没有 JS 或没有 SDK 时变量为空，calc() 会退化成 0，布局不受影响。 */
+:root {
+  --toy-safe-top: 0px;
+  --toy-safe-right: 0px;
+  --toy-safe-bottom: 0px;
+  --toy-safe-left: 0px;
+}
+
+/* ---------- 顶栏下移 ----------
+ * .stage-top 原本 top:8px，详情页盖住顶部时会被压住。
+ * 这里叠加安全区，并保证至少 8px 的视觉留白。 */
+.stage-top {
+  top: calc(8px + var(--toy-safe-top)) !important;
+}
+
+/* ---------- 底栏上移 ----------
+ * 底部互动条会盖住力度条、提示文字、底部的「新一局 / 设置」。 */
+.stage-bottom,
+.cue-dock,
+.hint-bar {
+  padding-bottom: var(--toy-safe-bottom);
+}
+
+/* ---------- 侧栏 ----------
+ * 横屏时左右可能被刘海或详情页侧边占用。 */
+.app {
+  padding-left: calc(env(safe-area-inset-left, 0px) + var(--toy-safe-left));
+  padding-right: calc(env(safe-area-inset-right, 0px) + var(--toy-safe-right));
+}
+
+/* ---------- 全屏遮罩 ----------
+ * 弹窗和欢迎页铺满视口即可，但要给内容区留出安全边距，
+ * 否则顶部的关闭按钮会顶到详情页下面点不到。 */
+.overlay {
+  padding-top: calc(12px + var(--toy-safe-top));
+  padding-bottom: calc(12px + var(--toy-safe-bottom));
+  padding-left: calc(12px + var(--toy-safe-left));
+  padding-right: calc(12px + var(--toy-safe-right));
+  box-sizing: border-box;
+}
+
+/* 游戏选择页同样是全屏遮罩 */
+.game-select {
+  padding-top: calc(12px + var(--toy-safe-top)) !important;
+  padding-bottom: calc(12px + var(--toy-safe-bottom)) !important;
+}
+
+/* ---------- 右上角按钮组 ----------
+ * 音效 / 全屏 / 菜单三个圆形按钮，最容易和详情页右上角的
+ * 「分享 / 更多」撞在一起。详情页占用顶部时整体下移。 */
+.stage-top .icon-row,
+.stage-top .top-actions {
+  margin-top: 0;
+}
+
+html[data-toy-inset-top] .stage-top .icon-row,
+html[data-toy-inset-top] .stage-top .top-actions {
+  margin-top: 2px;
+}
+
+/* ---------- 沉浸模式 ----------
+ * 容器进入沉浸态时顶部通常没有内容遮挡，可以把留白收一点，
+ * 让球桌更大。 */
+html[data-toy-immersive] .stage-top {
+  top: calc(6px + var(--toy-safe-top)) !important;
+}
+
+/* ---------- 竖屏 ----------
+ * 竖屏下详情页占比更大，顶部留白再多给一点。 */
+@media (orientation: portrait) {
+  html[data-toy-inset-top] .stage-top {
+    top: calc(10px + var(--toy-safe-top)) !important;
+  }
+}
+
+/* ---------- 独立页面（冰壶 / 弹子） ----------
+ * 这两个页面没有 .stage-top，但有自己的顶栏，同样要避让。 */
+.c-top,
+.m-top,
+.c-hud,
+.m-hud {
+  padding-top: var(--toy-safe-top);
+}
+
+.c-foot,
+.m-foot {
+  padding-bottom: var(--toy-safe-bottom);
+}
+
+/* ==========================================================================
+ * B站详情页遮挡兜底 —— 只作用于冰壶 / 打弹子
+ *
+ * 主游戏（index.html）的布局本来就是对的，不需要额外内缩。
+ * 之前这段规则也套在主游戏上，造成「padding + canvas top」双重内缩，
+ * 球台和计分板一起变小。所以这里严格限定到 #curlingApp / #marbleApp。
+ *
+ * safeArea 在 WebView 里经常是 0，所以取固定下限兜底。
+ * ========================================================================== */
+:root {
+  --toy-pad-top: calc(8px + var(--toy-safe-top, 0px));
+  --toy-pad-bottom: max(96px, calc(12px + var(--toy-safe-bottom, 0px)));
+}
+
+/* 冰壶 / 打弹子的 canvas 直接改 top/bottom。
+ * 它们的 stage 不加 padding —— 否则和 canvas 的 top/bottom 双重内缩。 */
+#curlingApp #cSheet,
+#marbleApp #mField {
+  top: var(--toy-pad-top) !important;
+  bottom: var(--toy-pad-bottom) !important;
+}
+
+/* 这两个游戏的侧栏收在底部，要给互动栏留位置 */
+#curlingApp .panel,
+#marbleApp .panel {
+  padding-bottom: var(--toy-pad-bottom) !important;
+  box-sizing: border-box !important;
+}
+/* ==========================================================================
+ * 主游戏竖屏：顶部与底部避让（硬编码下限）
+ *
+ * 问题：--toy-safe-top / --toy-safe-bottom 在 B站 WebView 里经常是 0，
+ * calc(8px + 0) 只有 8px，完全挡不住详情页的返回栏和底部互动栏。
+ *
+ * 实测 B站详情页遮挡范围：
+ *   顶部  状态栏 + 返回栏 + 关注/分享浮动条  ≈ 120px
+ *   底部  互动栏（评论/收藏/点赞）            ≈ 90px
+ *
+ * 所以这里给固定下限，max() 保证至少这么多，safeArea 更大时跟着走。
+ * ========================================================================== */
+@media (orientation: portrait) {
+  /* 顶部栏下移 */
+  .app > .stage > .stage-top {
+    top: calc(8px + var(--toy-safe-top, 0px)) !important;
+    left: 10px !important;
+    right: 10px !important;
+  }
+
+  /* 面板底部留出互动栏空间 */
+  .app > .panel {
+    padding-bottom: max(90px, calc(8px + var(--toy-safe-bottom, 0px))) !important;
+  }
+
+  /* 沙箱按钮是 position:fixed，bottom:42px 会落进 B站互动栏里被挡住。
+   * 抬到互动栏上方（90px + 12px 间距）。 */
+  .sandbox-fab {
+    bottom: max(82px, calc(0px + var(--toy-safe-bottom, 0px))) !important;
+    right: 10px !important;
+    height: 30px !important;
+    font-size: 10.5px !important;
+    padding: 0 12px !important;
+    z-index: 76 !important;
+  }
+}

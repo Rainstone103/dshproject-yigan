@@ -1,0 +1,176 @@
+/* ==========================================================================
+ * toy-font.css — 霞鹜文楷（仅简体中文界面）
+ *
+ * 字体：LXGW WenKai v1.330 (2024-04-28)
+ *   原文件 18.6 MB，子集化后 288.8 KB（只保留项目实际用到的 1359 个字符）
+ *   覆盖：简体常用字全覆盖，缺的 15 个字符全是 emoji 与箭头符号，
+ *         这些楷书字体本来就没有字形，会自然回退到系统字体。
+ *   许可：SIL Open Font License 1.1
+ *         https://scripts.sil.org/OFL
+ *         允许商用、允许嵌入、允许修改与子集化。
+ *         本项目有充电（创作激励）收入，属于商业使用，
+ *         因此必须用 OFL 这类明确允许商用的字体，
+ *         不能用标注 Non-Commercial 的字体。
+ *
+ * 应用范围（严格遵守）：
+ *   ✓ 只在 <html lang="zh*"> 时生效 —— 繁体 / English / Монгол / Русский
+ *     四个语言界面保持系统字体，避免楷书显示西里尔字母和拉丁字母时
+ *     字形不匹配。
+ *   ✓ 只作用于「确定的界面文案」—— 按钮、标题、标签、说明文字。
+ *   ✗ 排除「不确定的用户数据」—— 用户名、昵称、房间码、玩家自定义名、
+ *     LLM 模型名、终端输出、输入框。这些内容用系统字体，
+ *     因为用户昵称可能含任意字符，楷书覆盖不可靠。
+ * ========================================================================== */
+
+/* ---------- 字体加载 ---------- */
+
+@font-face {
+  font-family: "ToyKai";
+  src: url("fonts/kai.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  /* 用 swap：字体没下载完时先用系统字体显示，避免文字空白 */
+  font-display: swap;
+  /* 字体只覆盖 CJK，告诉浏览器拉丁/数字优先用后备字体，
+     减少不必要的楷书拉丁字形 */
+  unicode-range: U+3000-303F, U+4E00-9FFF, U+FF00-FFEF;
+}
+
+/* ---------- 简体界面整体应用 ---------- */
+
+html[lang^="zh"] body {
+  font-family: "ToyKai", system-ui, "Noto Sans SC", "PingFang SC",
+               "Microsoft YaHei", sans-serif;
+}
+
+/* 标题、按钮、标签等界面文案统一用楷书 */
+html[lang^="zh"] h1,
+html[lang^="zh"] h2,
+html[lang^="zh"] h3,
+html[lang^="zh"] h4,
+html[lang^="zh"] .eyebrow,
+html[lang^="zh"] button,
+html[lang^="zh"] .ghost,
+html[lang^="zh"] .primary,
+html[lang^="zh"] .icon-btn,
+html[lang^="zh"] label,
+html[lang^="zh"] .field > span,
+html[lang^="zh"] .panel-kicker,
+html[lang^="zh"] .rule-tag,
+html[lang^="zh"] .game-card b,
+html[lang^="zh"] .game-card small,
+html[lang^="zh"] .hint-bar,
+html[lang^="zh"] .match-line,
+html[lang^="zh"] .target-line,
+html[lang^="zh"] .brand-text h1,
+html[lang^="zh"] .brand-text span,
+html[lang^="zh"] .toy-rotate-card b,
+html[lang^="zh"] .toy-rotate-card small,
+html[lang^="zh"] .toy-rotate-go,
+html[lang^="zh"] .toy-rotate-ok {
+  font-family: "ToyKai", system-ui, "Noto Sans SC", "PingFang SC",
+               "Microsoft YaHei", sans-serif;
+}
+
+/* ==========================================================================
+ * 以下区域「不换字体」—— 用户名等不确定内容
+ * ========================================================================== */
+
+/* 1. 玩家名 / 昵称 / 座位名 */
+html[lang^="zh"] .pname,
+html[lang^="zh"] .pava,
+html[lang^="zh"] .seat-name,
+html[lang^="zh"] .seat-avatar,
+html[lang^="zh"] .ptag,
+html[lang^="zh"] .pmain b,
+html[lang^="zh"] .player-name,
+html[lang^="zh"] .log-line,
+
+/* 2. 输入框（用户自由输入） */
+html[lang^="zh"] input,
+html[lang^="zh"] textarea,
+html[lang^="zh"] select,
+
+/* 3. 终端 / 命令行输出（含动态数据） */
+html[lang^="zh"] #shellOut,
+html[lang^="zh"] #shellOut *,
+html[lang^="zh"] .term-line,
+html[lang^="zh"] .shell-line,
+html[lang^="zh"] code,
+html[lang^="zh"] pre,
+html[lang^="zh"] kbd,
+html[lang^="zh"] samp,
+
+/* 4. 房间码 / IP / 分数 / 数字 */
+html[lang^="zh"] #mRoomCode,
+html[lang^="zh"] #mWifiIp,
+html[lang^="zh"] #cRoomCode,
+html[lang^="zh"] #cWifiIp,
+html[lang^="zh"] .pnum,
+html[lang^="zh"] .pnum b,
+html[lang^="zh"] .pnum small,
+html[lang^="zh"] .over-score,
+html[lang^="zh"] .m-score,
+
+/* 5. LLM 模型名 / 配置名（可能是任意拉丁字符串） */
+html[lang^="zh"] #mProfile,
+html[lang^="zh"] #seat0Type,
+html[lang^="zh"] #seat1Type,
+html[lang^="zh"] .model-avatar,
+html[lang^="zh"] .profile-pick,
+
+/* 6. 文件路径 / 版本号 / 时间戳 */
+html[lang^="zh"] .version,
+html[lang^="zh"] #versionTap,
+html[lang^="zh"] .fineprint,
+html[lang^="zh"] .c-net-status,
+html[lang^="zh"] #mNetStatus,
+html[lang^="zh"] #cNetStatus,
+
+/* 7. 回放列表里的玩家名与时间 */
+html[lang^="zh"] .m-replay-item,
+html[lang^="zh"] .m-replay-item *,
+html[lang^="zh"] .replay-item {
+  font-family: system-ui, "Noto Sans SC", "PingFang SC",
+               "Microsoft YaHei", -apple-system, sans-serif !important;
+}
+
+/* ==========================================================================
+ * 其他语言界面：完全不动
+ * ========================================================================== */
+
+html[lang^="tw"] body,
+html[lang^="tw"] button,
+html[lang^="en"] body,
+html[lang^="en"] button,
+html[lang^="mn"] body,
+html[lang^="mn"] button,
+html[lang^="ru"] body,
+html[lang^="ru"] button {
+  font-family: system-ui, "Noto Sans SC", "PingFang SC",
+               "Microsoft YaHei", -apple-system, sans-serif;
+}
+
+/* ==========================================================================
+ * 楷书在小字号下的可读性补偿
+ * ========================================================================== */
+
+/* 楷书笔画细，8-11px 会糊。界面里的小字统一加一点点字重和字距。 */
+html[lang^="zh"] .game-card small,
+html[lang^="zh"] .brand-text span,
+html[lang^="zh"] .panel-kicker,
+html[lang^="zh"] .rule-tag,
+html[lang^="zh"] .fineprint,
+html[lang^="zh"] .hint-bar {
+  font-weight: 500;
+  letter-spacing: .02em;
+}
+
+/* 大标题楷书更好看，稍微加宽字距 */
+html[lang^="zh"] .game-select-card h1,
+html[lang^="zh"] .brand-text h1,
+html[lang^="zh"] .over-emblem + .eyebrow,
+html[lang^="zh"] #mOverTitle,
+html[lang^="zh"] #cOverTitle {
+  letter-spacing: .06em;
+}

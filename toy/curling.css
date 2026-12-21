@@ -1,0 +1,132 @@
+﻿.curling-body{margin:0;background:#0b0e0b;color:#e6e2da;font-family:system-ui,"Noto Sans SC",sans-serif;overflow:hidden}
+#curlingApp{height:100dvh;display:flex;flex-direction:column}
+.c-top{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid #343a34;background:#111411}
+.c-top .ghost{height:34px;border-radius:17px;font-size:11px;padding:0 14px}
+.c-score{display:flex;align-items:center;gap:14px;font-weight:700}
+.c-team{font-size:22px;min-width:28px;text-align:center}
+.c-team.red{color:#ff8f8f}.c-team.blue{color:#8fc7ff}
+.c-end{font-size:12px;color:#a9b0a9;font-weight:500}
+.c-top-actions{display:flex;gap:6px}
+.c-main{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 54px 0 8px}
+#cSheet{width:100%;height:100%;display:block;max-width:1200px}
+.c-status{position:absolute;left:14px;bottom:10px;font-size:11px;color:#a9b0a9;background:rgba(17,20,17,.86);padding:5px 9px;border-radius:8px;max-width:60%}
+.c-tools{position:absolute;left:14px;top:10px;display:flex;gap:6px;flex-wrap:wrap;max-width:70%}
+.c-tools button{height:34px;border-radius:17px;font-size:11px;padding:0 12px}
+.c-spin{width:38px;padding:0!important;border:1px solid #565b54;background:#202520;color:#e3c173;font-size:18px;border-radius:19px!important}
+.c-spin.active{background:#4a3c1b;border-color:#e3c173}
+.c-power{position:absolute;right:8px;top:12px;bottom:12px;width:44px;display:flex;flex-direction:column;align-items:center;gap:6px;color:#a9b0a9;font-size:10px}
+.c-power-track{position:relative;flex:1;width:16px;border-radius:8px;background:#1a1d1a;border:1px solid #343a34;overflow:visible}
+.c-power-fill{position:absolute;left:0;right:0;bottom:0;height:10%;background:linear-gradient(#e3c173,#8e6b2f);border-radius:8px}
+.c-power-stone{position:absolute;left:50%;bottom:10%;width:34px;height:34px;transform:translate(-50%,50%);border-radius:50%;background:radial-gradient(circle at 35% 30%,#f4f0e6,#b9b2a4 60%,#6d675c);border:2px solid #d9d2c4;box-shadow:0 2px 8px #000;cursor:pointer;touch-action:none}
+.c-power-stone i{position:absolute;left:50%;top:50%;width:12px;height:12px;transform:translate(-50%,-50%);border-radius:50%;background:#b23b3b;border:2px solid #e9e2d4}
+.c-replay-list{padding:8px 18px;display:flex;flex-direction:column;gap:4px;overflow:auto;max-height:50vh}
+.c-replay-item{display:flex;justify-content:space-between;padding:9px 10px;border-radius:8px;background:#1a1d1a;font-size:11px;color:#c6d4cc}
+.c-replay-item b{color:#e3c173}
+@media (max-width:620px){.c-main{padding-right:48px}.c-tools{max-width:62%;gap:4px}.c-tools button{height:30px;font-size:10px;padding:0 9px}.c-status{font-size:10px;max-width:55%}.c-top .ghost{font-size:10px;padding:0 9px}}
+.c-net-actions{display:flex;gap:8px;margin:10px 0}
+.c-net-actions button{flex:1}
+.c-shell{margin:8px 18px;padding:10px;height:180px;overflow:auto;background:#0d110d;border:1px solid #343a34;border-radius:10px;font:11px/1.55 ui-monospace,monospace;color:#b9c9bd;white-space:pre-wrap}
+.c-shell-input{display:flex;gap:6px;padding:0 18px 8px}
+.c-shell-input input{flex:1;height:36px;border-radius:8px;border:1px solid #565b54;background:#111411;color:#e6e2da;padding:0 10px;font:12px ui-monospace,monospace}
+
+#cLobby{background:radial-gradient(circle at 50% 35%,#1d271d,#080c08 70%);z-index:90}
+.profile-pick{display:flex;align-items:center;gap:8px}
+.profile-pick select{flex:1}
+.model-avatar{width:36px;height:36px;border-radius:50%;object-fit:cover;background:rgba(227,193,115,.08);flex:0 0 36px}
+.c-seats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 4px}
+.c-seats label{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--md-on-surface-variant);text-align:left}
+.c-seats select{flex:1;height:34px;border-radius:8px;border:1px solid var(--md-outline);background:var(--md-surface-2);color:var(--md-on-surface);padding:0 8px;font-size:11px}
+.c-fine{display:flex;align-items:center;gap:2px;height:34px;border:1px solid #565b54;border-radius:17px;background:#202520;padding:0 3px}
+.c-fine button{width:24px;height:26px;border:0;border-radius:50%;background:transparent;color:#e3c173;font-size:15px}
+.c-fine span{min-width:38px;text-align:center;font-size:10px;color:#a9b0a9}
+.c-top{position:relative}
+.c-score{position:absolute;left:50%;transform:translateX(-50%)}
+.c-fine .fine-knob{width:28px;height:28px}
+.c-fine .fine-knob i{height:9px;transform-origin:50% 10px}
+@media (max-width:700px){.c-score{position:static;transform:none}}
+#cCueDock{position:absolute;right:4px;top:calc(50% + 4px);transform:translateY(-50%)}
+#cCueDock .cue-track{flex:1}
+#cSheet{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#curlingApp{display:flex;flex-direction:row;height:100dvh;width:100vw}
+#curlingApp .stage{position:relative;flex:1;min-width:0;height:100%;overflow:hidden}
+#curlingApp .panel{width:clamp(190px,23.5vw,252px)}
+.c-spin-row{display:flex;gap:6px;align-items:center}
+.c-spin-row .c-spin{width:36px;height:30px;border:1px solid var(--line2);border-radius:15px;background:var(--md-surface-2);color:var(--gold);font-size:16px;padding:0}
+.c-spin-row .ghost{flex:1;height:30px;border-radius:15px;font-size:10px}
+#cCueDock{position:absolute;right:4px;top:calc(50% + 4px);transform:translateY(-50%);z-index:5}
+@media (max-width:700px){#curlingApp .panel{width:170px}}
+.c-submode{margin:10px 0 0;text-align:left}
+.c-submode label{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--md-on-surface-variant)}
+.c-submode select{flex:1;height:34px;border-radius:8px;border:1px solid var(--md-outline);background:var(--md-surface-2);color:var(--md-on-surface);padding:0 8px;font-size:11px}
+.c-seat-card{display:flex;flex-direction:column;gap:4px;text-align:left}
+.c-seat-card b{font-size:11px;color:var(--md-primary)}
+.c-seat-card>select{height:32px;border-radius:8px;border:1px solid var(--md-outline);background:var(--md-surface-2);color:var(--md-on-surface);padding:0 7px;font-size:11px}
+.c-seat-extra{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.c-seat-extra select{height:28px;border-radius:7px;border:1px solid var(--md-outline-variant);background:var(--md-surface-1);color:var(--md-on-surface-variant);padding:0 4px;font-size:9px}
+.c-seat-extra select:disabled{opacity:.4}
+.c-team-avatar{width:26px;height:26px;border-radius:50%;object-fit:cover;display:block}
+#cLobby .game-card{min-height:74px;padding:12px 16px}
+#cLobby .game-card b{font-size:17px}
+#cLobby .game-card small{font-size:9px}
+
+/* ==========================================================================
+ * 竖屏适配
+ *
+ * 与打弹子同构：#curlingApp 原来是 row 布局，侧栏固定 170~252px，
+ * 手机竖屏下画布被压成细条。改成上下排列。
+ * ========================================================================== */
+@media (orientation: portrait) {
+  #curlingApp {
+    flex-direction: column;
+    height: 100dvh;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  #curlingApp .stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+  }
+
+  #curlingApp .panel {
+    flex: 0 0 auto;
+    width: 100%;
+    max-height: 42dvh;
+    overflow-y: auto;
+    border-top: 1px solid #343a34;
+    border-left: none;
+  }
+
+  /* 顶部栏压缩 */
+  .c-top {
+    padding: 6px 9px;
+    gap: 6px;
+  }
+  .c-top .ghost { height: 30px; font-size: 10px; padding: 0 10px; }
+
+  /* 力度条窄化 */
+  .c-power {
+    width: 38px;
+    right: 4px;
+    top: 8px;
+    bottom: 8px;
+  }
+
+  /* 状态条缩小 */
+  .c-status {
+    left: 8px;
+    bottom: 6px;
+    font-size: 9.5px;
+    padding: 4px 7px;
+    max-width: 52%;
+  }
+
+  .c-replay-list { max-height: 38dvh; }
+}
+
+@media (orientation: portrait) and (max-width: 360px) {
+  .c-top .ghost { font-size: 9px; padding: 0 7px; height: 27px; }
+  .c-power { width: 32px; }
+  #curlingApp .panel { max-height: 46dvh; }
+}

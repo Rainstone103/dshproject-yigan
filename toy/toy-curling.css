@@ -1,0 +1,921 @@
+﻿/* ==========================================================================
+ * toy-curling.css — 冰壶页面的 Toy 适配样式
+ *
+ * 内容：
+ *   1. 竖屏旋转容器（由 toy-curling-orient.js 控制）
+ *   2. 竖屏提示卡（带「转横屏」按钮）
+ *   3. 冰壶封条微调
+ *   4. 横屏布局优化
+ * ========================================================================== */
+
+/* ---------- 旋转容器 ---------- */
+
+body.toy-curling-rotated {
+  overflow: hidden;
+  background: #0b0e0b;
+}
+
+body.toy-curling-rotated #toyCurlingRotator {
+  position: fixed;
+  z-index: 1;
+  overflow: hidden;
+  background: #0b0e0b;
+}
+
+/* 旋转后内部宽高由 JS 按视口反算，这里只兜底去掉上限 */
+body.toy-curling-rotated #curlingApp {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+/* 旋转层之上的 UI 元素保持最高层级 */
+body.toy-curling-rotated .toy-rotate-hint,
+body.toy-curling-rotated #toyRotateBack {
+  z-index: 99998;
+}
+
+/* ---------- 竖屏布局修复 ----------
+ * curling.css 里 #curlingApp 写的是 width:100vw。
+ * 100vw 在移动端包含滚动条宽度，竖屏下会比实际视口宽出 90px 左右，
+ * 导致右侧面板被裁掉。改成 100% 跟着父元素走即可。
+ * 同时给 body 加 overflow-x:hidden 兜底，防止任何子元素撑宽。 */
+body.curling-body {
+  overflow-x: hidden;
+}
+
+#curlingApp {
+  width: 100% !important;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* 竖屏下改成上下排列。
+ *
+ * 原来这里是「把右侧面板收窄到 150px」—— 但手机竖屏宽度只有 360~430px，
+ * 收窄后面板仍占三分之一，场地被压成细条。而且原方案依赖
+ * screen.orientation.lock 强制旋转，B站 App 的 WebView 大多不支持，
+ * 旋转不生效就退化成这个挤压布局。
+ *
+ * 现在改为真正的响应式竖屏：场地占上方，面板收到下方。 */
+@media (orientation: portrait) {
+  #curlingApp {
+    flex-direction: column;
+    height: 100dvh;
+  }
+  /* 场地旋转后是竖向的，需要更多高度。
+   * stage 拿走剩余空间的绝大部分，面板固定一个较矮的高度。 */
+  #curlingApp .stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    height: auto;
+  }
+  /* 面板高度收紧到 28dvh：竖屏下场地是竖向的，
+   * 每多给场地 1px 高度，场地就大一点。
+   * overflow 用 hidden 避免出现滚动条（内容已压缩到放得下）。 */
+  #curlingApp .panel {
+    flex: 0 0 auto;
+    width: 100%;
+    height: 26dvh;
+    max-height: 26dvh;
+    overflow: hidden;
+    border-top: 1px solid #343a34;
+    border-left: none;
+    padding: 5px 8px;
+  }
+
+  /* 面板内部压缩，让它在 34dvh 里能显示完整信息 */
+  #curlingApp .panel .scoreboard { gap: 5px; }
+  #curlingApp .panel .pcard { padding: 4px 5px; gap: 4px; }
+  #curlingApp .panel .pava { width: 20px; height: 20px; flex: 0 0 20px; }
+  #curlingApp .panel .pname { font-size: 10px; }
+  #curlingApp .panel .pnum b { font-size: 12px; }
+  #curlingApp .panel .match-box { padding: 5px 6px; }
+  #curlingApp .panel .match-line { font-size: 10px; }
+  #curlingApp .panel .target-line { font-size: 8.5px; }
+  #curlingApp .panel .log { max-height: 40px; font-size: 9px; }
+  #curlingApp .panel .panel-kicker,
+  #curlingApp .panel .rule-tag {
+    font-size: 7px;
+  }
+  #curlingApp .panel .pcard {
+    padding: 5px 6px;
+    gap: 5px;
+  }
+  #curlingApp .panel .pava {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+  }
+  #curlingApp .panel .pnum b {
+    font-size: 13px;
+  }
+  #curlingApp .panel-foot button {
+    height: 30px;
+    font-size: 9px;
+  }
+  /* 竖屏下力度条靠右贴边，避免和场地重叠 */
+  #curlingApp .cue-dock {
+    right: 2px;
+    width: 40px;
+  }
+  /* 顶部条在竖屏下收紧 */
+  #curlingApp .stage-top {
+    left: 6px;
+    right: 6px;
+  }
+}
+
+/* ---------- 竖屏提示卡 ---------- */
+
+/* 冰壶页面 body 是 overflow:hidden，若内部有元素撑宽，
+   inset:0 会算出比视口更宽的尺寸，导致提示卡右侧被裁。
+   这里显式锁成视口尺寸。 */
+.toy-curling-hint {
+  width: 100vw;
+  height: 100dvh;
+  max-width: 100vw;
+  max-height: 100dvh;
+  box-sizing: border-box;
+}
+
+.toy-curling-hint .toy-rotate-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+}
+
+.toy-curling-hint .toy-rotate-go {
+  width: 100%;
+  padding: 11px 0;
+  border-radius: 11px;
+  border: 0;
+  font: 700 14px system-ui, "Noto Sans SC", sans-serif;
+  color: #10141a;
+  background: linear-gradient(180deg, #ffd86b, #f0b93a);
+  cursor: pointer;
+}
+
+.toy-curling-hint .toy-rotate-go:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+.toy-curling-hint .toy-rotate-go:active {
+  filter: brightness(.94);
+}
+
+/* 「继续竖屏」做成次要按钮 */
+.toy-curling-hint .toy-rotate-ok {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, .18);
+  color: #a8b0b8;
+}
+
+/* ---------- 冰壶封条微调 ---------- */
+
+/* 冰壶大厅卡片较矮，封条文字缩小才不压住标题 */
+#cLobby .game-card.toy-menu-sealed::after {
+  font-size: 10px;
+  padding: 3px 8px;
+}
+
+.panel-foot button.toy-menu-sealed {
+  position: relative;
+}
+
+/* 禁用的下拉选项置灰 */
+#cMode option:disabled,
+#cSeat0 option:disabled,
+#cSeat1 option:disabled,
+#cSubMode option:disabled {
+  color: #6b7069;
+}
+
+/* 选中项被锁时整个下拉压暗一点，给视觉暗示 */
+#cSubMode:has(option:checked:disabled) {
+  opacity: .75;
+}
+
+/* ---------- 横屏布局优化 ---------- */
+
+/* 真实横屏但屏幕矮（手机横放）：压缩非核心区 */
+@media (orientation: landscape) and (max-height: 520px) {
+  .stage-top { padding: 4px 10px; }
+  .brand-text h1 { font-size: 16px; }
+  .brand-text span { font-size: 8px; }
+  .hint-bar { font-size: 10px; padding: 3px 8px; }
+  .cue-dock { padding: 6px; }
+  .panel { width: 200px; }
+}
+
+/* CSS 旋转后的伪横屏：宽度取视口高度，通常 ≥ 640，按宽屏处理 */
+body.toy-curling-rotated .panel {
+  width: 210px;
+}
+
+body.toy-curling-rotated .stage-top {
+  padding: 5px 10px;
+}
+
+/* 旋转后 hint-bar 字号可回到正常值 */
+body.toy-curling-rotated .hint-bar {
+  font-size: 11px;
+}
+
+/* ==========================================================================
+ * 大厅卡片竖屏适配
+ *
+ * .game-select-card 在 style.css 里是 width:min(680px,92vw)，
+ * 但内部 .game-cards 用了 grid 两列 + 固定 gap，
+ * 在 390px 窄屏下第二列被挤出可视区。
+ * ========================================================================== */
+@media (orientation: portrait) {
+  /* 大厅卡片本身收窄内边距，给内容让位 */
+  /* 关键三点：
+   *   1. box-sizing:border-box —— 原样式没写，width+padding 会溢出
+   *   2. min-width:0 —— flex item 默认 min-width:auto，内容撑开后不肯收缩
+   *   3. width 用 calc 显式减掉 overlay 的左右 padding（各 12px）
+   * 少任何一条都会出现「卡片比视口宽 12px」的溢出。 */
+  /* 根因：#curlingApp 是 #cLobby 的兄弟节点，写的是 width:100vw。
+   * 100vw 在移动端包含滚动条宽度，比可视区宽出约 12px，
+   * 把 body 撑宽后，position:fixed 的 #cLobby 也跟着变宽，
+   * 卡片右边就被裁掉了。
+   *
+   * 必须同时约束三处：html/body、#curlingApp、#cLobby。
+   * 只改其中一两处，剩下那个仍会把宽度顶出去。 */
+  html, body.curling-body {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: hidden !important;
+    box-sizing: border-box !important;
+  }
+
+  /* 兄弟节点也不能撑宽 */
+  #curlingApp {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: hidden !important;
+    box-sizing: border-box !important;
+  }
+
+  /* overlay 自身也要约束，否则它的 padding 会让子元素算错宽度 */
+  #cLobby {
+    padding: 12px !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: hidden !important;
+  }
+  #cLobby .game-select-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    padding: 18px 14px !important;
+    box-sizing: border-box !important;
+    border-radius: 20px;
+    overflow: hidden;
+    margin: 0 auto;
+  }
+
+  /* 内部所有网格容器都不许撑宽 */
+  #cLobby .game-cards,
+  #cLobby .c-seats {
+    min-width: 0;
+    width: 100%;
+  }
+  #cLobby .game-card,
+  #cLobby .c-seat-card {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  #cLobby .game-select-card h1 { font-size: 26px; }
+  #cLobby .game-select-card p { font-size: 11px; margin-bottom: 14px; }
+
+  /* 两列网格在窄屏改成单列，避免右侧按钮被裁 */
+  #cLobby .game-cards {
+    grid-template-columns: 1fr !important;
+    gap: 8px;
+  }
+
+  #cLobby .game-card {
+    padding: 12px 14px;
+  }
+  #cLobby .game-card b { font-size: 15px; }
+  #cLobby .game-card small { font-size: 9.5px; }
+
+  /* 座位区两列也改成单列 */
+  #cLobby .c-seats {
+    grid-template-columns: 1fr !important;
+    gap: 8px;
+  }
+
+  /* 底部按钮换行排列 */
+  #cLobby .c-lobby-foot,
+  #cLobby .game-select-foot {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  #cLobby .c-lobby-foot button,
+  #cLobby .game-select-foot button {
+    flex: 1 1 calc(50% - 6px);
+    min-width: 0;
+    font-size: 11px;
+    padding: 0 6px;
+  }
+
+  /* 冰壶模式下拉不被裁 */
+  #cLobby .c-submode { width: 100%; }
+  #cLobby .c-submode select { max-width: 100%; }
+}
+/* ==========================================================================
+ * 局内竖屏布局修复
+ *
+ * 竖屏下三处重叠：
+ *   1. .stage-top 的 brand 文字太长，和 top-actions 挤在一起
+ *   2. .cue-dock 固定右侧 46px，压在场地右边缘
+ *   3. .hint-bar 居中底部，和力度条末端撞
+ *
+ * 处理原则：竖屏空间宝贵，品牌信息收成图标，动作按钮保持可点，
+ * 力度条贴右边但不遮住场地中心。
+ * ========================================================================== */
+@media (orientation: portrait) {
+  /* 顶部与球台一起下移。
+   *
+   * B站详情页在顶部盖了一层返回栏（含状态栏约 50px），
+   * 只把 .stage-top 往下推会被球台顶住 —— 因为 canvas 是 inset:0
+   * 铺满整个 stage，顶部栏和球台在同一区域重叠。
+   *
+   * 所以必须同时做两件事：
+   *   1. canvas 的 top 下移，球台整体跟着走
+   *   2. .stage-top 下移到同一高度，浮在球台上方
+   *
+   * 这样顶部栏不再被 B站 UI 遮挡，球台也不会被压住。 */
+  /* 顶部 UI 移到左侧竖排。
+   *
+   * 场地旋转后是竖向的（550x1000），宽度受高度限制，
+   * 两侧必然留出黑边。把品牌和按钮放进左侧黑边，
+   * 顶部就不再占用垂直空间，场地能顶到最上面。
+   *
+   * 布局：左侧 52px 宽的竖排轨道，从上到下是
+   * logo → 标题 → 返回 → 联机 → 设置。 */
+  /* UI 轨道在右侧竖排。
+   * 底部要给力度条让位（力度条高 110px + 6px 底边距），
+   * 所以 max-height 限制住，内容放不下就滚动。 */
+  #curlingApp .stage-top {
+    top: calc(8px + var(--toy-safe-top, 0px)) !important;
+    left: 3px;
+    right: auto;
+    width: 54px;
+    max-height: calc(100dvh - 8px - 310px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 7px;
+    scrollbar-width: none;
+  }
+  #curlingApp .stage-top::-webkit-scrollbar { display: none; }
+
+  /* 球台同步下移。canvas 原本 inset:0，改成 top 偏移后
+   * 高度自动变成 calc(100% - 偏移)，球台在剩余空间里居中。 */
+  /* 旋转后场地是竖向的。canvas 底部要留出足够空间：
+   * 旋转后场地长边贴满画布高度，靶心在最下方，
+   * 留 10px 缓冲避免和面板边缘贴死。 */
+  /* 球台右移，给左侧 58px 的 UI 轨道让位。
+   * 之前 left:0 会让球台居中到整个 stage，
+   * 左侧轨道压住球台左边缘，视觉上就是「球台偏左」。 */
+  /* 球台下边缘上移 10px，给底部提示条让出空间，
+   * 避免提示文字压在靶心或冰面浅色区上看不清。 */
+  #curlingApp #cSheet {
+    top: calc(8px + var(--toy-safe-top, 0px));
+    bottom: 22px;
+    left: 58px;
+    right: 0;
+  }
+
+  #curlingApp .brand {
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  #curlingApp .logo-ball {
+    width: 26px;
+    height: 26px;
+    flex: 0 0 26px;
+  }
+  #curlingApp .logo-ball span { font-size: 13px; }
+
+  /* 标题压缩，副标题直接隐藏 —— 竖屏放不下 */
+  #curlingApp .brand-text { min-width: 0; }
+  #curlingApp .brand-text h1 {
+    font-size: 12px;
+    letter-spacing: .06em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #curlingApp .brand-text span { display: none; }
+
+  /* 动作按钮保持 30px 可点尺寸，不换行 */
+  #curlingApp .top-actions {
+    flex: 0 0 auto;
+    gap: 4px;
+  }
+  #curlingApp .top-actions .icon-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 13px;
+    border-radius: 9px;
+  }
+
+  /* 力度条：竖屏下场地是横向的（1000x550 等比缩放），
+   * 右侧是靶心区、上下是黑边。力度条必须纵向拖动（JS 逻辑写死），
+   * 所以只能放在黑边区里，靠右贴边，不压场地。 */
+  /* 力度条放右侧，和 UI 轨道同侧、上下分开。
+   * 高度必须够短 —— 之前 42dvh 在长屏下会拉成一条长杆，
+   * 这里固定成 clamp(80px, 12dvh, 110px)。 */
+  /* 拉杆水平居中，垂直方向放在场地中段，高度再加长 */
+/* 拉杆垂直居中后整体下移 15px */
+#curlingApp .cue-dock { right: 2px; left: auto; top: calc(50% + 15px); bottom: auto; transform: translateY(-50%); width: 38px; height: clamp(220px, 40dvh, 360px); padding: 3px 2px 4px; }
+  #curlingApp .cue-dock .dock-top > span { font-size: 6px; }
+  #curlingApp .cue-dock .dock-power span { font-size: 6px; }
+  #curlingApp .cue-dock .cue-track { min-height: 110px; }
+  #curlingApp .cue-dock .fine-knob { width: 26px; height: 26px; }
+  #curlingApp .cue-dock .dock-top > span { font-size: 6px; }
+  #curlingApp .cue-dock .dock-power span { font-size: 6px; }
+
+  /* 场地画布给右侧力度条让出 44px，避免投壶轨迹被遮。
+   * 注意：#cSheet 是 position:absolute;inset:0，不要改成 height:auto，
+   * 否则画布会缩到左上角、下面留一大片黑。
+   * 画布本身是 1000x550 的横向比例，竖屏下靠 JS 的 resize()
+   * 按 view 变换缩放到容器内并居中，这里只要把容器高度给足。 */
+  /* 不要再给 stage 加 padding-right。
+   * 之前加 44px 想让力度条，结果把画布整体挤左 44px，
+   * 而且和 #cSheet 的 left:0;right:0 打架。
+   * 力度条直接叠在黑边区上即可，不需要画布让位。 */
+  #curlingApp .stage {
+    padding: 0;
+    box-sizing: border-box;
+  }
+  /* 注意三点，少一条都会算错：
+   *   1. 不能写 inset:0，会覆盖 top/bottom 偏移
+   *   2. 不能写 height:100%，会覆盖 top/bottom 算出的高度
+   *   3. 高度必须由 top/bottom 共同决定，让 canvas 的 CSS 尺寸
+   *      等于 getBoundingClientRect() 读到的尺寸，
+   *      否则 JS 里 canvas.width/height 和实际显示尺寸不一致，
+   *      旋转矩阵的平移量会偏。
+   *
+   * 画布内部像素尺寸由 JS 的 resize() 设置，这里只管盒子大小。 */
+  #curlingApp #cSheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    /* 宽度必须显式撑满：left:0;right:0 对 replaced element（canvas）
+     * 不生效，canvas 会退回默认 300px 宽，导致旋转矩阵算错。 */
+    width: 100% !important;
+    /* 高度用 calc 显式算：canvas 是 replaced element，
+     * 单靠 top+bottom 它会按内部 1000x550 的比例算高度，
+     * 而不是填满可用空间。 */
+    height: calc(100% - 8px - 22px) !important;
+    max-width: none;
+    max-height: none;
+  }
+
+  /* 底部提示：避开力度条，靠左显示 */
+  #curlingApp .hint-bar {
+    left: 8px;
+    right: 48px;
+    bottom: 6px;
+    transform: none;
+    white-space: normal;
+    text-align: left;
+    font-size: 9.5px;
+    line-height: 1.35;
+  }
+}
+
+/* 超窄屏再收一档 */
+@media (orientation: portrait) {
+  #curlingApp .brand-text h1 { font-size: 11px; }
+  #curlingApp .top-actions .icon-btn { width: 27px; height: 27px; font-size: 12px; }
+  /* 只调宽度，高度沿用上面的 clamp，否则会覆盖成一条长杆 */
+  #curlingApp .cue-dock { width: 34px; height: clamp(200px, 38dvh, 330px); }
+  /* 超窄屏也不再给 stage 加右内边距 */
+  #curlingApp .hint-bar { left: 56px; right: 6px; font-size: 9.5px; padding: 3px 6px; }
+}
+/* ==========================================================================
+ * 竖屏左侧竖排轨道
+ *
+ * .stage-top 改成 column 后，内部的 .brand 和 .top-actions
+ * 也要跟着竖排，否则它们仍是横向排列会溢出 54px 宽。
+ * ========================================================================== */
+@media (orientation: portrait) {
+  /* brand 竖排：logo 在上，标题在下 */
+  #curlingApp .brand {
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    width: 100%;
+  }
+
+  #curlingApp .logo-ball {
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+  }
+  #curlingApp .logo-ball span { font-size: 13px; }
+
+  /* 标题竖排：每个字一行，宽度只有 54px 放不下横排 */
+  #curlingApp .brand-text {
+    width: 100%;
+    text-align: center;
+  }
+  #curlingApp .brand-text h1 {
+    font-size: 11px;
+    letter-spacing: 0;
+    line-height: 1.25;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    /* 四个字竖着排 */
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    margin: 0 auto;
+    max-height: 62px;
+  }
+  #curlingApp .brand-text span { display: none; }
+
+  /* 按钮竖排成一列 */
+  #curlingApp .top-actions {
+    flex-direction: column;
+    gap: 5px;
+    width: 100%;
+    align-items: center;
+  }
+  #curlingApp .top-actions .icon-btn {
+    width: 32px;
+    height: 32px;
+    font-size: 13px;
+    border-radius: 10px;
+  }
+}
+
+@media (orientation: portrait) {
+  #curlingApp .stage-top { width: 48px; left: 2px; }
+  #curlingApp .logo-ball { width: 24px; height: 24px; flex: 0 0 24px; }
+  #curlingApp .brand-text h1 { font-size: 10px; max-height: 54px; }
+  #curlingApp .top-actions .icon-btn { width: 28px; height: 28px; font-size: 12px; }
+}
+/* ==========================================================================
+ * 竖屏左侧轨道里的封条
+ *
+ * sealItem 用的是 ::before + attr(data-seal) 显示文字封条。
+ * 轨道里按钮只有 32px 宽，「不支持联机」五个字挤不下，
+ * 会被压成竖排的一团。
+ *
+ * 竖屏下改成角标：只显示一个禁止符号，完整说明走 toast。
+ * ========================================================================== */
+@media (orientation: portrait) {
+  /* 封条保持完整文字，改为竖排 —— 轨道只有 54px 宽，
+   * 横排的「不支持联机」放不下会被压成一团，
+   * 竖排每字一行正好塞进加高的按钮里。 */
+  #curlingApp .stage-top .toy-menu-sealed {
+    height: 62px !important;
+    width: 34px !important;
+  }
+
+  #curlingApp .stage-top .toy-menu-sealed::before {
+    content: attr(data-seal) !important;
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    font-size: 9px !important;
+    font-weight: 800;
+    letter-spacing: .04em !important;
+    line-height: 1.1;
+    white-space: normal !important;
+    padding: 4px 1px !important;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(255, 255, 255, .3);
+    border-radius: 9px;
+    background: linear-gradient(150deg, #d13a44, #a8232d);
+    box-shadow: 0 3px 12px rgba(0, 0, 0, .55);
+    transform: none !important;
+    left: 0 !important;
+    top: 0 !important;
+    box-sizing: border-box;
+  }
+
+  /* 底纹保留，提示不可点 */
+  #curlingApp .stage-top .toy-menu-sealed::after {
+    background: repeating-linear-gradient(
+      135deg,
+      rgba(209, 58, 68, .13) 0 6px,
+      rgba(209, 58, 68, 0) 6px 12px
+    );
+    border-radius: 9px;
+  }
+
+  /* 被封的按钮本体透明，让封条完整覆盖 */
+  #curlingApp .stage-top .toy-menu-sealed > * {
+    opacity: 0 !important;
+  }
+}
+/* ==========================================================================
+ * 竖屏弹窗适配（全量）
+ *
+ * 基础样式的问题：
+ *   .modal           width:min(560px,94vw)  —— 94vw 在窄屏下仍偏宽，
+ *                    且没算 overlay 的 padding，右侧会溢出
+ *   .modal-actions   固定横排 + 每个按钮 min-width:108px，
+ *                    三个按钮 = 324px + padding，窄屏放不下
+ *   .field-row       固定两列 grid，窄屏下每列只有 160px
+ *   .modal-head      padding 20px 24px，窄屏吃紧
+ *
+ * 影响 6 个弹窗：cSettingsModal / cReplayModal / cNetModal /
+ * cShellModal / cOverModal / customSelectModal
+ * ========================================================================== */
+@media (orientation: portrait) {
+  /* overlay 收紧内边距，给弹窗更多宽度 */
+  .overlay {
+    padding: 8px !important;
+    box-sizing: border-box !important;
+  }
+
+  /* 弹窗宽度跟着 overlay 走，必须 border-box 否则 padding 会撑出去 */
+  .modal {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    max-height: calc(100dvh - 16px) !important;
+    box-sizing: border-box !important;
+    border-radius: 20px !important;
+    overflow: hidden !important;
+  }
+
+  /* 标题区压缩 */
+  .modal-head {
+    padding: 14px 14px 10px !important;
+    gap: 8px;
+  }
+  .modal-head h2 { font-size: 17px !important; }
+  .modal-head .eyebrow { font-size: 9px !important; }
+
+  /* 内容区可滚动，避免超高被裁 */
+  .modal > .settings-scroll,
+  .modal > .replay-list,
+  .modal > .c-modal-body {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    min-height: 0;
+  }
+
+  /* 底部按钮：换行 + 平分宽度，不再固定 min-width:108px */
+  .modal-actions {
+    flex-wrap: wrap !important;
+    justify-content: stretch !important;
+    padding: 10px 14px 14px !important;
+    gap: 8px !important;
+  }
+  .modal-actions > button,
+  .modal-actions > .primary,
+  .modal-actions > .ghost {
+    flex: 1 1 calc(50% - 4px) !important;
+    min-width: 0 !important;
+    width: auto !important;
+    height: 42px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    box-sizing: border-box !important;
+  }
+  /* 只有一个按钮时占满整行 */
+  .modal-actions > button:only-child {
+    flex: 1 1 100% !important;
+  }
+
+  /* 表单：两列改单列 */
+  .field-row {
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+  .field > span { font-size: 11px !important; }
+  .field select,
+  .field input {
+    height: 42px !important;
+    font-size: 13px !important;
+    box-sizing: border-box !important;
+  }
+
+  /* 输入框 + 按钮的组合（API Key）保持一行但按钮收窄 */
+  .key-wrap button {
+    width: 46px !important;
+    flex: 0 0 46px !important;
+    font-size: 10px !important;
+  }
+
+  /* 说明文字缩小，避免占太多高度 */
+  .modal p,
+  .modal .modal-note,
+  .modal .c-modal-tip {
+    font-size: 11px !important;
+    line-height: 1.5 !important;
+  }
+}
+
+/* 超窄屏再收一档 */
+@media (orientation: portrait) {
+  .modal-head { padding: 12px 12px 8px !important; }
+  .modal-head h2 { font-size: 16px !important; }
+  .modal-actions { padding: 8px 12px 12px !important; }
+  .modal-actions > button {
+    height: 40px !important;
+    font-size: 11.5px !important;
+  }
+  .field select, .field input { height: 40px !important; }
+}
+/* ==========================================================================
+ * 弹窗层级修复
+ *
+ * .game-select（大厅）的 z-index 是 80，而 .overlay 默认 50。
+ * 大厅打开时点「设置」，弹窗虽然加上了 .show，却被大厅压在下面看不见。
+ * 冰壶/打弹子的所有二级弹窗都要抬到大厅之上。
+ * ========================================================================== */
+#cSettingsModal,
+#cReplayModal,
+#cNetModal,
+#cShellModal,
+#cOverModal,
+#mReplayModal,
+#mNetModal,
+#mSettingsModal,
+#customSelectModal {
+  z-index: 92 !important;
+}
+
+/* 弹窗内的下拉选择器再高一层 */
+#customSelectModal {
+  z-index: 96 !important;
+}
+/* ---------- 竖屏下 LLM 配置行的头像错位 ----------
+ * .profile-pick 是 flex，里面 select + 头像。
+ * 竖屏下 select 高度被拉到 42px，头像固定 36px 却没对齐基线，
+ * 看起来像挂在框外面。 */
+@media (orientation: portrait) {
+  .profile-pick {
+    align-items: center !important;
+    gap: 8px !important;
+    width: 100%;
+    min-width: 0;
+  }
+  .profile-pick select {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto !important;
+  }
+  .profile-pick .model-avatar {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+    align-self: center;
+  }
+}
+/* ==========================================================================
+ * 竖屏面板重排
+ *
+ * 问题：面板 26dvh 高度里塞了 计分板 + 比赛信息 + 日志 + 旋转按钮 + 底部按钮，
+ * 内容超出被裁，底部按钮跑到可视区外面（用户说「下方缺失的按钮」）。
+ *
+ * 处理：
+ *   1. 日志改成独立可滚动区，占面板下半部分
+ *   2. 计分板和比赛信息压缩到最小
+ *   3. 底部按钮移到左侧竖排轨道，不再占面板高度
+ * ========================================================================== */
+@media (orientation: portrait) {
+  /* 面板高度按内容走，不要固定 30dvh ——
+   * 固定高度会让日志区被压成 0，同时面板底部留白。 */
+  #curlingApp .panel {
+    height: auto;
+    max-height: 34dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-bottom: max(8px, var(--toy-safe-bottom, 0px));
+  }
+
+  /* 顶部信息区固定，不参与滚动 */
+  #curlingApp .panel .panel-head {
+    flex: 0 0 auto;
+    padding: 2px 0;
+  }
+
+  /* 计分板压到最扁 */
+  #curlingApp .panel .scoreboard {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  #curlingApp .panel .pcard {
+    padding: 3px 5px;
+    gap: 4px;
+    min-height: 0;
+  }
+  #curlingApp .panel .pava { width: 18px; height: 18px; flex: 0 0 18px; }
+  #curlingApp .panel .pava span { font-size: 9px; }
+  #curlingApp .panel .pname { font-size: 10px; line-height: 1.1; }
+  #curlingApp .panel .pmeta { display: none; }
+  #curlingApp .panel .pnum b { font-size: 12px; }
+  #curlingApp .panel .pnum span { font-size: 8px; }
+
+  /* 比赛信息一行显示 */
+  #curlingApp .panel .match-box {
+    flex: 0 0 auto;
+    padding: 3px 5px;
+  }
+  #curlingApp .panel .match-line { font-size: 10px; }
+  #curlingApp .panel .target-line { display: none; }
+
+  /* 日志：吃掉剩余空间，独立滚动 */
+  #curlingApp .panel .log {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    font-size: 9.5px;
+    line-height: 1.4;
+    padding: 3px 4px;
+    scrollbar-width: none;
+  }
+  #curlingApp .panel .log::-webkit-scrollbar { display: none; }
+
+  /* 旋转按钮留在面板底部，一行 */
+  #curlingApp .panel .c-spin-row {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 4px;
+  }
+  #curlingApp .panel .c-spin-row .c-spin {
+    width: 30px;
+    height: 26px;
+    font-size: 14px;
+  }
+  #curlingApp .panel .c-spin-row .ghost {
+    height: 26px;
+    font-size: 9.5px;
+    flex: 1 1 auto;
+  }
+
+  /* 底部按钮从面板移除，改到左侧轨道 */
+  #curlingApp .panel .panel-foot {
+    display: none !important;
+  }
+}
+/* ==========================================================================
+ * 回放 / Shell 按钮移到左侧轨道下方
+ *
+ * .panel-foot 在竖屏被隐藏，但按钮不能真的消失 ——
+ * 用 fixed 定位把它们钉在左侧轨道底部，接在设置按钮下面。
+ * ========================================================================== */
+@media (orientation: portrait) {
+  #curlingApp .panel .panel-foot {
+    display: flex !important;
+    position: fixed;
+    left: 3px;
+    top: calc(8px + var(--toy-safe-top, 0px) + 248px);
+    width: 54px;
+    flex-direction: column;
+    gap: 5px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    z-index: 20;
+  }
+
+  #curlingApp .panel .panel-foot button {
+    width: 100%;
+    height: 30px;
+    min-width: 0;
+    padding: 0;
+    font-size: 9px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    box-sizing: border-box;
+  }
+  #curlingApp .panel .panel-foot button span {
+    font-size: 10px;
+  }
+}
