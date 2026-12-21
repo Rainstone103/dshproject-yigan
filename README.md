@@ -132,7 +132,7 @@ adb install -r -d <新版本.apk>
 
 ## License
 
-本项目为个人项目，未单独声明开源许可证。
+本项目采用 [Server Side Public License v1 (SSPL-1.0)](LICENSE)。
 
 
 ## Token 价目来源（2026-12-20 校准）
