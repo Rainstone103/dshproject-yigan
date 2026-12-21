@@ -1,19 +1,26 @@
-# C++ 三模型（WASM）
+# C++ 模型（WASM）
 
-来源：仓库 `AI-cpp-beating` 分支 `bots/`：
+来源：`AI-cpp-beating2.7` 分支 `ai-cpp-arena/bots/round3-2.7.0/`，使用 Emscripten 编译为单文件 WASM。
 
-- `deepseek.cpp` → DeepSeek-C++ 1.0
-- `minimax.cpp` → MiniMax-C++ 1.0
-- `qwen.cpp` → Qwen-C++ 1.0
+| 文件 | 模型 | 源文件 |
+|---|---|---|
+| `deepseek.js` | DeepSeek-C++ 2.7 high | `Deepseek v4.1 flash high（workbuddy→official）--270.cpp` |
+| `deepseek-low.js` | DeepSeek-C++ 2.7 low | `Deepseek v4.1 flash low --270.cpp` |
+| `minimax.js` | MiniMax-C++ 2.7 low | `MiniMax M4 low --270.cpp` |
+| `doubao.js` | Doubao-C++ 2.7 | `Doubao Seed 2.1 Turbo --270.cpp` |
+| `hy4.js` | HY4-C++ 2.7 | `HY4 Max --270.cpp` |
+| `mimo.js` | MiMo-C++ 2.7 low | `Mimo V2.6 flash low --270.cpp` |
+| `step5.js` | STEP5-C++ 2.7 low | `STEP5 low --270.cpp` |
+| `qwen.js` | Qwen-C++ 1.0（旧版保留） | `AI-cpp-beating` 旧版 |
 
-使用 Emscripten 编译为单文件 WASM：
+编译命令（示例）：
 
 ```bash
-em++ -O2 -std=c++17 -Iengine -D'__declspec(x)=' bots/deepseek.cpp \
-  -o web/bots/deepseek.js -sMODULARIZE=1 -sEXPORT_NAME=createDeepseekBot \
+em++ -O2 -std=c++17 -Iengine -D'__declspec(x)=' bot.cpp \
+  -o web/bots/name.js -sMODULARIZE=1 -sEXPORT_NAME=createXxxBot \
   -sSINGLE_FILE=1 -sALLOW_MEMORY_GROWTH=1 \
   -sEXPORTED_FUNCTIONS='["_yigan_decide","_malloc","_free"]' \
   -sEXPORTED_RUNTIME_METHODS='["ccall","cwrap","UTF8ToString"]'
 ```
 
-三模型都是 1.0，直接作为可选 AI，无需 API Key。APK 和 HTML 共用同一份 `.js`（内嵌 wasm）。
+这些模型直接作为可选 AI，无需 API Key。
