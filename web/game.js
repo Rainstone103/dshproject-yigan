@@ -219,6 +219,12 @@ function avatarForSeat(seat) {
   if (seat.type === 'bot-deepseek') return 'avatars/deepseek.png';
   if (seat.type === 'bot-qwen') return 'avatars/qwen.png';
   if (seat.type === 'bot-minimax') return 'avatars/minimax.png';
+  if (seat.type === 'bot-deepseekLow') return 'avatars/deepseek.png';
+  if (seat.type === 'bot-doubao') return 'avatars/doubao.png';
+  if (seat.type === 'bot-mimo') return 'avatars/mimo.png';
+  if (seat.type === 'bot-step5') return 'avatars/stepfun.png';
+  if (seat.type === 'bot-glm54') return 'avatars/glm.png';
+  if (seat.type === 'bot-gpt63') return 'avatars/gpt.png';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (p) return avatarForProvider(p.provider, p.model, p.name);
@@ -233,6 +239,13 @@ function avatarTextForSeat(seat) {
   if (seat.type === 'bot-deepseek') return 'DS';
   if (seat.type === 'bot-minimax') return 'MM';
   if (seat.type === 'bot-qwen') return 'QW';
+  if (seat.type === 'bot-deepseekLow') return 'DS';
+  if (seat.type === 'bot-doubao') return 'DB';
+  if (seat.type === 'bot-hy4') return 'HY';
+  if (seat.type === 'bot-mimo') return 'MI';
+  if (seat.type === 'bot-step5') return 'S5';
+  if (seat.type === 'bot-glm54') return 'GL';
+  if (seat.type === 'bot-gpt63') return 'G6';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (!p) return 'LLM';
@@ -444,6 +457,13 @@ const WASM_BOTS = {
   deepseek: { name: 'DeepSeek-C++ 1.0', factory: 'createDeepseekBot' },
   minimax: { name: 'MiniMax-C++ 1.0', factory: 'createMinimaxBot' },
   qwen: { name: 'Qwen-C++ 1.0', factory: 'createQwenBot' },
+  deepseekLow: { name: 'DeepSeek-C++ 2.7 Low', factory: 'createDeepseekLowBot' },
+  doubao: { name: 'Doubao-C++ 2.7', factory: 'createDoubaoBot' },
+  hy4: { name: 'HY4-C++ 2.7', factory: 'createHy4Bot' },
+  mimo: { name: 'Mimo-C++ 2.7', factory: 'createMimoBot' },
+  step5: { name: 'Step5-C++ 2.7', factory: 'createStep5Bot' },
+  glm54: { name: 'GLM5.4-C++ 2.7', factory: 'createGlm54Bot' },
+  gpt63: { name: 'GPT6.3-C++ 2.7', factory: 'createGpt63Bot' },
 };
 const BOT_MODULES = {};
 
@@ -9163,7 +9183,7 @@ async function pickCustomAlgo() {
   if (!window.Android || typeof window.Android.installCustomAlgo !== 'function') {
     showToast('自定义 C++ 算法不可用：当前环境缺少插件接口', true); return;
   }
-  const file = await pickOpenFile('*/*');
+  const file = await pickOpenFile(CAPS.exe ? '.dll' : '*/*');
   if (!file.ok) { if (file.error !== 'canceled') showToast('读取失败：' + (file.error || ''), true); return; }
   if (!file.b64) { showToast('文件为空或读取失败', true); return; }
   try {
