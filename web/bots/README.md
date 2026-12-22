@@ -11,6 +11,8 @@
 | `hy4.js` | HY4-C++ 2.7 | `HY4 Max --270.cpp` |
 | `mimo.js` | MiMo-C++ 2.7 low | `Mimo V2.6 flash low --270.cpp` |
 | `step5.js` | STEP5-C++ 2.7 low | `STEP5 low --270.cpp` |
+| `glm.js` | GLM-C++ 5.4 low | `GLM5.4 low --270.cpp` |
+| `gpt-astra.js` | GPT-6.3 Astra-C++ 2.7 low | `GPT6.3Astra Low --270.cpp` |
 | `qwen.js` | Qwen-C++ 1.0（旧版保留） | `AI-cpp-beating` 旧版 |
 
 编译命令（示例）：
