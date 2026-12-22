@@ -223,7 +223,7 @@ function avatarForSeat(seat) {
   if (seat.type === 'bot-mimo') return 'avatars/mimo.png';
   if (seat.type === 'bot-step5') return 'avatars/stepfun.png';
   if (seat.type === 'bot-glm') return 'avatars/glm.png';
-  if (seat.type === 'bot-gpt-astra') return 'avatars/gpt.png';
+  if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new') return 'avatars/gpt.png';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (p) return avatarForProvider(p.provider, p.model, p.name);
@@ -243,7 +243,7 @@ function avatarTextForSeat(seat) {
   if (seat.type === 'bot-mimo') return 'MI';
   if (seat.type === 'bot-step5') return 'S5';
   if (seat.type === 'bot-glm') return 'GL';
-  if (seat.type === 'bot-gpt-astra') return 'G6';
+  if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new') return 'G6';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (!p) return 'LLM';
@@ -463,6 +463,7 @@ const WASM_BOTS = {
   step5: { name: 'STEP5-C++ 2.7 low', factory: 'createStep5Bot', modes: CPP_SUPPORTED_MODES },
   glm: { name: 'GLM-C++ 5.4 low', factory: 'createGlmBot', modes: CPP_SUPPORTED_MODES },
   'gpt-astra': { name: 'GPT-6.3 Astra-C++ 2.7 low', factory: 'createGptAstraBot', modes: CPP_SUPPORTED_MODES },
+  'gpt-astra-new': { name: 'GPT-6.3 Astra-C++ 2.7 low 兜底', factory: 'createGptAstraNewBot', modes: CPP_SUPPORTED_MODES, hidden: true },
 };
 const BOT_MODULES = {};
 
@@ -2902,7 +2903,20 @@ async function callWasmBot(kind, state) {
   return m.ccall('yigan_decide', 'string', ['string'], [JSON.stringify(state)]);
 }
 
+// GPT6.3 旧版为主，旧版报错/非法时抓新版兜底一次
+const WASM_BOT_FALLBACK = { 'gpt-astra': 'gpt-astra-new' };
 async function askWasmBotWithSandbox(cands, kind) {
+  try {
+    return await askWasmBotWithSandboxInner(cands, kind);
+  } catch (e) {
+    const fb = WASM_BOT_FALLBACK[kind];
+    if (!fb) throw e;
+    addLog('C++ 模型 ' + ((WASM_BOTS[kind] || {}).name || kind) + ' 出错，改用兜底 GPT6.3 新版：' + String(e && e.message || e).slice(0, 80), true);
+    return await askWasmBotWithSandboxInner(cands, fb);
+  }
+}
+
+async function askWasmBotWithSandboxInner(cands, kind) {
   const cfg = WASM_BOTS[kind] || { name: 'C++ 算法' };
   const limit = aiThinkRounds();
   const advancedLimit = aiAdvancedLimit();
@@ -2931,6 +2945,7 @@ async function askWasmBotWithSandbox(cands, kind) {
     reason = res.reason || reason;
     replayRecordAi({ type: 'decision', call: call + 1, sandbox: { used, limit, remaining: Math.max(0, limit - used) }, angle: res.angle, power: res.power, id: res.id, try: res.try, reason: res.reason || '' });
     let proposal = resolveModelProposal(res, cands);
+    if (!proposal && WASM_BOT_FALLBACK[kind]) throw new Error(cfg.name + ' 没有给出合法击球');
     if (!proposal && cands.length) {
       proposal = { ...cands[0] };
       reason = (reason ? reason + ' · ' : '') + 'C++角度未命中合法目标，改用候选';
@@ -7485,7 +7500,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.7.8';
+const APP_VERSION = '2.7.9';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -8547,7 +8562,7 @@ function showWelcome() {
 }
 
 function seatTypeOptions(index) {
-  const opts = [['human', '玩家'], ['local', '本地算法'], ...Object.entries(WASM_BOTS).map(([k, v]) => ['bot-' + k, v.name])];
+  const opts = [['human', '玩家'], ['local', '本地算法'], ...Object.entries(WASM_BOTS).filter(([, v]) => !v.hidden).map(([k, v]) => ['bot-' + k, v.name])];
   if (S.customAlgoLoaded) opts.push(['custom', '外部 C++ .so']);
   (S.aiProfiles || []).forEach((p) => opts.push(['ai:' + p.id, p.name || p.id]));
   return opts;
@@ -8593,7 +8608,7 @@ function seatPickerGroups(index) {
 
   const builtins = [
     { value: 'local', name: '本地模型', sub: '内置本地算法' },
-    ...Object.entries(WASM_BOTS).map(([k, v]) => ({ value: 'bot-' + k, name: v.name, sub: 'C++ · WASM' })),
+    ...Object.entries(WASM_BOTS).filter(([, v]) => !v.hidden).map(([k, v]) => ({ value: 'bot-' + k, name: v.name, sub: 'C++ · WASM' })),
     { value: '__more__', name: '敬请期待更多内置算法', sub: '', disabled: true },
     { value: '__compile__', name: '编译 C++ >>>', sub: '载入 .so' },
   ];
