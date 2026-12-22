@@ -2,7 +2,7 @@
 
 一个基于 Android WebView + HTML5 Canvas 的 2D 物理游戏合集。  
 应用包名：`com.dsh.billiards`  
-当前版本：**2.8.1**（versionCode 157）  
+当前版本：**2.8.2**（versionCode 158）  
 Android：minSdk 24 / targetSdk 34
 
 ## 游戏
@@ -35,6 +35,7 @@ Android：minSdk 24 / targetSdk 34
   - 内置 C++ 算法仅兼容 8/9/10 球、轮转、斯诺克、6 红球；3 球/6 球模式选择 C++ 时开始按钮变灰并提示。
   - GPT6.3 旧版为主，旧版报错/非法角度时自动使用新版兜底一次。
   - LLM 可调用自由球算法：DeepSeek 1017 / DeepSeek 1214 / GPT-6.1 / MiniMax M3.1 C++；C++ 返回坐标后由 LLM 确认应用。
+  - 本地 AI 自由球按难度分派：休闲/标准用 DeepSeek 1017；中档用 DeepSeek 1214；专家用 MiniMax M3.1 C++；极限及以上用 GPT-6.1。
   - LLM 可调用 GPT6.3 C++ 出杆沙箱；究极每局5次、破限2次、极限1次；成功推演才扣普通沙箱和每局 C++ 次数。LLM 工具调用不自动降级。
   - 内置 C++ 算法（WASM）：DeepSeek 2.7 high/low、MiniMax 2.7 low、Doubao 2.7、HY4 2.7、MiMo 2.7 low、STEP5 2.7 low、GLM 5.4 low、GPT-6.3 Astra 2.7 low；Qwen-C++ 1.0（旧版保留）。
   - PeerJS / 蓝牙 / 同 WiFi / 安卓热点。
@@ -103,7 +104,7 @@ tools/
 产物：
 
 ```text
-dist/一杆清台-v2.8.1.apk
+dist/一杆清台-v2.8.2.apk
 ```
 
 脚本默认使用：
