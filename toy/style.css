@@ -813,7 +813,7 @@ body.replay-mode .replay-top{flex:0 0 auto}
   .seat-row > .select-wrap:nth-of-type(2) { flex:0 0 58px }
 }
 /* 类型按钮按内容宽度，不抢空间 —— 它上面写的是「玩家 / 本地算法 /
- * DeepSeek-C++ 2.0」这类短词，撑满整行会把两个选择器挤没。 */
+ * GPT-6.3 Astra-C++ 2.7 low」这类短词，撑满整行会把两个选择器挤没。 */
 .seat-row .seat-type-btn { flex:0 1 auto; min-width:44px; max-width:96px }
 .seat-row select:disabled{opacity:.42}
 @media (max-height:340px){
@@ -1709,3 +1709,6 @@ html [hidden] {
 .replay-cost-line.danger{color:#ff6262}
 .replay-cost-line.cold{color:#7fd8ff}
 @media (max-width:620px){.replay-costs{font-size:7.5px;right:5px;bottom:6px;padding:4px 7px}}
+/* v2.7.8：C++ 算法与本模式不兼容时，开始按钮压暗（与上游一致） */
+.primary.incompatible{background:linear-gradient(135deg,#5d665f,#3d4640);color:#a9b5ad;border:1px solid rgba(255,255,255,.08);box-shadow:none;filter:grayscale(1)}
+.primary.incompatible:active{filter:grayscale(1);transform:none}

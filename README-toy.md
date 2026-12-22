@@ -32,7 +32,6 @@ toy/
 ├── toy-llm.js            # 平台托管 LLM 调用封装
 ├── toy-points.js         # 金币 / 积分 / 签到
 ├── toy-quota.js          # 配额：局数、思考档位、沙箱次数
-├── toy-gate.js           # 功能封条（不可用功能提示与解锁指引）
 ├── toy-owner.js          # 作者模式（作者本人跳过限制）
 ├── toy-orient.js         # 横竖屏切换
 ├── toy-container.js      # 容器状态（安全区、视口）
@@ -44,15 +43,17 @@ toy/
 ├── toy-marbles.js        # 打弹子
 ├── toy-netsync.js        # 联机同步
 ├── toy-crypto.js         # 加密封装
-├── bots/                 # C++ 算法（Emscripten 编译产物）
-│   ├── deepseek.js       # DeepSeek-C++ 2.0
-│   ├── ds2.js            # DeepSeek-C++ 2.1
-│   ├── minimax.js        # MiniMax-C++ 2.0
-│   ├── qwen.js/.wasm     # Qwen-C++ 1.0
-│   ├── mimo.js           # Mimo-C++ 2.0
-│   ├── doubao.js         # Doubao-C++ 2.0
-│   ├── hy4.js            # HY4-C++ Max
-│   └── stepfun2.js       # StepFun-C++ 2.1
+├── bots/                 # C++ 算法（Emscripten 编译产物，上游 2.7.8）
+│   ├── deepseek.js       # DeepSeek-C++ 2.7 high
+│   ├── deepseek-low.js   # DeepSeek-C++ 2.7 low
+│   ├── minimax.js        # MiniMax-C++ 2.7 low
+│   ├── qwen.js           # Qwen-C++ 1.0
+│   ├── doubao.js         # Doubao-C++ 2.7
+│   ├── hy4.js            # HY4-C++ 2.7
+│   ├── mimo.js           # MiMo-C++ 2.7 low
+│   ├── step5.js          # STEP5-C++ 2.7 low
+│   ├── glm.js            # GLM-C++ 5.4 low
+│   └── gpt-astra.js      # GPT-6.3 Astra-C++ 2.7 low
 ├── avatars/              # 模型头像（webp）
 └── fonts/                # 霞鹜文楷 woff2
 ```
@@ -93,6 +94,19 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 ```
 
 导出名必须和 `game.js` 里 `WASM_BOTS` 表的 `factory` 字段一致。
+
+## 上游同步
+
+本分支基于上游 **v2.7.0**，已同步到 **v2.7.8**：
+
+- C++ 算法：`WASM_BOTS` 扩到 10 个（新增 GLM-C++ 5.4 low、GPT-6.3 Astra-C++ 2.7 low；DeepSeek 分 high / low）
+- 座位：切换玩法保留座位设置；选择器选中后立即写回 `S.seats`
+- 兼容性：`CPP_SUPPORTED_MODES` + 开始按钮 `.incompatible` 状态
+- 自由球：所有 AI 先选白球位置；C++ 只返回角度时也能结束摆球阶段
+- 无效角度兜底：C++ 角度未命中合法候选时改用 `cands[0]`
+- `APP_VERSION` → `2.7.8`
+
+Toy 版比上游多三球 / 六球，`CPP_SUPPORTED_MODES` 一并包含这两个模式。
 
 ## 平台限制
 

@@ -218,8 +218,10 @@ const OFFICIAL_PRICES = {
      · bot-mimo      → avatars/mimo.webp
      · bot-doubao    → avatars/doubao.webp
      · bot-hy4       → 无对应图片，回落到文字头像 HY
-     · bot-stepfun2  → avatars/stepfun.webp
-     · bot-deepseek2 → avatars/deepseek.webp
+     · bot-deepseek-low → avatars/deepseek.webp
+     · bot-step5     → avatars/stepfun.webp
+     · bot-glm       → avatars/glm.webp
+     · bot-gpt-astra → avatars/gpt.webp
      · ai (LLM)      → 按 provider/model/name 匹配
    找不到图片时统一用 avatarTextForSeat() 的文字缩写。
    ============================================================ */
@@ -260,13 +262,14 @@ function avatarForProvider(provider, model, name) {
 function avatarForSeat(seat) {
   if (!seat) return '';
   if (seat.type === 'local') return 'avatars/local.webp';
-  if (seat.type === 'bot-deepseek') return 'avatars/deepseek.webp';
+  if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low') return 'avatars/deepseek.webp';
   if (seat.type === 'bot-qwen') return 'avatars/qwen.webp';
   if (seat.type === 'bot-minimax') return 'avatars/minimax.webp';
   if (seat.type === 'bot-doubao') return 'avatars/doubao.webp';
   if (seat.type === 'bot-mimo') return 'avatars/mimo.webp';
-  if (seat.type === 'bot-stepfun2') return 'avatars/stepfun.webp';
-  if (seat.type === 'bot-deepseek2') return 'avatars/deepseek.webp';
+  if (seat.type === 'bot-step5') return 'avatars/stepfun.webp';
+  if (seat.type === 'bot-glm') return 'avatars/glm.webp';
+  if (seat.type === 'bot-gpt-astra') return 'avatars/gpt.webp';
   /* HY4 没有专属头像，回落到 avatarTextForSeat() 的 'HY' */
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
@@ -279,14 +282,15 @@ function avatarTextForSeat(seat) {
   if (seat.type === 'human') return '你';
   if (seat.type === 'local') return 'AI';
   if (seat.type === 'custom') return 'C++';
-  if (seat.type === 'bot-deepseek') return 'DS';
+  if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low') return 'DS';
   if (seat.type === 'bot-minimax') return 'MM';
   if (seat.type === 'bot-qwen') return 'QW';
   if (seat.type === 'bot-mimo') return 'MI';
   if (seat.type === 'bot-doubao') return 'DB';
   if (seat.type === 'bot-hy4') return 'HY';
-  if (seat.type === 'bot-stepfun2') return 'S2';
-  if (seat.type === 'bot-deepseek2') return 'D2';
+  if (seat.type === 'bot-step5') return 'S5';
+  if (seat.type === 'bot-glm') return 'GL';
+  if (seat.type === 'bot-gpt-astra') return 'G6';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (!p) return 'LLM';
@@ -309,7 +313,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '1.5.11.110';
+const TOY_VERSION = '1.5.11.111';
 const BASE_APK_VERSION = '1.5.11';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -600,15 +604,20 @@ function seatDifficulty(player = G.current) {
  * deepseek / minimax 升到 2.0（来源 AI-cpp-beating2.7 分支），
  * qwen 仍是 1.0 —— 上游 2.7 分支没有千问的新版本，保留旧的。
  * 三者接口一致，都导出 yigan_decide。 */
+/* C++ 算法能处理的所有玩法。Toy 版比上游多了三球 / 六球，
+ * 这两种和九球同源（按号码顺序打），算法照常工作，一并列入。 */
+const CPP_SUPPORTED_MODES = ['8ball', '9ball', '10ball', '3ball', '6ball', 'rotation', 'snooker', 'snooker6'];
 const WASM_BOTS = {
-  deepseek: { name: 'DeepSeek-C++ 2.0', factory: 'createDeepseekBot' },
-  minimax: { name: 'MiniMax-C++ 2.0', factory: 'createMinimaxBot' },
-  qwen: { name: 'Qwen-C++ 1.0', factory: 'createQwenBot' },
-  mimo: { name: 'Mimo-C++ 2.0', factory: 'createMimoBot' },
-  doubao: { name: 'Doubao-C++ 2.0', factory: 'createDoubaoBot' },
-  hy4: { name: 'HY4-C++ Max', factory: 'createHy4Bot' },
-  stepfun2: { name: 'StepFun-C++ 2.1', factory: 'createStepfun2Bot' },
-  deepseek2: { name: 'DeepSeek-C++ 2.1', factory: 'createDeepseek2Bot' },
+  deepseek: { name: 'DeepSeek-C++ 2.7 high', factory: 'createDeepseekHighBot', modes: CPP_SUPPORTED_MODES },
+  'deepseek-low': { name: 'DeepSeek-C++ 2.7 low', factory: 'createDeepseekLowBot', modes: CPP_SUPPORTED_MODES },
+  minimax: { name: 'MiniMax-C++ 2.7 low', factory: 'createMinimaxBot', modes: CPP_SUPPORTED_MODES },
+  qwen: { name: 'Qwen-C++ 1.0', factory: 'createQwenBot', modes: CPP_SUPPORTED_MODES },
+  doubao: { name: 'Doubao-C++ 2.7', factory: 'createDoubaoBot', modes: CPP_SUPPORTED_MODES },
+  hy4: { name: 'HY4-C++ 2.7', factory: 'createHy4Bot', modes: CPP_SUPPORTED_MODES },
+  mimo: { name: 'MiMo-C++ 2.7 low', factory: 'createMimoBot', modes: CPP_SUPPORTED_MODES },
+  step5: { name: 'STEP5-C++ 2.7 low', factory: 'createStep5Bot', modes: CPP_SUPPORTED_MODES },
+  glm: { name: 'GLM-C++ 5.4 low', factory: 'createGlmBot', modes: CPP_SUPPORTED_MODES },
+  'gpt-astra': { name: 'GPT-6.3 Astra-C++ 2.7 low', factory: 'createGptAstraBot', modes: CPP_SUPPORTED_MODES },
 };
 const BOT_MODULES = {};
 
@@ -3465,8 +3474,12 @@ async function askWasmBotWithSandbox(cands, kind) {
     res = normalizeDecision(res);
     reason = res.reason || reason;
     replayRecordAi({ type: 'decision', call: call + 1, sandbox: { used, limit, remaining: Math.max(0, limit - used) }, angle: res.angle, power: res.power, id: res.id, try: res.try, reason: res.reason || '' });
-    const proposal = resolveModelProposal(res, cands);
-    if (!proposal) { feedback.push({ call: call + 1, error: '返回的角度/候选不合法', sandbox }); continue; }
+    let proposal = resolveModelProposal(res, cands);
+    if (!proposal && cands.length) {
+      proposal = { ...cands[0] };
+      reason = (reason ? reason + ' · ' : '') + 'C++角度未命中合法目标，改用候选';
+    }
+    if (!proposal) throw new Error(cfg.name + ' 没有给出合法击球');
     best = proposal;
     const trySandbox = res.try ?? res.sandbox ?? res.simulate;
     if (!trySandbox) return { chosen: proposal, simulations: feedback, reason, sandboxUsed: used };
@@ -3507,8 +3520,12 @@ async function askCustomAlgoWithSandbox(cands) {
     if (!res || res.error) throw new Error('自定义算法错误：' + ((res && res.error) || '未知'));
     reason = res.reason || reason;
     replayRecordAi({ type: 'decision', call: call + 1, sandbox: { used, limit, remaining: Math.max(0, limit - used) }, angle: res.angle, power: res.power, id: res.id, try: res.try, reason: res.reason || '' });
-    const proposal = resolveModelProposal(res, cands);
-    if (!proposal) { feedback.push({ call: call + 1, error: '返回的角度/候选不合法', sandbox }); continue; }
+    let proposal = resolveModelProposal(res, cands);
+    if (!proposal && cands.length) {
+      proposal = { ...cands[0] };
+      reason = (reason ? reason + ' · ' : '') + 'C++角度未命中合法目标，改用候选';
+    }
+    if (!proposal) throw new Error('自定义算法没有给出合法击球');
     best = proposal;
     const trySandbox = res.try ?? res.sandbox ?? res.simulate;
     if (!trySandbox) return { chosen: proposal, simulations: feedback, reason, sandboxUsed: used };
@@ -3543,8 +3560,16 @@ async function aiTakeShot(token) {
     const seatType = currentSeat() ? currentSeat().type : '';
     const customSeat = seatType === 'custom';
     const botKind = botKindFromType(seatType);
-    if (wasInHand) { if (!customSeat && !botKind) chooseAiCuePosition(); G.freeBallPlaced = true; }
-    let cands = wasInHand ? buildBallInHandCandidates() : buildCandidates();
+    /* 所有 AI 都先确定一个合法白球位置，再让算法计算角度/候选；
+     * 只返回角度的 C++ 算法如果沿用旧的摆球位置，会连续犯规或直接被判非法。 */
+    if (wasInHand) { chooseAiCuePosition(); G.freeBallPlaced = true; }
+    let cands;
+    if (wasInHand && seatType === 'local') {
+      /* 本地 AI 先用已选好的白球位置重建候选，避免再次使用带 cue 的摆球候选后卡在摆球阶段。 */
+      cands = buildCandidates();
+    } else {
+      cands = wasInHand ? buildBallInHandCandidates() : buildCandidates();
+    }
     if (!cands.length) cands = safetyCandidates(cueBall());
     if (!cands.length) {
       /* 连安全球都构造不出来（残局球位极端）。
@@ -3673,6 +3698,14 @@ async function aiTakeShot(token) {
     if (!chosen) { endGame(0, '对手认输'); return; }
     if (token !== aiToken || !G) return;
     applyCandidateCue(chosen);
+    /* C++/WASM 算法可能只返回角度而不返回带 cue 的候选；自由球时仍需结束摆球阶段，否则永远不击球。 */
+    if (wasInHand && G.phase === 'ballInHand') {
+      const cue = cueBall();
+      if (cue) G.lastValidCue = { x: cue.x, y: cue.y };
+      G.ballInHand = false;
+      G.freeBallDrag = false;
+      G.phase = 'aim';
+    }
     G.freeBallPlaced = false;
     G.aimAngle = chosen.angle;
     G.fineDelta = 0;
@@ -3700,7 +3733,11 @@ async function aiTakeShot(token) {
         return;
       }
     }
-    if (G.phase !== 'aim') return;
+    if (G.phase !== 'aim' || G.ballInHand) {
+      G.aiThinking = false;
+      updateHUD();
+      return;
+    }
     G.aiThinking = false;
     G.aiRetry = 0;
     shoot(true);
@@ -7461,7 +7498,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.7.0';
+const APP_VERSION = '2.7.8';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -8644,7 +8681,7 @@ function showWelcome() {
 }
 
 function seatTypeOptions(index) {
-  const opts = [['human', '玩家'], ['local', '本地算法'], ['bot-deepseek', 'DeepSeek-C++ 2.0'], ['bot-minimax', 'MiniMax-C++ 2.0'], ['bot-qwen', 'Qwen-C++ 1.0'], ['bot-mimo', 'Mimo-C++ 2.0'], ['bot-doubao', 'Doubao-C++ 2.0'], ['bot-hy4', 'HY4-C++ Max'], ['bot-stepfun2', 'StepFun-C++ 2.1'], ['bot-deepseek2', 'DeepSeek-C++ 2.1']];
+  const opts = [['human', '玩家'], ['local', '本地算法'], ...Object.entries(WASM_BOTS).map(([k, v]) => ['bot-' + k, v.name])];
   if (S.customAlgoLoaded) opts.push(['custom', '外部 C++ .so']);
   /* 官方模型必须出现在这里，否则 <select> 没有 ai:official 这个 option，
    * 赋值时浏览器回退到第一个选项（玩家），表现为「选官方 LLM 却变成玩家 2」。 */
@@ -8839,7 +8876,9 @@ function seatPickerGroups(index) {
       sealHint: '需要安装安卓 App 版',
     },
   ];
-  if (S.customAlgoLoaded) builtins.splice(4, 0, { value: 'custom', name: '外部 C++ .so', sub: S.customAlgoName || '已载入' });
+  /* 插到「敬请期待」之前 —— 写死下标 4 会在 bot 变多后插进列表中间 */
+  const moreIndex = builtins.findIndex((x) => x.value === '__more__');
+  if (S.customAlgoLoaded) builtins.splice(moreIndex < 0 ? builtins.length : moreIndex, 0, { value: 'custom', name: '外部 C++ .so', sub: S.customAlgoName || '已载入' });
   groups.push({ title: '内置算法', items: builtins });
 
   /* 官方托管模型：走平台 AI 接口，费用由作者厂商账户承担。
@@ -8910,10 +8949,28 @@ function openSeatTypePicker(index) {
     b.addEventListener('click', () => {
       const v = b.dataset.seatValue;
       if (v === '__compile__') { closeModal('seatTypeModal'); pickCustomAlgo(); return; }
-      $('#seat' + SEAT_TYPE_PICK_INDEX + 'Type').value = v;
+      const idx = SEAT_TYPE_PICK_INDEX;
+      const prevSeats = readSeatsFromUI();
+      const prevType = prevSeats[idx] ? prevSeats[idx].type : null;
+      $('#seat' + idx + 'Type').value = v;
+      /* 选完立刻写回 S.seats，否则切玩法 / 重开时座位会丢 */
+      S.seats = readSeatsFromUI();
+      if (S.seats[idx] && S.seats[idx].type === 'ai' && prevType !== 'ai') {
+        S.seats[idx].thinkLevel = 'low';
+        const thinkEl = $('#seat' + idx + 'Think');
+        if (thinkEl) thinkEl.value = 'low';
+      } else if (S.seats[idx] && S.seats[idx].type !== 'ai') {
+        S.seats[idx].thinkLevel = 'none';
+        const thinkEl = $('#seat' + idx + 'Think');
+        if (thinkEl) thinkEl.value = 'none';
+      }
+      S.opponent = seatsOpponent(S.seats);
+      S.difficulty = S.seats[1].difficulty || S.difficulty;
       syncSeatControls();
-      updateSeatTypeButton(SEAT_TYPE_PICK_INDEX);
+      updateSeatTypeButton(idx);
       updateSeatNote();
+      updateStartButtons();
+      saveSettings();
       closeModal('seatTypeModal');
     });
   });
@@ -9027,14 +9084,45 @@ function refreshCustomAlgoStatus() {
   syncCustomAlgoOptions();
 }
 
+function isCppSeat(seat) {
+  if (!seat) return false;
+  return seat.type === 'custom' || String(seat.type).startsWith('bot-');
+}
+
+function cppModeIncompatible(seat) {
+  if (!isCppSeat(seat)) return false;
+  if (seat.type === 'custom') return !CPP_SUPPORTED_MODES.includes(S.mode);
+  const kind = String(seat.type).slice(4);
+  const cfg = WASM_BOTS[kind];
+  const modes = (cfg && cfg.modes) ? cfg.modes : CPP_SUPPORTED_MODES;
+  return !modes.includes(S.mode);
+}
+
+function hasIncompatibleCpp() {
+  return (S.seats || []).some((seat) => cppModeIncompatible(seat));
+}
+
+function updateStartButtons() {
+  const conflict = hasIncompatibleCpp();
+  ['#startGame', '#moreStart'].forEach((sel) => {
+    const btn = $(sel);
+    if (!btn) return;
+    btn.classList.toggle('incompatible', conflict);
+    btn.setAttribute('aria-disabled', conflict ? 'true' : 'false');
+    btn.title = conflict ? 'C++不兼容本模式' : '';
+  });
+}
+
 function updateWelcome() {
   $$('.mode-seg button').forEach((b) => b.classList.toggle('active', b.dataset.mode === S.mode));
   renderSeatSelectors();
   updateSeatNote();
+  updateStartButtons();
 }
 
 function startGame() {
   S.seats = readSeatsFromUI().map((seat) => seat.type === 'lan' ? { ...seat, type: 'human' } : seat);
+  if (hasIncompatibleCpp()) { showToast('c++不兼容本模式', true); return; }
   if (S.seats.some((seat) => seat.type === 'custom') && !S.customAlgoLoaded) { showToast('请先在设置中载入 C++ .so', true); return; }
   S.opponent = seatsOpponent(S.seats);
   S.difficulty = S.seats[1].difficulty || S.difficulty;
@@ -9606,6 +9694,7 @@ function bindEvents() {
   });
 
   $$('.mode-seg button').forEach((b) => b.addEventListener('click', () => {
+    S.seats = readSeatsFromUI();
     S.mode = b.dataset.mode;
     updateWelcome();
   }));
@@ -9633,6 +9722,7 @@ function bindEvents() {
         S.difficulty = S.seats[1].difficulty || S.difficulty;
         syncSeatControls();
         updateSeatNote();
+        updateStartButtons();
         saveSettings();
       });
     });
