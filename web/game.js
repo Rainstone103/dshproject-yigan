@@ -2930,7 +2930,7 @@ async function askWasmBotWithSandbox(cands, kind) {
     reason = res.reason || reason;
     replayRecordAi({ type: 'decision', call: call + 1, sandbox: { used, limit, remaining: Math.max(0, limit - used) }, angle: res.angle, power: res.power, id: res.id, try: res.try, reason: res.reason || '' });
     const proposal = resolveModelProposal(res, cands);
-    if (!proposal) { feedback.push({ call: call + 1, error: '返回的角度/候选不合法', sandbox }); continue; }
+    if (!proposal) throw new Error(cfg.name + ' 没有给出合法击球');
     best = proposal;
     const trySandbox = res.try ?? res.sandbox ?? res.simulate;
     if (!trySandbox) return { chosen: proposal, simulations: feedback, reason, sandboxUsed: used };
@@ -2974,7 +2974,7 @@ async function askCustomAlgoWithSandbox(cands) {
     reason = res.reason || reason;
     replayRecordAi({ type: 'decision', call: call + 1, sandbox: { used, limit, remaining: Math.max(0, limit - used) }, angle: res.angle, power: res.power, id: res.id, try: res.try, reason: res.reason || '' });
     const proposal = resolveModelProposal(res, cands);
-    if (!proposal) { feedback.push({ call: call + 1, error: '返回的角度/候选不合法', sandbox }); continue; }
+    if (!proposal) throw new Error('自定义算法没有给出合法击球');
     best = proposal;
     const trySandbox = res.try ?? res.sandbox ?? res.simulate;
     if (!trySandbox) return { chosen: proposal, simulations: feedback, reason, sandboxUsed: used };
@@ -3001,8 +3001,16 @@ async function aiTakeShot(token) {
     const seatType = currentSeat() ? currentSeat().type : '';
     const customSeat = seatType === 'custom';
     const botKind = botKindFromType(seatType);
-    if (wasInHand) { if (!customSeat && !botKind) chooseAiCuePosition(); G.freeBallPlaced = true; }
-    let cands = wasInHand ? buildBallInHandCandidates() : buildCandidates();
+    // 所有 AI 都先确定一个合法白球位置，再让算法计算角度/候选；
+    // 只返回角度的 C++ 算法如果沿用旧的摆球位置，会连续犯规或直接被判非法。
+    if (wasInHand) { chooseAiCuePosition(); G.freeBallPlaced = true; }
+    let cands;
+    if (wasInHand && seatType === 'local') {
+      // 本地 AI 先用已选好的白球位置重建候选，避免再次使用带 cue 的摆球候选后卡在摆球阶段。
+      cands = buildCandidates();
+    } else {
+      cands = wasInHand ? buildBallInHandCandidates() : buildCandidates();
+    }
     if (!cands.length) cands = safetyCandidates(cueBall());
     if (!cands.length) {
       showToast('AI 没有找到合法球路，尝试解球', true);
@@ -7468,7 +7476,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.7.4';
+const APP_VERSION = '2.7.6';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
