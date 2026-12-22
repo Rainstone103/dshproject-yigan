@@ -126,7 +126,7 @@ game = game.replace(
 );
 
 /* ---------- 5. 测试钩子导出 ---------- */
-const EXPORT_ANCHOR = '  buildBallInHandCandidates, ballInHandPlacements, chooseAiCuePosition, applyCandidateCue, stateForModel, recordApiFailure, apiConnCount, apiRespCount, apiFailureError,';
+const EXPORT_ANCHOR = '  buildBallInHandCandidates, ballInHandPlacements, chooseAiCuePosition, applyCandidateCue, stateForModel, parseModelChoice, runFreeballTool, runCppShotTool, applyFreeballToolPosition, freeballToolState, recordApiFailure, apiConnCount, apiRespCount, apiFailureError,';
 if (!game.includes(EXPORT_ANCHOR)) throw new Error('未找到导出锚点');
 const exportBlock = [
   '  CAPS, PROTOCOLS, PLATFORM, protocolSupported, protocolReason, adapterHint, exeAdapters, platformTag,',

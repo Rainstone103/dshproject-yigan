@@ -1129,3 +1129,5 @@ body{font-family:system-ui,"Noto Sans SC","Roboto",sans-serif;color:var(--md-on-
 .replay-cost-line.danger{color:#ff6262}
 .replay-cost-line.cold{color:#7fd8ff}
 @media (max-width:620px){.replay-costs{font-size:7.5px;right:5px;bottom:6px;padding:4px 7px}}
+.primary.incompatible{background:linear-gradient(135deg,#5d665f,#3d4640);color:#a9b5ad;border:1px solid rgba(255,255,255,.08);box-shadow:none;filter:grayscale(1)}
+.primary.incompatible:active{filter:grayscale(1);transform:none}
