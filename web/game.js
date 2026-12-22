@@ -222,6 +222,8 @@ function avatarForSeat(seat) {
   if (seat.type === 'bot-doubao') return 'avatars/doubao.png';
   if (seat.type === 'bot-mimo') return 'avatars/mimo.png';
   if (seat.type === 'bot-step5') return 'avatars/stepfun.png';
+  if (seat.type === 'bot-glm') return 'avatars/glm.png';
+  if (seat.type === 'bot-gpt-astra') return 'avatars/gpt.png';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (p) return avatarForProvider(p.provider, p.model, p.name);
@@ -240,6 +242,8 @@ function avatarTextForSeat(seat) {
   if (seat.type === 'bot-hy4') return 'HY';
   if (seat.type === 'bot-mimo') return 'MI';
   if (seat.type === 'bot-step5') return 'S5';
+  if (seat.type === 'bot-glm') return 'GL';
+  if (seat.type === 'bot-gpt-astra') return 'G6';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (!p) return 'LLM';
@@ -456,6 +460,8 @@ const WASM_BOTS = {
   hy4: { name: 'HY4-C++ 2.7', factory: 'createHy4Bot' },
   mimo: { name: 'MiMo-C++ 2.7 low', factory: 'createMimoBot' },
   step5: { name: 'STEP5-C++ 2.7 low', factory: 'createStep5Bot' },
+  glm: { name: 'GLM-C++ 5.4 low', factory: 'createGlmBot' },
+  'gpt-astra': { name: 'GPT-6.3 Astra-C++ 2.7 low', factory: 'createGptAstraBot' },
 };
 const BOT_MODULES = {};
 
@@ -7450,7 +7456,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.7.2';
+const APP_VERSION = '2.7.3';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
