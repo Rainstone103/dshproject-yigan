@@ -269,7 +269,7 @@ function avatarForSeat(seat) {
   if (seat.type === 'bot-mimo') return 'avatars/mimo.webp';
   if (seat.type === 'bot-step5') return 'avatars/stepfun.webp';
   if (seat.type === 'bot-glm') return 'avatars/glm.webp';
-  if (seat.type === 'bot-gpt-astra') return 'avatars/gpt.webp';
+  if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new') return 'avatars/gpt.webp';
   /* HY4 没有专属头像，回落到 avatarTextForSeat() 的 'HY' */
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
@@ -290,7 +290,7 @@ function avatarTextForSeat(seat) {
   if (seat.type === 'bot-hy4') return 'HY';
   if (seat.type === 'bot-step5') return 'S5';
   if (seat.type === 'bot-glm') return 'GL';
-  if (seat.type === 'bot-gpt-astra') return 'G6';
+  if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new') return 'G6';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (!p) return 'LLM';
@@ -313,7 +313,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '1.5.11.111';
+const TOY_VERSION = '1.5.11.112';
 const BASE_APK_VERSION = '1.5.11';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -618,6 +618,8 @@ const WASM_BOTS = {
   step5: { name: 'STEP5-C++ 2.7 low', factory: 'createStep5Bot', modes: CPP_SUPPORTED_MODES },
   glm: { name: 'GLM-C++ 5.4 low', factory: 'createGlmBot', modes: CPP_SUPPORTED_MODES },
   'gpt-astra': { name: 'GPT-6.3 Astra-C++ 2.7 low', factory: 'createGptAstraBot', modes: CPP_SUPPORTED_MODES },
+  'gpt-astra-new': { name: 'GPT-6.3 Astra-C++ 2.7 low 兜底', factory: 'createGptAstraNewBot', modes: CPP_SUPPORTED_MODES, hidden: true },
+  'freeball-minimax': { name: 'MiniMax M3.1-C++ 自由球', factory: 'createFreeballMinimaxBot', modes: CPP_SUPPORTED_MODES, hidden: true },
 };
 const BOT_MODULES = {};
 
@@ -649,6 +651,20 @@ function setAiSandboxUsedFor(n, player = G.current) {
   if (!G) return;
   if (Array.isArray(G.aiSandboxUsed)) G.aiSandboxUsed[player] = n;
   else G.aiSandboxUsed = n;
+}
+
+const CPP_SANDBOX_BY_DIFFICULTY = { exhard: 1 };
+function cppSandboxLimit() {
+  if (!G || isLanGame()) return 0;
+  return CPP_SANDBOX_BY_DIFFICULTY[seatDifficulty()] || 0;
+}
+function cppSandboxUsedFor(player = G.current) {
+  return G && Array.isArray(G.cppSandboxUsed) ? (G.cppSandboxUsed[player] || 0) : 0;
+}
+function setCppSandboxUsedFor(n, player = G.current) {
+  if (!G) return;
+  if (!Array.isArray(G.cppSandboxUsed)) G.cppSandboxUsed = [0, 0];
+  G.cppSandboxUsed[player] = n;
 }
 
 function apiConnCount(player = G.current) {
@@ -1120,6 +1136,7 @@ function newGame(opts = {}) {
     aiThinkLimit: AI_THINK_OVERRIDE,
     aiShotThinkLimit: AI_SHOT_LIMIT_OVERRIDE,
     aiSandboxUsed: [0, 0],
+    cppSandboxUsed: [0, 0],
     playerSandboxUsed: [0, 0],
     playerSandboxShotUsed: [0, 0],
     apiConnFailures: [0, 0],
@@ -2865,37 +2882,57 @@ function chooseLocalShot(cands) {
   return pick;
 }
 
-/* 自由球摆位按难度分派 + 失败逐级降级：
- *   休闲 / 标准     → 原版（DeepSeek V4.1 Flash 1017）
- *   中档           → 1214 版（全台网格扫描）
- *   专家 / 极限     → GPT-6.1 版（切角采样）
- * 上级算法出错/结果不合法时用下级算法；1017 不可用时再问一次 GPT；
+/* 自由球摆位按难度分派（同步 APK 2.8.2 工具链；本项目档位映射）：
+ *   休闲 / 标准     → DeepSeek 1017 原版
+ *   中档           → DeepSeek 1214（全台网格扫描）
+ *   专家           → MiniMax M3.1 C++（freeball-minimax）
+ *   极限           → GPT-6.1（切角采样）
+ * 上级算法出错/结果不合法时用下级算法；本地算法（1017）不可用时再问一次 GPT；
  * 仍不可用则在球台中央区域（离边缘 ≥ 1/6 台宽）随机选一个合法位置。 */
-function chooseAiCuePosition() {
+async function chooseAiCuePosition() {
   const cue = cueBall();
-  if (!cue) return;
+  if (!cue) return false;
   const diff = seatDifficulty(G.current);
+  const original = () => { const p = ballInHandPlacements(1)[0]; return p ? { x: p.x, y: p.y } : null; };
+  const middle = () => { const p = ballInHandPlacementsMiddle(1)[0]; return p ? { x: p.x, y: p.y } : null; };
+  const gpt = () => { const p = ballInHandPlacementsGpt(1)[0]; return p ? { x: p.x, y: p.y } : null; };
+  const minimax = async () => {
+    const cands = buildBallInHandCandidates();
+    if (!cands.length) throw new Error('没有自由球候选');
+    const pos = await runFreeballTool('minimax31', cands, [], null);
+    return { x: pos.x, y: pos.y };
+  };
   const steps = [];
-  if (diff === 'exhard' || diff === 'master') steps.push(['gpt', findAiCuePositionGpt]);
-  if (diff === 'middle' || diff === 'master' || diff === 'exhard') steps.push(['middle', findAiCuePositionMiddle]);
-  steps.push(['original', findAiCuePositionOriginal]);
-  steps.push(['gpt-retry', findAiCuePositionGpt]);
-  steps.push(['random-center', function () { return randomCenterCuePosition(cue); }]);
+  if (diff === 'exhard') steps.push(['gpt', gpt]);
+  if (diff === 'master' || diff === 'exhard') steps.push(['minimax', minimax]);
+  if (diff === 'middle' || diff === 'master' || diff === 'exhard') steps.push(['middle', middle]);
+  steps.push(['original', original]);
+  steps.push(['gpt-retry', gpt]);
+  steps.push(['random-center', () => randomCenterCuePosition(cue)]);
 
   let best = null, via = '';
   for (const [name, fn] of steps) {
     let pos = null;
-    try { pos = fn(); } catch (e) { pos = null; }
+    try { pos = await fn(); } catch (e) { pos = null; }
     if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && validCuePosition(pos.x, pos.y, cue)) {
       best = pos; via = name; break;
     }
   }
+  if (!best) {
+    const fallback = G.mode === 'snooker'
+      ? { x: TABLE.x + TABLE.w * 0.22, y: TABLE.y + TABLE.h * 0.58 }
+      : { x: TABLE.x + TABLE.w * 0.3, y: TABLE.y + TABLE.h * 0.5 };
+    const pos = findFreeSpot(fallback.x, fallback.y, G.R, cue);
+    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && validCuePosition(pos.x, pos.y, cue)) { best = pos; via = 'fallback'; }
+  }
   if (!best) throw new Error('自由球找不到合法摆放位置');
   const tag = via === 'gpt' || via === 'gpt-retry' ? '（GPT-6.1）'
-    : via === 'middle' ? '（中档）' : via === 'random-center' ? '（中央随机）' : '';
+    : via === 'minimax' ? '（MiniMax M3.1 C++）'
+    : via === 'middle' ? '（DeepSeek 1214）'
+    : via === 'original' ? '（DeepSeek 1017）' : '（中央/兜底）';
   applyAiCuePosition(best, 'AI 选择自由球位置' + tag);
+  return true;
 }
-
 /* 中央区域随机合法点：离四边至少 1/6 台宽。 */
 function randomCenterCuePosition(cue) {
   const inset = TABLE.w / 6;
@@ -2914,55 +2951,6 @@ function randomCenterCuePosition(cue) {
   return null;
 }
 
-function findAnyLegalCuePosition(cue) {
-  for (let y = TABLE.y + G.R + 2; y <= TABLE.y + TABLE.h - G.R - 2; y += G.R) {
-    for (let x = TABLE.x + G.R + 2; x <= TABLE.x + TABLE.w - G.R - 2; x += G.R) {
-      if (validCuePosition(x, y, cue)) return { x, y };
-    }
-  }
-  return null;
-}
-
-/* 原版（1017）：幽灵球后方直线采样 [85,125,170,220]，失败时 findFreeSpot。 */
-function findAiCuePositionOriginal() {
-  const cue = cueBall();
-  if (!cue) return null;
-  const targets = legalTargets();
-  let best = null;
-  for (const t of targets) {
-    for (const p of POCKETS) {
-      if (Math.hypot(p.x - t.x, p.y - t.y) < 2 * G.R) continue;
-      const objDir = norm(p.x - t.x, p.y - t.y);
-      const ghost = { x: t.x - objDir.x * 2 * G.R, y: t.y - objDir.y * 2 * G.R };
-      for (const back of [85, 125, 170, 220]) {
-        const x = ghost.x - objDir.x * back;
-        const y = ghost.y - objDir.y * back;
-        if (!validCuePosition(x, y, cue)) continue;
-        const c = potCandidate(cue, t, p, { x, y });
-        if (c && (!best || c.score > best.score)) best = { x, y, score: c.score };
-      }
-    }
-  }
-  if (!best) {
-    const fallback = G.mode === 'snooker'
-      ? { x: TABLE.x + TABLE.w * 0.22, y: TABLE.y + TABLE.h * 0.58 }
-      : { x: TABLE.x + TABLE.w * 0.3, y: TABLE.y + TABLE.h * 0.5 };
-    const pos = findFreeSpot(fallback.x, fallback.y, G.R, cue);
-    if (validCuePosition(pos.x, pos.y, cue)) best = pos;
-  }
-  return best;
-}
-
-/* GPT-6.1 版（专家 / 极限）：切角采样。 */
-function findAiCuePositionGpt() {
-  return ballInHandPlacementsGpt(1)[0] || null;
-}
-
-/* 1214 版（中档）：全台网格粗扫 + 种子点细扫。 */
-function findAiCuePositionMiddle() {
-  return ballInHandPlacementsMiddle(1)[0] || null;
-}
-
 function applyAiCuePosition(pos, logText) {
   const cue = cueBall();
   if (!cue) return;
@@ -2978,23 +2966,7 @@ function applyAiCuePosition(pos, logText) {
 }
 
 function ballInHandPlacements(limit = 5) {
-  const diff = seatDifficulty(G.current);
-  const tiers = [];
-  if (diff === 'exhard' || diff === 'master') {
-    tiers.push(ballInHandPlacementsGpt, ballInHandPlacementsMiddle, ballInHandPlacementsOriginal);
-  } else if (diff === 'middle') {
-    tiers.push(ballInHandPlacementsMiddle, ballInHandPlacementsOriginal, ballInHandPlacementsGpt);
-  } else {
-    tiers.push(ballInHandPlacementsOriginal, ballInHandPlacementsGpt);
-  }
-  for (const fn of tiers) {
-    let list = [];
-    try { list = fn(limit) || []; } catch (e) { list = []; }
-    if (list.length) return list;
-  }
-  const cue = cueBall();
-  const rp = cue ? randomCenterCuePosition(cue) : null;
-  return rp ? [rp] : [];
+  return ballInHandPlacementsOriginal(limit);
 }
 
 /* 原版（1017）：幽灵球后方直线采样 [70,110,155,205,260]。 */
@@ -3059,10 +3031,12 @@ function ballInHandPlacementsGpt(limit = 5) {
   return pickDiversePlacements(found, limit);
 }
 
-/* 1214 版（中档）：与上面两版不同，不在幽灵球后取点，而是全台网格扫描。
- *   1. 以 2.6R 间距粗扫台面，每个合法点用 potCandidate 取最高分；
+/* 1214 版（中档）：不在幽灵球后取点，而是全台网格扫描。
+ *   1. 预筛幽灵球在台内的「目标球-袋口」组合，粗扫时不再重复算几何；
+ *      以 2.6R 间距粗扫台面，每个合法点用 potCandidate 取最高分；
  *   2. 取前 3 个种子点，周围 ±1 粗格内以 R 间距细扫；
- *   3. 全都找不到可进球点时，改找「能直线碰到合法球」的安全位置。 */
+ *   3. 再对当前前 2 个点做一轮 R/2 步长的局部细扫（收敛到更精确的击球点）；
+ *   4. 全都找不到可进球点时，改找「能直线碰到合法球」的安全位置。 */
 function ballInHandPlacementsMiddle(limit = 5) {
   const cue = cueBall();
   if (!cue) return [];
@@ -3072,34 +3046,50 @@ function ballInHandPlacementsMiddle(limit = 5) {
   const minX = TABLE.x + R + 2, maxX = TABLE.x + TABLE.w - R - 2;
   const minY = TABLE.y + R + 2, maxY = TABLE.y + TABLE.h - R - 2;
   const step = Math.max(24, R * 2.6);
-  const found = [];
-  const evalPos = (x, y) => {
-    let best = -Infinity;
-    for (const t of targets) {
-      for (const p of POCKETS) {
-        if (Math.hypot(p.x - t.x, p.y - t.y) < 2 * R) continue;
-        const c = potCandidate(cue, t, p, { x, y });
-        if (c && c.score > best) best = c.score;
-      }
-    }
-    return best;
-  };
-  for (let y = minY; y <= maxY; y += step) {
-    for (let x = minX; x <= maxX; x += step) {
-      if (!validCuePosition(x, y, cue)) continue;
-      const s = evalPos(x, y);
-      if (s > -Infinity) found.push({ x, y, score: s });
+  const lines = [];
+  for (const t of targets) {
+    for (const p of POCKETS) {
+      if (Math.hypot(p.x - t.x, p.y - t.y) < 2 * R) continue;
+      const objDir = norm(p.x - t.x, p.y - t.y);
+      const ghost = { x: t.x - objDir.x * 2 * R, y: t.y - objDir.y * 2 * R };
+      const margin = R + 1.5;
+      if (ghost.x < TABLE.x + margin || ghost.x > TABLE.x + TABLE.w - margin ||
+          ghost.y < TABLE.y + margin || ghost.y > TABLE.y + TABLE.h - margin) continue;
+      lines.push({ t, p });
     }
   }
-  const seeds = found.slice().sort((a, b) => b.score - a.score).slice(0, 3);
-  for (const seed of seeds) {
-    for (let dy = -step; dy <= step; dy += R) {
-      for (let dx = -step; dx <= step; dx += R) {
-        const x = seed.x + dx, y = seed.y + dy;
-        if (x < minX || x > maxX || y < minY || y > maxY) continue;
-        if (!validCuePosition(x, y, cue)) continue;
-        const s = evalPos(x, y);
-        if (s > -Infinity) found.push({ x, y, score: s });
+  const found = [];
+  if (lines.length) {
+    const evalPos = (x, y) => {
+      let best = -Infinity;
+      for (const L of lines) {
+        const c = potCandidate(cue, L.t, L.p, { x, y });
+        if (c && c.score > best) best = c.score;
+      }
+      return best;
+    };
+    const seen = new Set();
+    const add = (x, y) => {
+      if (x < minX || x > maxX || y < minY || y > maxY) return;
+      const key = Math.round(x * 10) + ',' + Math.round(y * 10);
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (!validCuePosition(x, y, cue)) return;
+      const score = evalPos(x, y);
+      if (score > -Infinity) found.push({ x, y, score });
+    };
+    for (let y = minY; y <= maxY; y += step) {
+      for (let x = minX; x <= maxX; x += step) add(x, y);
+    }
+    const topSeeds = (n) => found.slice().sort((a, b) => b.score - a.score).slice(0, n);
+    for (const seed of topSeeds(3)) {
+      for (let dy = -step; dy <= step; dy += R) {
+        for (let dx = -step; dx <= step; dx += R) add(seed.x + dx, seed.y + dy);
+      }
+    }
+    for (const seed of topSeeds(2)) {
+      for (let dy = -R; dy <= R; dy += R / 2) {
+        for (let dx = -R; dx <= R; dx += R / 2) add(seed.x + dx, seed.y + dy);
       }
     }
   }
@@ -3125,7 +3115,6 @@ function ballInHandPlacementsMiddle(limit = 5) {
   safe.sort((a, b) => b.score - a.score);
   return pickDiversePlacements(safe, limit);
 }
-
 function buildBallInHandCandidates() {
   const cue = cueBall();
   if (!cue) return [];
@@ -3134,6 +3123,7 @@ function buildBallInHandCandidates() {
   if (!placements.length) {
     const list = buildCandidates({ cue });
     for (const c of list) c.cue = { x: original.x, y: original.y };
+    list.forEach((c, i) => { if (!c.id) c.id = 'A' + (i + 1); });
     return list;
   }
   const all = [];
@@ -3346,14 +3336,16 @@ async function askModelWithSandbox(cands, profile = null, thinkLevel = null, api
   const limit = aiThinkRounds();
   const shotLimit = Math.max(0, Math.min(aiSandboxPerShot(), limit));
   const feedback = [];
+  let cppUsed = cppSandboxUsedFor(G.current);
+  let pendingFreeball = null;
   let shotUsed = 0;
   let used = aiSandboxUsedFor(G.current);
   let best = null;
   let reason = '';
   let warned = false;
-  const maxCalls = limit + 3;
+  const maxCalls = limit + 6;
   for (let call = 0; call < maxCalls; call++) {
-    const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) };
+    const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used), cppUsed, cppLimit: cppSandboxLimit(), cppRemaining: Math.max(0, cppSandboxLimit() - cppUsed) };
     let res;
     try {
       res = await askModel(cands, feedback, call, limit, sandbox, profile, thinkLevel, used, apiFailureLog);
@@ -3367,7 +3359,92 @@ async function askModelWithSandbox(cands, profile = null, thinkLevel = null, api
       if (best) return { chosen: best, simulations: feedback, reason, sandboxUsed: used };
       throw e;
     }
-    reason = res.reason || reason;
+    if (res.tool) {
+      replayRecordAi({ type: 'tool', call: call + 1, tool: res.tool, algo: res.algo || '', reason: res.reason || '' });
+      if (res.tool === 'freeball') {
+        if (!(G.ballInHand || G.freeBallPlaced)) {
+          feedback.push({ tool: 'freeball', algo: res.algo, error: '当前不是自由球', sandbox });
+          continue;
+        }
+        try {
+          const pos = await runFreeballTool(res.algo, cands, feedback, sandbox);
+          pendingFreeball = pos;
+          feedback.push({
+            tool: 'freeball', algo: pos.algo, label: pos.label,
+            cue: [Math.round(pos.x), Math.round(pos.y)], candidateId: pos.candidateId,
+            message: '自由球处理完成。返回 {"tool":"freeball_apply","accept":true} 直接应用该坐标，或 accept:false 放弃。',
+            sandbox,
+          });
+          addLog('LLM 调用自由球算法 ' + pos.label + '：(' + Math.round(pos.x) + ',' + Math.round(pos.y) + ')', true);
+        } catch (e) {
+          feedback.push({ tool: 'freeball', algo: res.algo, error: String(e && e.message || e), sandbox });
+        }
+        continue;
+      }
+      if (res.tool === 'freeball_apply') {
+        if (!pendingFreeball) {
+          feedback.push({ tool: 'freeball_apply', applied: false, error: '没有待应用的自由球结果', sandbox });
+          continue;
+        }
+        if (res.accept) {
+          const pos = pendingFreeball;
+          const ok = applyFreeballToolPosition(pos);
+          if (ok) {
+            feedback.push({
+              tool: 'freeball_apply', applied: true,
+              cue: [Math.round(pos.x), Math.round(pos.y)], label: pos.label,
+              message: '已应用 C++ 自由球坐标，请根据新的球场数据出杆。', sandbox,
+            });
+            try { const next = buildCandidates(); if (next.length) cands = next; } catch (e) {}
+            addLog('LLM 应用自由球坐标 (' + Math.round(pos.x) + ',' + Math.round(pos.y) + ')', true);
+          } else {
+            feedback.push({ tool: 'freeball_apply', applied: false, error: 'C++ 返回的坐标不合法', sandbox });
+          }
+        } else {
+          feedback.push({ tool: 'freeball_apply', applied: false, message: '已放弃该自由球坐标，请重新决定', sandbox });
+        }
+        pendingFreeball = null;
+        continue;
+      }
+      if (res.tool === 'cpp_shot') {
+        try {
+          const tool = await runCppShotTool(res.algo, cands, feedback, sandbox);
+          const proposal = tool.proposal;
+          const shotInfo = {
+            angleDeg: Math.round(proposal.angle * 1800 / Math.PI) / 10,
+            power: Math.round(proposal.power * 100),
+            candidate: proposal.type === 'model' ? null : (proposal.note || ''),
+          };
+          const wantSandbox = res.requestSandbox !== false;
+          const cppLimit = cppSandboxLimit();
+          let sim = null, noSandboxReason = '';
+          if (!wantSandbox) noSandboxReason = 'LLM 要求不用沙箱';
+          else if (!(used < limit && shotUsed < shotLimit)) noSandboxReason = '普通沙箱次数不足';
+          else if (!(cppUsed < cppLimit)) noSandboxReason = '本局 C++ 沙箱额度已用完';
+          if (!noSandboxReason) {
+            sim = simulateSandboxProposal(proposal);
+            used++; shotUsed++; cppUsed++;
+            setAiSandboxUsedFor(used, G.current);
+            setCppSandboxUsedFor(cppUsed, G.current);
+            replayRecordSandbox({ call: call + 1, used, limit, shotUsed, shotLimit, shot: shotInfo, result: sim });
+            addLog(`LLM 调用 C++ 沙箱 ${used}/${limit}（本局 C++ ${cppUsed}/${cppLimit}）：首碰 ${sim.first ? (sim.first.num || sim.first.type) : '未碰球'}`, true);
+          }
+          const fbSandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used), cppUsed, cppLimit, cppRemaining: Math.max(0, cppLimit - cppUsed) };
+          feedback.push({
+            tool: 'cpp_shot', algo: res.algo || 'gpt63', shot: shotInfo,
+            result: sim || undefined, sandboxUsed: !!sim,
+            cppSandboxUsed: cppUsed, cppSandboxLimit: cppLimit,
+            message: sim ? 'C++ 出杆已推演，请根据结果决定最终击球。' : (noSandboxReason || '只返回参数，未使用沙箱。'),
+            sandbox: fbSandbox,
+          });
+        } catch (e) {
+          feedback.push({ tool: 'cpp_shot', algo: res.algo || 'gpt63', error: String(e && e.message || e), raw: e && e.raw !== undefined ? e.raw : undefined, sandbox });
+        }
+        continue;
+      }
+      feedback.push({ tool: res.tool, error: '未知工具', sandbox });
+      continue;
+    }    reason = res.reason || reason;
     replayRecordAi({
       type: 'decision', call: call + 1,
       sandbox: { used, limit, remaining: Math.max(0, limit - used) },
@@ -3497,6 +3574,114 @@ async function callWasmBot(kind, state) {
   }
 }
 
+// ---------------------------------------------------------------- LLM 工具
+// 自由球摆位算法：直接选一套执行；LLM 调用时不走难度降级链。
+const FREEBALL_TOOL_ALGOS = {
+  '1017': { label: 'DeepSeek 1017 原版', run: () => { const p = ballInHandPlacements(1)[0]; return p ? { x: p.x, y: p.y } : null; } },
+  '1214': { label: 'DeepSeek 1214 中档', run: () => { const p = ballInHandPlacementsMiddle(1)[0]; return p ? { x: p.x, y: p.y } : null; } },
+  'gpt61': { label: 'GPT-6.1', run: () => { const p = ballInHandPlacementsGpt(1)[0]; return p ? { x: p.x, y: p.y } : null; } },
+  'minimax31': { label: 'MiniMax M3.1 C++', cpp: 'freeball-minimax' },
+};
+
+function normalizeFreeballAlgo(algo) {
+  const a = String(algo || '').trim().toLowerCase().replace(/[\s_]+/g, '').replace(/-/g, '');
+  if (a === '1017' || a === 'original') return '1017';
+  if (a === '1214' || a === 'middle') return '1214';
+  if (a === 'gpt61' || a === 'gpt6.1' || a === 'gpt6' || a === 'gpt') return 'gpt61';
+  if (a === 'minimax31' || a === 'minimaxm3.1' || a === 'minimaxm31' || a === 'minimax') return 'minimax31';
+  return '';
+}
+
+function freeballToolState(cands, feedback, sandbox) {
+  const state = stateForModel(cands, feedback, sandbox, []);
+  // 自由球模块按 inHand + 候选 cueX/cueY 工作；候选 target 用球 id。
+  state.inHand = true;
+  state.cue = null;
+  state.freeBallPlaced = false;
+  state.phase = 'ballInHand';
+  state.balls = state.balls.filter((b) => b[0] !== 0);
+  state.cands = cands.map((c) => [
+    c.id,
+    c.target ? c.target.id : 0,
+    c.pocket ? c.pocket.name : '-',
+    Math.round(c.cutDeg || 0),
+    Math.round((c.power || 0.5) * 100),
+    c.cue ? Math.round(c.cue.x) : null,
+    c.cue ? Math.round(c.cue.y) : null,
+  ]);
+  state.candidates = state.cands;
+  delete state.freeBall;
+  return state;
+}
+
+async function runFreeballTool(algo, cands, feedback, sandbox) {
+  const key = normalizeFreeballAlgo(algo);
+  const cfg = FREEBALL_TOOL_ALGOS[key];
+  if (!cfg) throw new Error('未知自由球算法：' + String(algo || ''));
+  if (cfg.cpp) {
+    if (!CPP_SUPPORTED_MODES.includes(G.mode)) throw new Error(cfg.label + ' 不兼容本模式');
+    const state = freeballToolState(cands, feedback, sandbox);
+    const raw = await callWasmBot(cfg.cpp, state);
+    let res;
+    try { res = parseBotResult(raw); } catch (e) { throw new Error(cfg.label + ' 返回格式不支持'); }
+    if (!res || res.error) throw new Error(cfg.label + ' 错误：' + ((res && res.error) || '未知'));
+    const cand = res.id ? cands.find((c) => c.id === String(res.id)) : null;
+    if (!cand || !cand.cue) throw new Error(cfg.label + ' 没有返回带摆球位置的候选');
+    return { algo: key, label: cfg.label, x: cand.cue.x, y: cand.cue.y, candidateId: cand.id, cpp: true };
+  }
+  const pos = cfg.run();
+  if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) throw new Error(cfg.label + ' 没有找到合法自由球位置');
+  return { algo: key, label: cfg.label, x: pos.x, y: pos.y, candidateId: null, cpp: false };
+}
+
+function applyFreeballToolPosition(pos) {
+  const cue = cueBall();
+  if (!cue || !pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return false;
+  if (!validCuePosition(pos.x, pos.y, cue)) return false;
+  cue.x = pos.x; cue.y = pos.y; cue.vx = 0; cue.vy = 0;
+  cue.active = true; cue.pocketed = false;
+  G.lastValidCue = { x: cue.x, y: cue.y };
+  G.ballInHand = false;
+  G.freeBallDrag = false;
+  G.phase = 'aim';
+  G.freeBallPlaced = true;
+  return true;
+}
+
+async function runCppShotTool(algo, cands, feedback, sandbox) {
+  const a = String(algo || 'gpt63').trim().toLowerCase().replace(/[\s_-]+/g, '');
+  const kind = a === 'gpt63new' ? 'gpt-astra-new' : (a === 'gpt63' || a === 'gpt6.3' || a === 'gpt6.3astra' || a === 'gpt63astra') ? 'gpt-astra' : '';
+  if (!kind) throw new Error('未知 C++ 出杆算法：' + String(algo || ''));
+  if (!CPP_SUPPORTED_MODES.includes(G.mode)) throw new Error('GPT6.3-C++ 不兼容本模式');
+  const cfg = WASM_BOTS[kind];
+  const state = stateForModel(cands, feedback, sandbox, []);
+  state.algorithm = { format: 'yigan-wasm-cpp-v1', name: cfg.name, difficulty: seatDifficulty(G.current) };
+  let raw;
+  try { raw = await callWasmBot(kind, state); }
+  catch (e) {
+    const err = new Error(cfg.name + ' 调用失败：' + e.message); err.raw = String(e && e.message || e); throw err;
+  }
+  let res;
+  try { res = parseBotResult(raw); } catch (e) { const err = new Error(cfg.name + ' 返回格式不支持'); err.raw = String(raw).slice(0, 200); throw err; }
+  if (!res || res.error) { const err = new Error(cfg.name + ' 错误：' + ((res && res.error) || '未知')); err.raw = res || raw; throw err; }
+  res = normalizeDecision(res);
+  const proposal = resolveModelProposal(res, cands);
+  if (!proposal) { const err = new Error(cfg.name + ' 没有给出合法击球'); err.raw = res; throw err; }
+  return { kind, proposal, res };
+}
+
+// GPT6.3 旧版为主，旧版报错/非法时抓新版兜底一次
+const WASM_BOT_FALLBACK = { 'gpt-astra': 'gpt-astra-new' };
+async function askWasmBotWithSandbox(cands, kind) {
+  try {
+    return await askWasmBotWithSandboxInner(cands, kind);
+  } catch (e) {
+    const fb = WASM_BOT_FALLBACK[kind];
+    if (!fb) throw e;
+    addLog('C++ 模型 ' + ((WASM_BOTS[kind] || {}).name || kind) + ' 出错，改用兜底 GPT6.3 新版：' + String(e && e.message || e).slice(0, 80), true);
+    return await askWasmBotWithSandboxInner(cands, fb);
+  }
+}
 /* ---------------------------------------------------------------------------
  * 幽灵球适配层（不改 .wasm 二进制）
  *
@@ -3592,7 +3777,7 @@ function pickWasmGhostChoice(entries, answers) {
   return best;
 }
 
-async function askWasmBotWithSandbox(cands, kind) {
+async function askWasmBotWithSandboxInner(cands, kind) {
   const cfg = WASM_BOTS[kind] || { name: 'C++ 算法' };
   const limit = aiThinkRounds();
   const shotLimit = Math.max(0, Math.min(aiSandboxPerShot(), limit));
@@ -3672,6 +3857,7 @@ async function askWasmBotWithSandbox(cands, kind) {
     reason = res.reason || reason;
     replayRecordAi({ type: 'decision', call: call + 1, sandbox: { used, limit, remaining: Math.max(0, limit - used) }, angle: res.angle, power: res.power, id: res.id, try: res.try, reason: res.reason || '' });
     let proposal = resolveModelProposal(res, cands);
+    if (!proposal && WASM_BOT_FALLBACK[kind]) throw new Error(cfg.name + ' 没有给出合法击球');
     if (!proposal && cands.length) {
       proposal = { ...cands[0] };
       reason = (reason ? reason + ' · ' : '') + 'C++角度未命中合法目标，改用候选';
@@ -3758,11 +3944,11 @@ async function aiTakeShot(token) {
     const customSeat = seatType === 'custom';
     const botKind = botKindFromType(seatType);
     /* 自由球摆位按难度分派（见 chooseAiCuePosition）：
-     *   休闲 / 标准 → 1017 原版；中档 → 1214 网格版；专家 / 极限 → GPT-6.1 版。
+     *   休闲 / 标准 → 1017 原版；中档 → 1214 网格版；专家 → MiniMax C++；极限 → GPT-6.1 版。
      * 初等 / 中等难度（休闲、标准、中档）的自由球选杆交给本地算法。 */
     const freeBallDiff = seatDifficulty(G.current);
     const lowDiffFreeBall = wasInHand && (freeBallDiff === 'easy' || freeBallDiff === 'normal' || freeBallDiff === 'middle');
-    if (wasInHand) { chooseAiCuePosition(); G.freeBallPlaced = true; }
+    if (wasInHand) { await chooseAiCuePosition(); G.freeBallPlaced = true; }
     let cands;
     if (lowDiffFreeBall) {
       /* 初等 / 中等难度：沿用原版本地算法的自由球处理 —— 摆好白球后重建普通候选，由本地算法选杆 */
@@ -4720,6 +4906,19 @@ function parseModelChoice(text) {
       power = Number(obj.powerPct ?? obj.strengthPct) / 100;
     }
     const reason = String(obj.reason || obj.why || obj.note || '').slice(0, 120);
+    const tool = String(obj.tool || obj.action || '').trim().toLowerCase();
+    if (tool) {
+      const rawA = String(obj.algo || obj.algorithm || '').trim();
+      let accept = obj.accept ?? obj.apply;
+      if (typeof accept === 'string') accept = accept.toLowerCase() === 'true' || accept === '1';
+      accept = accept === true || accept === 1;
+      let requestSandbox = true;
+      if (obj.sandbox !== undefined || obj.try !== undefined || obj.simulate !== undefined) {
+        const v = obj.sandbox ?? obj.try ?? obj.simulate;
+        requestSandbox = v === true || v === 1 || String(v).toLowerCase() === 'true' || String(v) === '1';
+      }
+      return { tool, algo: rawA, accept, requestSandbox, reason };
+    }
     const hasAngle = Number.isFinite(angle);
     if (!id && !hasAngle) throw new Error('模型返回的内容里没有 angle/id');
     const tryRaw = obj.try ?? obj.sandbox ?? obj.simulate;
@@ -4771,7 +4970,12 @@ power 是力度，范围 0.18~1；也可以返回 powerPct（18~100）。
 如果返回 angle，必须保证第一颗碰到的是规则允许的目标球；引擎会校验。
 你会收到本杆全部沙箱推演历史（sandboxHistory），每条包含第一碰、进球、白球落袋、犯规、下一回合、分数和球位；必须综合全部历史修正下一杆，而不是只看最近一次。
 如果候选里有开球或解球，按它的建议力度执行。
-自由球（freeBall=true）时，候选里的 cueX/cueY 是该杆对应的白球位置；返回候选 id 时引擎会把白球放到该位置。优先返回 id，不要返回坐标，也不要要求再次移动白球；如果直接给 angle，则按当前 cue 位置执行。`;
+自由球（freeBall=true）时，候选里的 cueX/cueY 是该杆对应的白球位置；返回候选 id 时引擎会把白球放到该位置。优先返回 id，不要返回坐标，也不要要求再次移动白球；如果直接给 angle，则按当前 cue 位置执行。
+
+你可以调用引擎的 C++ 工具；工具只执行指定算法，不会自动降级到其他算法。
+- 自由球摆位：返回 {"tool":"freeball","algo":"1017(DeepSeek原版)|1214(DeepSeek中档)|gpt61|minimax31","reason":"..."}。系统会执行指定算法并返回 cue 坐标；随后必须返回 {"tool":"freeball_apply","accept":true|false}，accept=true 应用该坐标，系统会给回更新后的球场数据，再继续出杆。
+- C++ 出杆沙箱：返回 {"tool":"cpp_shot","algo":"gpt63","sandbox":true|false,"reason":"..."}。sandbox=true 且沙箱/每局 C++ 额度可用时，系统直接推演一杆并扣一次普通沙箱，把参数和结果返回；额度不足、sandbox=false 或 C++ 返回不合法时只返回 C++ 的参数/错误，不扣次数。
+工具调用时一次只发一个 tool；工具返回会在 sandboxHistory/tool 里。`;
 
 function isLanGame() {
   // Toy 版：联机功能已移除，恒为 false，所有 LAN 分支不再进入
@@ -4909,6 +5113,16 @@ function shortBallType(type) {
 
 function compactFeedback(entry) {
   if (!entry) return null;
+  if (entry.tool) {
+    const out = { tool: entry.tool };
+    for (const k of ['algo', 'label', 'accept', 'applied', 'cue', 'candidateId', 'error', 'raw', 'shot', 'sandboxUsed', 'cppSandboxUsed', 'cppSandboxLimit']) {
+      if (entry[k] !== undefined) out[k] = entry[k];
+    }
+    if (entry.sandbox) out.sandbox = entry.sandbox;
+    if (entry.result) out.result = entry.result;
+    if (entry.simulation) out.simulation = entry.simulation;
+    return out;
+  }
   if (entry.limitReached) return { limitReached: true, message: entry.message, sandbox: entry.sandbox || null };
   if (entry.error) return { error: entry.error, mustJson: !!entry.mustJson, sandbox: entry.sandbox || null };
   const sim = entry.simulation;
@@ -4972,6 +5186,9 @@ function stateForModel(cands, feedback = [], sandbox = null, apiFailureLog = [])
       sandboxMax: aiThinkRounds(),
       sandboxUsed: aiSandboxUsedFor(G.current),
       sandboxLeft: Math.max(0, aiThinkRounds() - aiSandboxUsedFor(G.current)),
+      cppSandboxUsed: cppSandboxUsedFor(G.current),
+      cppSandboxLimit: cppSandboxLimit(),
+      cppSandboxLeft: Math.max(0, cppSandboxLimit() - cppSandboxUsedFor(G.current)),
       shellAI: G.shellAI,
       levels: G.aiLevel,
       developerMode: devEnabled(),
@@ -5012,6 +5229,7 @@ async function askModel(cands, simulations = [], round = 0, limit = 0, sandbox =
   const lastFb = simulations.length ? simulations[simulations.length - 1] : null;
   if (lastFb && lastFb.mustJson) user += '上一次回复不是合法 JSON。这次必须只输出一个 JSON 对象，第一个字符必须是 {，最后一个字符是 }，不要解释。\n';
   user += `这是第 ${round + 1} 次判断。本回合沙箱 ${sandbox ? sandbox.used : 0}/${limit}，本杆 ${sandbox ? sandbox.shotUsed : 0}/${sandbox ? sandbox.shotLimit : 0}，回合剩余 ${sandbox ? sandbox.remaining : limit} 次。\n`;
+  user += `工具：自由球可返回 {"tool":"freeball","algo":"1017(DeepSeek原版)|1214(DeepSeek中档)|gpt61|minimax31"}，C++ 出杆可返回 {"tool":"cpp_shot","algo":"gpt63","sandbox":true|false}。工具不自动降级。本局 C++ 沙箱额度 ${cppSandboxLimit()} 次，已用 ${cppSandboxUsedFor(G.current)} 次。\n`;
   if (apiFailureLog && apiFailureLog.length) user += `本回合 API 连接失败 ${apiConnCount(G.current)}/3 次、返回失败 ${apiRespCount(G.current)}/15 次：${apiFailureLog.map((x) => (x.type === 'connection' ? '连接：' : '返回：') + x.error).join('；')}。这是重试，请根据失败原因修正，不要重复同样的错误。\n`;
   if (G.freeBallPlaced || G.ballInHand) user += '这是自由球：白球位置由候选 cueX/cueY 给出；请优先返回候选 id，不要返回坐标，也不要要求再次移动白球。\n';
   user += `请返回 {"angle":角度,"power":力度,"try":true|false} 或 {"id":"候选号","power":力度,"try":true|false}。try=false 直接执行，try=true 请求沙箱推演。只输出 JSON。`;
@@ -7708,7 +7926,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.7.8';
+const APP_VERSION = '2.8.2';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -8891,7 +9109,7 @@ function showWelcome() {
 }
 
 function seatTypeOptions(index) {
-  const opts = [['human', '玩家'], ['local', '本地算法'], ...Object.entries(WASM_BOTS).map(([k, v]) => ['bot-' + k, v.name])];
+  const opts = [['human', '玩家'], ['local', '本地算法'], ...Object.entries(WASM_BOTS).filter(([, v]) => !v.hidden).map(([k, v]) => ['bot-' + k, v.name])];
   if (S.customAlgoLoaded) opts.push(['custom', '外部 C++ .so']);
   /* 官方模型必须出现在这里，否则 <select> 没有 ai:official 这个 option，
    * 赋值时浏览器回退到第一个选项（玩家），表现为「选官方 LLM 却变成玩家 2」。 */
@@ -9075,7 +9293,7 @@ function seatPickerGroups(index) {
 
   const builtins = [
     { value: 'local', name: '本地模型', sub: '内置本地算法' },
-    ...Object.entries(WASM_BOTS).map(([k, v]) => ({ value: 'bot-' + k, name: v.name, sub: 'C++ · WASM' })),
+    ...Object.entries(WASM_BOTS).filter(([, v]) => !v.hidden).map(([k, v]) => ({ value: 'bot-' + k, name: v.name, sub: 'C++ · WASM' })),
     { value: '__more__', name: '敬请期待更多内置算法', sub: '', disabled: true },
     /* 编译 C++ .so 在 Toy 容器里不可用：需要原生动态库加载，
      * 网页沙箱没有这个能力，拉红条说明而不是简单置灰。 */
@@ -10168,7 +10386,7 @@ window.__billiards = {
   moveCueTo, prepareCueForHand,
   setPaused(v) { paused = !!v; },
   S, encryptReplayText, decryptReplayText, compactReplay, expandCompactReplay,
-  buildBallInHandCandidates, ballInHandPlacements, chooseAiCuePosition, applyCandidateCue, stateForModel, recordApiFailure, apiConnCount, apiRespCount, apiFailureError,
+  buildBallInHandCandidates, ballInHandPlacements, ballInHandPlacementsMiddle, ballInHandPlacementsGpt, chooseAiCuePosition, applyCandidateCue, stateForModel, runFreeballTool, runCppShotTool, applyFreeballToolPosition, freeballToolState, recordApiFailure, apiConnCount, apiRespCount, apiFailureError,
   resolveModelProposal, modelAngleCandidate, traceFirstHit, chooseLocalShot,
   askWasmBotWithSandbox, buildWasmGhostState, pickWasmGhostChoice,
   isToyEnv, pickSaveFile, exportReplay, saveEncryptedArchive,

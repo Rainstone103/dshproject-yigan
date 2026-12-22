@@ -43,7 +43,7 @@ toy/
 ├── toy-marbles.js        # 打弹子
 ├── toy-netsync.js        # 联机同步
 ├── toy-crypto.js         # 加密封装
-├── bots/                 # C++ 算法（Emscripten 编译产物，上游 2.7.8）
+├── bots/                 # C++ 算法（Emscripten 编译产物，上游 2.8.2）
 │   ├── deepseek.js       # DeepSeek-C++ 2.7 high
 │   ├── deepseek-low.js   # DeepSeek-C++ 2.7 low
 │   ├── minimax.js        # MiniMax-C++ 2.7 low
@@ -53,7 +53,9 @@ toy/
 │   ├── mimo.js           # MiMo-C++ 2.7 low
 │   ├── step5.js          # STEP5-C++ 2.7 low
 │   ├── glm.js            # GLM-C++ 5.4 low
-│   └── gpt-astra.js      # GPT-6.3 Astra-C++ 2.7 low
+│   ├── gpt-astra.js      # GPT-6.3 Astra-C++ 2.7 low
+│   ├── gpt-astra-new.js  # GPT-6.3 Astra-C++ 2.7 low 兜底（座位列表隐藏）
+│   └── freeball-minimax.js # MiniMax M3.1 C++ 自由球摆位（隐藏，LLM 工具）
 ├── avatars/              # 模型头像（webp）
 └── fonts/                # 霞鹜文楷 woff2
 ```
@@ -97,16 +99,28 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 
 ## 上游同步
 
-本分支基于上游 **v2.7.0**，已同步到 **v2.7.8**：
+本分支基于上游 **v2.7.0**，已同步到 **v2.8.2**：
 
 - C++ 算法：`WASM_BOTS` 扩到 10 个（新增 GLM-C++ 5.4 low、GPT-6.3 Astra-C++ 2.7 low；DeepSeek 分 high / low）
 - 座位：切换玩法保留座位设置；选择器选中后立即写回 `S.seats`
 - 兼容性：`CPP_SUPPORTED_MODES` + 开始按钮 `.incompatible` 状态
 - 自由球：所有 AI 先选白球位置；C++ 只返回角度时也能结束摆球阶段
 - 无效角度兜底：C++ 角度未命中合法候选时改用 `cands[0]`
-- `APP_VERSION` → `2.7.8`
+- 自由球摆位按难度分派：休闲 / 标准 → 1017 原版；中档 → 1214 全台网格（预筛目标-袋口 + 局部 R/2 细扫）；专家 → MiniMax M3.1 C++（`freeball-minimax`）；极限 → GPT-6.1。上级失败逐级降级，1017 不可用再问一次 GPT，仍不可用从球台中央（离边缘 ≥ 1/6 台宽）随机合法点。
+- LLM 工具：自由球摆位（`freeball` / `freeball_apply`，可选 1017 / 1214 / gpt61 / minimax31）与 C++ 出杆沙箱（`cpp_shot`）
+- GPT-6.3 旧版为主、报错/无合法击球时自动改用 `gpt-astra-new` 兜底一次
+- 极限难度获得每局 1 次 C++ 沙箱额度（`cppSandboxUsed`）
+- `APP_VERSION` → `2.8.2`；Toy 渠道版 `TOY_VERSION` → `1.5.11.112`
 
-Toy 版比上游多三球 / 六球，`CPP_SUPPORTED_MODES` 一并包含这两个模式。
+Toy 版额外有三球 / 六球玩法，但 C++ 算法按上游只支持 8ball / 9ball / 10ball / rotation / snooker / snooker6，三球 / 六球使用本地算法。
+
+## 自由球算法（`freeball/`）
+
+`freeball/` 保存跨端共享的自由球实现与测试，Toy 内置的算法与之一一对应：
+
+- `freeball/minimax-m3.1-freeball.cpp`：MiniMax M3.1 C++ 自由球摆位源文件（编译为 `toy/bots/freeball-minimax.js`，供专家档与 LLM 工具使用）
+- `freeball/freeball-algorithm.test.cjs`：自由球分派 / 降级链 / 中央随机兜底单元测试（`node freeball/freeball-algorithm.test.cjs`）
+- `freeball/freeball-test.html`：自由球对战测试页
 
 ## 平台限制
 
