@@ -451,17 +451,18 @@ function seatDifficulty(player = G.current) {
   return (seat && seat.difficulty) || (G && G.aiLevel && G.aiLevel[player]) || (G && G.difficulty) || 'normal';
 }
 
+const CPP_SUPPORTED_MODES = ['8ball', '9ball', '10ball', 'rotation', 'snooker', 'snooker6'];
 const WASM_BOTS = {
-  deepseek: { name: 'DeepSeek-C++ 2.7 high', factory: 'createDeepseekHighBot' },
-  'deepseek-low': { name: 'DeepSeek-C++ 2.7 low', factory: 'createDeepseekLowBot' },
-  minimax: { name: 'MiniMax-C++ 2.7 low', factory: 'createMinimaxBot' },
-  qwen: { name: 'Qwen-C++ 1.0', factory: 'createQwenBot' },
-  doubao: { name: 'Doubao-C++ 2.7', factory: 'createDoubaoBot' },
-  hy4: { name: 'HY4-C++ 2.7', factory: 'createHy4Bot' },
-  mimo: { name: 'MiMo-C++ 2.7 low', factory: 'createMimoBot' },
-  step5: { name: 'STEP5-C++ 2.7 low', factory: 'createStep5Bot' },
-  glm: { name: 'GLM-C++ 5.4 low', factory: 'createGlmBot' },
-  'gpt-astra': { name: 'GPT-6.3 Astra-C++ 2.7 low', factory: 'createGptAstraBot' },
+  deepseek: { name: 'DeepSeek-C++ 2.7 high', factory: 'createDeepseekHighBot', modes: CPP_SUPPORTED_MODES },
+  'deepseek-low': { name: 'DeepSeek-C++ 2.7 low', factory: 'createDeepseekLowBot', modes: CPP_SUPPORTED_MODES },
+  minimax: { name: 'MiniMax-C++ 2.7 low', factory: 'createMinimaxBot', modes: CPP_SUPPORTED_MODES },
+  qwen: { name: 'Qwen-C++ 1.0', factory: 'createQwenBot', modes: CPP_SUPPORTED_MODES },
+  doubao: { name: 'Doubao-C++ 2.7', factory: 'createDoubaoBot', modes: CPP_SUPPORTED_MODES },
+  hy4: { name: 'HY4-C++ 2.7', factory: 'createHy4Bot', modes: CPP_SUPPORTED_MODES },
+  mimo: { name: 'MiMo-C++ 2.7 low', factory: 'createMimoBot', modes: CPP_SUPPORTED_MODES },
+  step5: { name: 'STEP5-C++ 2.7 low', factory: 'createStep5Bot', modes: CPP_SUPPORTED_MODES },
+  glm: { name: 'GLM-C++ 5.4 low', factory: 'createGlmBot', modes: CPP_SUPPORTED_MODES },
+  'gpt-astra': { name: 'GPT-6.3 Astra-C++ 2.7 low', factory: 'createGptAstraBot', modes: CPP_SUPPORTED_MODES },
 };
 const BOT_MODULES = {};
 
@@ -7484,7 +7485,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.7.7';
+const APP_VERSION = '2.7.8';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -8621,10 +8622,27 @@ function openSeatTypePicker(index) {
     b.addEventListener('click', () => {
       const v = b.dataset.seatValue;
       if (v === '__compile__') { closeModal('seatTypeModal'); pickCustomAlgo(); return; }
-      $('#seat' + SEAT_TYPE_PICK_INDEX + 'Type').value = v;
+      const idx = SEAT_TYPE_PICK_INDEX;
+      const prevSeats = readSeatsFromUI();
+      const prevType = prevSeats[idx] ? prevSeats[idx].type : null;
+      $('#seat' + idx + 'Type').value = v;
+      S.seats = readSeatsFromUI();
+      if (S.seats[idx] && S.seats[idx].type === 'ai' && prevType !== 'ai') {
+        S.seats[idx].thinkLevel = 'low';
+        const thinkEl = $('#seat' + idx + 'Think');
+        if (thinkEl) thinkEl.value = 'low';
+      } else if (S.seats[idx] && S.seats[idx].type !== 'ai') {
+        S.seats[idx].thinkLevel = 'none';
+        const thinkEl = $('#seat' + idx + 'Think');
+        if (thinkEl) thinkEl.value = 'none';
+      }
+      S.opponent = seatsOpponent(S.seats);
+      S.difficulty = S.seats[1].difficulty || S.difficulty;
       syncSeatControls();
-      updateSeatTypeButton(SEAT_TYPE_PICK_INDEX);
+      updateSeatTypeButton(idx);
       updateSeatNote();
+      updateStartButtons();
+      saveSettings();
       closeModal('seatTypeModal');
     });
   });
@@ -8734,16 +8752,47 @@ function refreshCustomAlgoStatus() {
   syncCustomAlgoOptions();
 }
 
+function isCppSeat(seat) {
+  if (!seat) return false;
+  return seat.type === 'custom' || String(seat.type).startsWith('bot-');
+}
+
+function cppModeIncompatible(seat) {
+  if (!isCppSeat(seat)) return false;
+  if (seat.type === 'custom') return !CPP_SUPPORTED_MODES.includes(S.mode);
+  const kind = String(seat.type).slice(4);
+  const cfg = WASM_BOTS[kind];
+  const modes = (cfg && cfg.modes) ? cfg.modes : CPP_SUPPORTED_MODES;
+  return !modes.includes(S.mode);
+}
+
+function hasIncompatibleCpp() {
+  return (S.seats || []).some((seat) => cppModeIncompatible(seat));
+}
+
+function updateStartButtons() {
+  const conflict = hasIncompatibleCpp();
+  ['#startGame', '#moreStart'].forEach((sel) => {
+    const btn = $(sel);
+    if (!btn) return;
+    btn.classList.toggle('incompatible', conflict);
+    btn.setAttribute('aria-disabled', conflict ? 'true' : 'false');
+    btn.title = conflict ? 'C++不兼容本模式' : '';
+  });
+}
+
 function updateWelcome() {
   $$('.mode-seg button').forEach((b) => b.classList.toggle('active', b.dataset.mode === S.mode));
   renderSeatSelectors();
   updateSeatNote();
+  updateStartButtons();
 }
 
 function startGame() {
   const activeMode = document.querySelector('.mode-seg button.active');
   if (activeMode && activeMode.dataset.mode) S.mode = activeMode.dataset.mode;
   S.seats = readSeatsFromUI().map((seat) => seat.type === 'lan' ? { ...seat, type: 'human' } : seat);
+  if (hasIncompatibleCpp()) { showToast('c++不兼容本模式', true); return; }
   if (S.seats.some((seat) => seat.type === 'custom') && !S.customAlgoLoaded) { showToast('请先在设置中载入 C++ .so', true); return; }
   S.opponent = seatsOpponent(S.seats);
   S.difficulty = S.seats[1].difficulty || S.difficulty;
@@ -9151,6 +9200,7 @@ function bindEvents() {
   });
 
   $$('.mode-seg button').forEach((b) => b.addEventListener('click', () => {
+    S.seats = readSeatsFromUI();
     S.mode = b.dataset.mode;
     saveSettings();
     updateWelcome();
@@ -9179,6 +9229,7 @@ function bindEvents() {
         S.difficulty = S.seats[1].difficulty || S.difficulty;
         syncSeatControls();
         updateSeatNote();
+        updateStartButtons();
         saveSettings();
       });
     });
