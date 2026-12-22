@@ -7,7 +7,7 @@ public static class Program
     public const string AppVersion = "2.7.0";
 
     /// <summary>EXE 完整版本号：{APK 版本}.{EXE 修改次数}，用于窗口标题、关于页与安装包文件名�?/summary>
-    public const string ExeVersion = "2.7.0.2";
+    public const string ExeVersion = "2.7.0.3";
 
     /// <summary>联机协议版本，必须与 APK 保持一致�?/summary>
     // 联机协议版本：必须与 web/game.js 的 LAN_NET_VERSION 完全一致。

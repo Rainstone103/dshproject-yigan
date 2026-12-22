@@ -225,6 +225,7 @@ function avatarForSeat(seat) {
   if (seat.type === 'bot-step5') return 'avatars/stepfun.png';
   if (seat.type === 'bot-glm54') return 'avatars/glm.png';
   if (seat.type === 'bot-gpt63') return 'avatars/gpt.png';
+  if (seat.type === 'bot-gpt63new') return 'avatars/gpt.png';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (p) return avatarForProvider(p.provider, p.model, p.name);
@@ -246,6 +247,7 @@ function avatarTextForSeat(seat) {
   if (seat.type === 'bot-step5') return 'S5';
   if (seat.type === 'bot-glm54') return 'GL';
   if (seat.type === 'bot-gpt63') return 'G6';
+  if (seat.type === 'bot-gpt63new') return 'G6';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (!p) return 'LLM';
@@ -464,6 +466,7 @@ const WASM_BOTS = {
   step5: { name: 'Step5-C++ 2.7', factory: 'createStep5Bot' },
   glm54: { name: 'GLM5.4-C++ 2.7', factory: 'createGlm54Bot' },
   gpt63: { name: 'GPT6.3-C++ 2.7', factory: 'createGpt63Bot' },
+  gpt63new: { name: 'GPT6.3-C++ 2.7 兜底', factory: 'createGpt63NewBot', hidden: true },
 };
 const BOT_MODULES = {};
 
@@ -2903,7 +2906,20 @@ async function callWasmBot(kind, state) {
   return m.ccall('yigan_decide', 'string', ['string'], [JSON.stringify(state)]);
 }
 
+// 老版为主，出错时抓新版兜底
+const WASM_BOT_FALLBACK = { gpt63: 'gpt63new' };
 async function askWasmBotWithSandbox(cands, kind) {
+  try {
+    return await askWasmBotWithSandboxInner(cands, kind);
+  } catch (e) {
+    const fb = WASM_BOT_FALLBACK[kind];
+    if (!fb) throw e;
+    addLog('C++ 模型 ' + ((WASM_BOTS[kind] || {}).name || kind) + ' 出错，改用兜底 ' + ((WASM_BOTS[fb] || {}).name || fb) + '：' + String(e && e.message || e).slice(0, 80), true);
+    return await askWasmBotWithSandboxInner(cands, fb);
+  }
+}
+
+async function askWasmBotWithSandboxInner(cands, kind) {
   const cfg = WASM_BOTS[kind] || { name: 'C++ 算法' };
   const limit = aiThinkRounds();
   const shotLimit = Math.max(0, Math.min(aiSandboxPerShot(), limit));
@@ -8800,7 +8816,7 @@ function seatPickerGroups(index) {
 
   const builtins = [
     { value: 'local', name: '本地模型', sub: '内置本地算法' },
-    ...Object.entries(WASM_BOTS).map(([k, v]) => ({ value: 'bot-' + k, name: v.name, sub: 'C++ · WASM' })),
+    ...Object.entries(WASM_BOTS).filter(([, v]) => !v.hidden).map(([k, v]) => ({ value: 'bot-' + k, name: v.name, sub: 'C++ · WASM' })),
     { value: '__more__', name: '敬请期待更多内置算法', sub: '', disabled: true },
     { value: '__compile__', name: '编译 C++ >>>', sub: '载入 .so' },
   ];
