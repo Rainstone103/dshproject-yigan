@@ -604,9 +604,9 @@ function seatDifficulty(player = G.current) {
  * deepseek / minimax 升到 2.0（来源 AI-cpp-beating2.7 分支），
  * qwen 仍是 1.0 —— 上游 2.7 分支没有千问的新版本，保留旧的。
  * 三者接口一致，都导出 yigan_decide。 */
-/* C++ 算法能处理的所有玩法。Toy 版比上游多了三球 / 六球，
- * 这两种和九球同源（按号码顺序打），算法照常工作，一并列入。 */
-const CPP_SUPPORTED_MODES = ['8ball', '9ball', '10ball', '3ball', '6ball', 'rotation', 'snooker', 'snooker6'];
+/* C++ 算法能处理的玩法，与上游 v2.7.8 保持一致。
+ * Toy 版的三球 / 六球不在其中 —— 选 C++ 算法会显示「不兼容本模式」。 */
+const CPP_SUPPORTED_MODES = ['8ball', '9ball', '10ball', 'rotation', 'snooker', 'snooker6'];
 const WASM_BOTS = {
   deepseek: { name: 'DeepSeek-C++ 2.7 high', factory: 'createDeepseekHighBot', modes: CPP_SUPPORTED_MODES },
   'deepseek-low': { name: 'DeepSeek-C++ 2.7 low', factory: 'createDeepseekLowBot', modes: CPP_SUPPORTED_MODES },
@@ -2865,9 +2865,68 @@ function chooseLocalShot(cands) {
   return pick;
 }
 
+/* 自由球摆位按难度分派 + 失败逐级降级：
+ *   休闲 / 标准     → 原版（DeepSeek V4.1 Flash 1017）
+ *   中档           → 1214 版（全台网格扫描）
+ *   专家 / 极限     → GPT-6.1 版（切角采样）
+ * 上级算法出错/结果不合法时用下级算法；1017 不可用时再问一次 GPT；
+ * 仍不可用则在球台中央区域（离边缘 ≥ 1/6 台宽）随机选一个合法位置。 */
 function chooseAiCuePosition() {
   const cue = cueBall();
   if (!cue) return;
+  const diff = seatDifficulty(G.current);
+  const steps = [];
+  if (diff === 'exhard' || diff === 'master') steps.push(['gpt', findAiCuePositionGpt]);
+  if (diff === 'middle' || diff === 'master' || diff === 'exhard') steps.push(['middle', findAiCuePositionMiddle]);
+  steps.push(['original', findAiCuePositionOriginal]);
+  steps.push(['gpt-retry', findAiCuePositionGpt]);
+  steps.push(['random-center', function () { return randomCenterCuePosition(cue); }]);
+
+  let best = null, via = '';
+  for (const [name, fn] of steps) {
+    let pos = null;
+    try { pos = fn(); } catch (e) { pos = null; }
+    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && validCuePosition(pos.x, pos.y, cue)) {
+      best = pos; via = name; break;
+    }
+  }
+  if (!best) throw new Error('自由球找不到合法摆放位置');
+  const tag = via === 'gpt' || via === 'gpt-retry' ? '（GPT-6.1）'
+    : via === 'middle' ? '（中档）' : via === 'random-center' ? '（中央随机）' : '';
+  applyAiCuePosition(best, 'AI 选择自由球位置' + tag);
+}
+
+/* 中央区域随机合法点：离四边至少 1/6 台宽。 */
+function randomCenterCuePosition(cue) {
+  const inset = TABLE.w / 6;
+  const minX = TABLE.x + inset, maxX = TABLE.x + TABLE.w - inset;
+  const minY = TABLE.y + inset, maxY = TABLE.y + TABLE.h - inset;
+  for (let i = 0; i < 80; i++) {
+    const x = minX + Math.random() * Math.max(0, maxX - minX);
+    const y = minY + Math.random() * Math.max(0, maxY - minY);
+    if (validCuePosition(x, y, cue)) return { x, y };
+  }
+  for (let y = minY; y <= maxY; y += G.R) {
+    for (let x = minX; x <= maxX; x += G.R) {
+      if (validCuePosition(x, y, cue)) return { x, y };
+    }
+  }
+  return null;
+}
+
+function findAnyLegalCuePosition(cue) {
+  for (let y = TABLE.y + G.R + 2; y <= TABLE.y + TABLE.h - G.R - 2; y += G.R) {
+    for (let x = TABLE.x + G.R + 2; x <= TABLE.x + TABLE.w - G.R - 2; x += G.R) {
+      if (validCuePosition(x, y, cue)) return { x, y };
+    }
+  }
+  return null;
+}
+
+/* 原版（1017）：幽灵球后方直线采样 [85,125,170,220]，失败时 findFreeSpot。 */
+function findAiCuePositionOriginal() {
+  const cue = cueBall();
+  if (!cue) return null;
   const targets = legalTargets();
   let best = null;
   for (const t of targets) {
@@ -2889,20 +2948,57 @@ function chooseAiCuePosition() {
       ? { x: TABLE.x + TABLE.w * 0.22, y: TABLE.y + TABLE.h * 0.58 }
       : { x: TABLE.x + TABLE.w * 0.3, y: TABLE.y + TABLE.h * 0.5 };
     const pos = findFreeSpot(fallback.x, fallback.y, G.R, cue);
-    best = { x: pos.x, y: pos.y };
+    if (validCuePosition(pos.x, pos.y, cue)) best = pos;
   }
-  cue.x = best.x;
-  cue.y = best.y;
+  return best;
+}
+
+/* GPT-6.1 版（专家 / 极限）：切角采样。 */
+function findAiCuePositionGpt() {
+  return ballInHandPlacementsGpt(1)[0] || null;
+}
+
+/* 1214 版（中档）：全台网格粗扫 + 种子点细扫。 */
+function findAiCuePositionMiddle() {
+  return ballInHandPlacementsMiddle(1)[0] || null;
+}
+
+function applyAiCuePosition(pos, logText) {
+  const cue = cueBall();
+  if (!cue) return;
+  cue.x = pos.x;
+  cue.y = pos.y;
   cue.vx = 0; cue.vy = 0;
   cue.active = true;
   G.lastValidCue = { x: cue.x, y: cue.y };
   G.ballInHand = false;
   G.freeBallDrag = false;
   G.phase = 'aim';
-  addLog('AI 选择自由球位置');
+  addLog(logText || 'AI 选择自由球位置');
 }
 
 function ballInHandPlacements(limit = 5) {
+  const diff = seatDifficulty(G.current);
+  const tiers = [];
+  if (diff === 'exhard' || diff === 'master') {
+    tiers.push(ballInHandPlacementsGpt, ballInHandPlacementsMiddle, ballInHandPlacementsOriginal);
+  } else if (diff === 'middle') {
+    tiers.push(ballInHandPlacementsMiddle, ballInHandPlacementsOriginal, ballInHandPlacementsGpt);
+  } else {
+    tiers.push(ballInHandPlacementsOriginal, ballInHandPlacementsGpt);
+  }
+  for (const fn of tiers) {
+    let list = [];
+    try { list = fn(limit) || []; } catch (e) { list = []; }
+    if (list.length) return list;
+  }
+  const cue = cueBall();
+  const rp = cue ? randomCenterCuePosition(cue) : null;
+  return rp ? [rp] : [];
+}
+
+/* 原版（1017）：幽灵球后方直线采样 [70,110,155,205,260]。 */
+function ballInHandPlacementsOriginal(limit = 5) {
   const cue = cueBall();
   if (!cue) return [];
   const targets = legalTargets();
@@ -2922,12 +3018,112 @@ function ballInHandPlacements(limit = 5) {
     }
   }
   found.sort((a, b) => b.score - a.score);
+  return pickDiversePlacements(found, limit);
+}
+
+function pickDiversePlacements(found, limit) {
   const picked = [];
   for (const p of found) {
     if (picked.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > G.R * 1.8)) picked.push(p);
     if (picked.length >= limit) break;
   }
   return picked;
+}
+
+/* GPT-6.1 版（专家 / 极限）：切角采样。 */
+function ballInHandPlacementsGpt(limit = 5) {
+  const cue = cueBall();
+  if (!cue) return [];
+  const targets = legalTargets();
+  const found = [];
+  for (const t of targets) {
+    for (const p of POCKETS) {
+      if (Math.hypot(p.x - t.x, p.y - t.y) < 2 * G.R) continue;
+      const objDir = norm(p.x - t.x, p.y - t.y);
+      const ghost = { x: t.x - objDir.x * 2 * G.R, y: t.y - objDir.y * 2 * G.R };
+      for (const back of [70, 110, 155, 205, 260]) {
+        for (const angle of [0, -15, 15, -30, 30, -45, 45]) {
+          const a = angle * Math.PI / 180;
+          const dx = objDir.x * Math.cos(a) - objDir.y * Math.sin(a);
+          const dy = objDir.x * Math.sin(a) + objDir.y * Math.cos(a);
+          const x = ghost.x - dx * back;
+          const y = ghost.y - dy * back;
+          if (!validCuePosition(x, y, cue)) continue;
+          const c = potCandidate(cue, t, p, { x, y });
+          if (c) found.push({ x, y, score: c.score });
+        }
+      }
+    }
+  }
+  found.sort((a, b) => b.score - a.score);
+  return pickDiversePlacements(found, limit);
+}
+
+/* 1214 版（中档）：与上面两版不同，不在幽灵球后取点，而是全台网格扫描。
+ *   1. 以 2.6R 间距粗扫台面，每个合法点用 potCandidate 取最高分；
+ *   2. 取前 3 个种子点，周围 ±1 粗格内以 R 间距细扫；
+ *   3. 全都找不到可进球点时，改找「能直线碰到合法球」的安全位置。 */
+function ballInHandPlacementsMiddle(limit = 5) {
+  const cue = cueBall();
+  if (!cue) return [];
+  const targets = legalTargets();
+  if (!targets.length) return [];
+  const R = G.R;
+  const minX = TABLE.x + R + 2, maxX = TABLE.x + TABLE.w - R - 2;
+  const minY = TABLE.y + R + 2, maxY = TABLE.y + TABLE.h - R - 2;
+  const step = Math.max(24, R * 2.6);
+  const found = [];
+  const evalPos = (x, y) => {
+    let best = -Infinity;
+    for (const t of targets) {
+      for (const p of POCKETS) {
+        if (Math.hypot(p.x - t.x, p.y - t.y) < 2 * R) continue;
+        const c = potCandidate(cue, t, p, { x, y });
+        if (c && c.score > best) best = c.score;
+      }
+    }
+    return best;
+  };
+  for (let y = minY; y <= maxY; y += step) {
+    for (let x = minX; x <= maxX; x += step) {
+      if (!validCuePosition(x, y, cue)) continue;
+      const s = evalPos(x, y);
+      if (s > -Infinity) found.push({ x, y, score: s });
+    }
+  }
+  const seeds = found.slice().sort((a, b) => b.score - a.score).slice(0, 3);
+  for (const seed of seeds) {
+    for (let dy = -step; dy <= step; dy += R) {
+      for (let dx = -step; dx <= step; dx += R) {
+        const x = seed.x + dx, y = seed.y + dy;
+        if (x < minX || x > maxX || y < minY || y > maxY) continue;
+        if (!validCuePosition(x, y, cue)) continue;
+        const s = evalPos(x, y);
+        if (s > -Infinity) found.push({ x, y, score: s });
+      }
+    }
+  }
+  if (found.length) {
+    found.sort((a, b) => b.score - a.score);
+    return pickDiversePlacements(found, limit);
+  }
+  /* 没有可进球点：找能直接碰到合法球的安全位置 */
+  const safe = [];
+  for (let y = minY; y <= maxY; y += step) {
+    for (let x = minX; x <= maxX; x += step) {
+      if (!validCuePosition(x, y, cue)) continue;
+      for (const t of targets) {
+        const d = Math.hypot(t.x - x, t.y - y);
+        if (d < 2 * R + 2) continue;
+        if (pathClear(x, y, t.x, t.y, cue, t, 2 * R - 0.5)) {
+          safe.push({ x, y, score: 320 - d * 0.08 });
+          break;
+        }
+      }
+    }
+  }
+  safe.sort((a, b) => b.score - a.score);
+  return pickDiversePlacements(safe, limit);
 }
 
 function buildBallInHandCandidates() {
@@ -2998,6 +3194,7 @@ function applyCandidateCue(c) {
 }
 
 function validCuePosition(x, y, ignore) {
+  if (!G || !Number.isFinite(x) || !Number.isFinite(y)) return false;
   const R = G.R;
   if (x < TABLE.x + R + 2 || x > TABLE.x + TABLE.w - R - 2 ||
       y < TABLE.y + R + 2 || y > TABLE.y + TABLE.h - R - 2) return false;
@@ -3560,11 +3757,17 @@ async function aiTakeShot(token) {
     const seatType = currentSeat() ? currentSeat().type : '';
     const customSeat = seatType === 'custom';
     const botKind = botKindFromType(seatType);
-    /* 所有 AI 都先确定一个合法白球位置，再让算法计算角度/候选；
-     * 只返回角度的 C++ 算法如果沿用旧的摆球位置，会连续犯规或直接被判非法。 */
+    /* 自由球摆位按难度分派（见 chooseAiCuePosition）：
+     *   休闲 / 标准 → 1017 原版；中档 → 1214 网格版；专家 / 极限 → GPT-6.1 版。
+     * 初等 / 中等难度（休闲、标准、中档）的自由球选杆交给本地算法。 */
+    const freeBallDiff = seatDifficulty(G.current);
+    const lowDiffFreeBall = wasInHand && (freeBallDiff === 'easy' || freeBallDiff === 'normal' || freeBallDiff === 'middle');
     if (wasInHand) { chooseAiCuePosition(); G.freeBallPlaced = true; }
     let cands;
-    if (wasInHand && seatType === 'local') {
+    if (lowDiffFreeBall) {
+      /* 初等 / 中等难度：沿用原版本地算法的自由球处理 —— 摆好白球后重建普通候选，由本地算法选杆 */
+      cands = buildCandidates();
+    } else if (wasInHand && seatType === 'local') {
       /* 本地 AI 先用已选好的白球位置重建候选，避免再次使用带 cue 的摆球候选后卡在摆球阶段。 */
       cands = buildCandidates();
     } else {
@@ -3595,7 +3798,7 @@ async function aiTakeShot(token) {
     let chosen = null;
     let reason = '';
     const profile = seatProfile(G.current);
-    const useLocalFreeBall = wasInHand && S.freeBallLocal !== false;
+    const useLocalFreeBall = wasInHand && (S.freeBallLocal !== false || lowDiffFreeBall);
     const canTryApi = profile && !useLocalFreeBall && apiConnCount(G.current) < 3 && apiRespCount(G.current) < 15;
 
     /* 死局保护：连续空杆达到 3 次，说明两边都算不出能碰到球的杆。
@@ -3615,6 +3818,13 @@ async function aiTakeShot(token) {
 
     if (chosen) {
       /* 已由兜底逻辑决定，跳过模型调用 */
+    } else if (useLocalFreeBall) {
+      /* 低难度自由球 / 打开了「自由球本地」：直接由本地算法选位选杆 */
+      chosen = chooseLocalShot(cands);
+      if (chosen) {
+        replayRecordFinal(chosen, 'local-freeball', '自由球交由本地算法处理');
+        addLog('自由球：本地算法选位/选杆', true);
+      }
     } else if (botKind) {
       try {
         const out = await askWasmBotWithSandbox(cands, botKind);

@@ -1,0 +1,307 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>自由球测试平台</title>
+<style>
+  body{margin:0;padding:14px;background:#0b1410;color:#d8e6dc;font:12px/1.5 system-ui,sans-serif}
+  h1{font-size:16px;margin:0 0 10px;color:#e3c173}
+  h2{font-size:13px;margin:16px 0 6px;color:#9fc3ab}
+  table{border-collapse:collapse;width:100%;margin-bottom:10px}
+  th,td{border:1px solid #21342b;padding:3px 6px;text-align:left;font-size:11px;white-space:nowrap}
+  th{background:#12211a;color:#9fc3ab;font-weight:600}
+  td.ok{color:#7fd88f}
+  td.no{color:#d88f7f}
+  td.warn{color:#e3c173}
+  .note{color:#8aa695;font-size:11px;margin:4px 0 10px}
+  code{color:#b9d3c2}
+  #progress{color:#e3c173;font-size:11px;margin:6px 0}
+</style>
+</head>
+<body>
+<h1>自由球（ball in hand）测试平台</h1>
+<div class="note">
+  对每个 C++ 算法跑同一组自由球局面，分别以 <code>inHand=true</code> / <code>inHand=false</code> 调用，
+  看它的角度是否受「自由球」影响、是否采用候选里的 <code>cueX/cueY</code> 摆球位。
+  判定：<b class="ok">[摆]</b> = 角度对应候选的摆球位；<b class="no">[固]</b> = 用固定白球位；<b>id</b> = 直接返回候选号（候选自带摆球位）。
+  角度单位：度。同状态调两次若结果不同会标 <b class="warn">[不稳]</b>（时间预算类算法）。
+</div>
+<div id="progress">加载中…</div>
+<div id="out"></div>
+
+<script>
+const BOT_BASE = new URLSearchParams(location.search).get('bots') || 'bots/';
+const BOT_FILES = ['deepseek.js','deepseek-low.js','minimax.js','qwen.js','doubao.js','hy4.js','mimo.js','step5.js','glm.js','gpt-astra.js'];
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = () => res(); s.onerror = () => rej(new Error('加载失败 ' + src));
+    document.head.appendChild(s);
+  });
+}
+
+const BOTS = [
+  ['DeepSeek-C++ 2.7 high', 'createDeepseekHighBot'],
+  ['DeepSeek-C++ 2.7 low', 'createDeepseekLowBot'],
+  ['MiniMax-C++ 2.7 low', 'createMinimaxBot'],
+  ['Qwen-C++ 1.0', 'createQwenBot'],
+  ['Doubao-C++ 2.7', 'createDoubaoBot'],
+  ['HY4-C++ 2.7', 'createHy4Bot'],
+  ['MiMo-C++ 2.7 low', 'createMimoBot'],
+  ['STEP5-C++ 2.7 low', 'createStep5Bot'],
+  ['GLM-C++ 5.4 low', 'createGlmBot'],
+  ['GPT-6.3 Astra-C++ 2.7 low', 'createGptAstraBot'],
+];
+
+const TABLE = { x: 50, y: 50, w: 900, h: 450 };
+const R = 11.2;
+const POCKETS = [
+  { name: '左上角袋', x: 50, y: 50 },
+  { name: '上中袋', x: 500, y: 50 },
+  { name: '右上角袋', x: 950, y: 50 },
+  { name: '左下角袋', x: 50, y: 500 },
+  { name: '下中袋', x: 500, y: 500 },
+  { name: '右下角袋', x: 950, y: 500 },
+];
+
+function deg(a) { return a * 180 / Math.PI; }
+
+/* 每个目标球 × 每个袋口算幽灵球位；cueX/cueY 即自由球时的摆球位 */
+function genCands(balls) {
+  const out = [];
+  for (const t of balls.filter(b => b.id !== 0)) {
+    for (const p of POCKETS) {
+      const dx = p.x - t.x, dy = p.y - t.y, d = Math.hypot(dx, dy);
+      if (d < 1) continue;
+      const ux = dx / d, uy = dy / d;
+      const gx = t.x - ux * 2 * R, gy = t.y - uy * 2 * R;
+      if (gx < TABLE.x + R || gx > TABLE.x + TABLE.w - R) continue;
+      if (gy < TABLE.y + R || gy > TABLE.y + TABLE.h - R) continue;
+      const ang = Math.atan2(t.y - gy, t.x - gx);
+      const dot = ux * Math.cos(ang) + uy * Math.sin(ang);
+      const cut = Math.acos(Math.max(-1, Math.min(1, dot))) * 180 / Math.PI;
+      out.push({ target: t, pocket: p.name, cut, gx, gy, ang: deg(ang) });
+    }
+  }
+  out.sort((a, b) => a.cut - b.cut);
+  return out.slice(0, 6).map((c, i) => ({
+    id: 'c' + (i + 1), target: c.target.num, pocket: c.pocket,
+    cutDeg: Math.round(c.cut), powerPct: 50,
+    cueX: Math.round(c.gx), cueY: Math.round(c.gy), ang: c.ang,
+  }));
+}
+
+function makeState(sc, inHand, opts) {
+  const o = opts || {};
+  const balls = sc.balls.map(b => ({ ...b }));
+  const cands = genCands(balls);
+  const cueBall = balls.find(b => b.id === 0);
+  return {
+    state: {
+      game: '经典八球', you: '测试', target: sc.target || '1',
+      balls: balls.map(b => [b.id, b.num, b.type, b.x, b.y]),
+      cands: cands.map(c => [c.id, c.target, c.pocket, c.cutDeg, c.powerPct, c.cueX, c.cueY]),
+      cue: o.noCue ? null : (cueBall ? [cueBall.x, cueBall.y] : null),
+      pockets: POCKETS.map(p => [p.name, p.x, p.y]),
+      potted: [], current: 0, phase: 'aim',
+      break: false, open: false, inHand: !!inHand, R,
+      table: [TABLE.x, TABLE.y, TABLE.w, TABLE.h],
+      legal: balls.filter(b => b.id !== 0).map(b => b.num),
+    },
+    cands,
+  };
+}
+
+const SCENARIOS = [
+  {
+    name: 'S1 简单直球',
+    balls: [
+      { id: 0, num: 0, type: 'Q', x: 200, y: 400 },
+      { id: 1, num: 1, type: 'S', x: 760, y: 300 },
+      { id: 8, num: 8, type: 'E', x: 420, y: 150 },
+    ],
+  },
+  {
+    name: 'S2 有遮挡',
+    balls: [
+      { id: 0, num: 0, type: 'Q', x: 200, y: 400 },
+      { id: 1, num: 1, type: 'S', x: 700, y: 275 },
+      { id: 2, num: 2, type: 'S', x: 560, y: 330 },
+      { id: 8, num: 8, type: 'E', x: 420, y: 150 },
+    ],
+  },
+  {
+    name: 'S3 贴库球',
+    balls: [
+      { id: 0, num: 0, type: 'Q', x: 200, y: 400 },
+      { id: 1, num: 1, type: 'S', x: 500, y: 64 },
+      { id: 8, num: 8, type: 'E', x: 420, y: 300 },
+    ],
+  },
+  {
+    name: 'S4 白球在袋口',
+    balls: [
+      { id: 0, num: 0, type: 'Q', x: 80, y: 80 },
+      { id: 1, num: 1, type: 'S', x: 500, y: 250 },
+      { id: 8, num: 8, type: 'E', x: 300, y: 400 },
+    ],
+  },
+  {
+    name: 'S5 空场（只有白球）',
+    balls: [
+      { id: 0, num: 0, type: 'Q', x: 200, y: 400 },
+    ],
+  },
+];
+
+function parseJson(raw) {
+  const s = String(raw == null ? '' : raw).trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+  try { return JSON.parse(s); } catch (e) {}
+  const m = s.match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  try { return JSON.parse(m[0]); } catch (e) { return null; }
+}
+function normDeg(a) { a = ((a % 360) + 360) % 360; if (a > 180) a -= 360; return a; }
+function angDiff(a, b) { return Math.abs(normDeg(a - b)); }
+function nearAngle(ang, list, tol) {
+  let best = null, bd = 999;
+  for (const it of list) {
+    const d = angDiff(ang, it.ang);
+    if (d < bd) { bd = d; best = it; }
+  }
+  return bd <= (tol || 2) ? { it: best, d: bd } : null;
+}
+
+const DO_STABLE = new URLSearchParams(location.search).get('stable') === '1';
+function makeCaller(mod) {
+  return function (st) {
+    try {
+      const raw = mod.ccall('yigan_decide', 'string', ['string'], [JSON.stringify(st)]);
+      return parseJson(raw) || { _err: '非 JSON' };
+    } catch (e) { return { _err: e.message }; }
+  };
+}
+
+/* 分析一次返回：是角度还是候选 id？角度对应摆球位还是固定位？ */
+function analyze(r, sc, st, cands) {
+  if (!r || r._err) return { kind: 'err', text: (r && r._err) || '无返回' };
+  if (typeof r.angle !== 'number' && r.id !== undefined && r.id !== null) {
+    const hit = cands.find(c => c.id === String(r.id));
+    return {
+      kind: 'id', id: String(r.id),
+      text: `id=${r.id}` + (hit ? ` (${hit.target}→${hit.pocket})` : ' (候选外)'),
+      hit,
+    };
+  }
+  if (typeof r.angle !== 'number') return { kind: 'err', text: '无 angle' };
+  const ang = r.angle;
+  const candList = cands.map(c => {
+    const t = sc.balls.find(b => b.num === c.target && b.id !== 0);
+    const cueAng = t && st.cue ? deg(Math.atan2(t.y - st.cue[1], t.x - st.cue[0])) : null;
+    return { id: c.id, ang: c.ang, cueAng };
+  });
+  const hitCand = nearAngle(ang, candList, 2);
+  const hitCue = nearAngle(ang, candList.map(c => ({ ...c, ang: c.cueAng === null ? 9999 : c.cueAng })), 2);
+  let tag = '';
+  if (hitCand && !hitCue) tag = '[摆]';
+  else if (hitCue) tag = '[固]';
+  return { kind: 'angle', angle: ang, tag, text: ang.toFixed(1) + '°' + tag };
+}
+
+(async () => {
+  const progress = document.getElementById('progress');
+  for (const f of BOT_FILES) {
+    progress.textContent = '加载 ' + f;
+    try { await loadScript(BOT_BASE + f); } catch (e) { progress.textContent = e.message; }
+  }
+  const out = document.getElementById('out');
+  const html = [];
+  const summary = [];
+
+  for (const [name, factoryName] of BOTS) {
+    progress.textContent = '运行中：' + name;
+    await new Promise(r => setTimeout(r, 0));
+    const factory = window[factoryName];
+    if (typeof factory !== 'function') {
+      html.push(`<p class="no">${name}: 工厂函数 ${factoryName} 未定义</p>`);
+      continue;
+    }
+    let mod;
+    try { mod = await factory(); } catch (e) {
+      html.push(`<p class="no">${name}: 加载失败 ${e.message}</p>`);
+      continue;
+    }
+    const call = makeCaller(mod);
+
+    const rows = [];
+    let changed = 0, placement = 0, valid = 0, total = 0, unstable = 0;
+
+    for (const sc of SCENARIOS) {
+      const a = makeState(sc, true);
+      const b = makeState(sc, false);
+      const r1 = call(a.state);
+      const r1b = DO_STABLE ? call(a.state) : r1;   // 同状态再调一次，看稳定性（?stable=1 开启）
+      const r2 = call(b.state);
+      total++;
+
+      const an = analyze(r1, sc, a.state, a.cands);
+      const an2 = analyze(r1b, sc, a.state, a.cands);
+      const anNo = analyze(r2, sc, b.state, b.cands);
+
+      const isUnstable = (an.kind === 'angle' && an2.kind === 'angle' && angDiff(an.angle, an2.angle) > 0.01)
+        || (an.kind === 'id' && an2.kind === 'id' && an.id !== an2.id);
+      if (isUnstable) unstable++;
+
+      const isChanged = (an.kind === 'angle' && anNo.kind === 'angle' && angDiff(an.angle, anNo.angle) > 0.01)
+        || (an.kind === 'id' && anNo.kind === 'id' && an.id !== anNo.id);
+      if (isChanged) changed++;
+      if (an.tag === '[摆]' || an.kind === 'id') placement++;
+      if (an.kind === 'angle' || an.kind === 'id') valid++;
+
+      rows.push(`<tr>
+        <td>${sc.name}</td>
+        <td>${an.text}${isUnstable ? ' <span class="warn">[不稳]</span>' : ''}</td>
+        <td>${anNo.text}</td>
+        <td>${isChanged ? '变' : '-'}</td>
+        <td>${r1.reason || ''}</td>
+      </tr>`);
+    }
+
+    // cue 字段缺失时（白球不在 balls 里）的行为
+    const s1 = SCENARIOS[0];
+    const noCueState = makeState(s1, true, { noCue: true });
+    const rNoCue = call(noCueState.state);
+    const anNoCue = analyze(rNoCue, s1, noCueState.state, noCueState.cands);
+
+    summary.push({ name, valid, changed, placement, unstable, total });
+    html.push(`<h2>${name}</h2>`);
+    html.push(`<table><thead><tr>
+      <th>场景</th><th>inHand=true</th><th>inHand=false</th><th>变化</th><th>reason</th>
+    </tr></thead><tbody>${rows.join('')}
+      <tr><td>S1 但 cue=null</td><td>${anNoCue.text}</td><td colspan="3">（白球不在 balls 里，看是否改用候选摆球位）</td></tr>
+    </tbody></table>`);
+  }
+
+  html.push('<h2>汇总</h2>');
+  html.push(`<table><thead><tr>
+    <th>算法</th><th>有效场景</th><th>角度随 inHand 变化</th><th>采用候选摆球位</th><th>不稳定</th><th>结论</th>
+  </tr></thead><tbody>${summary.map(s => {
+    const native = s.placement > 0 || s.changed > 0;
+    return `<tr>
+      <td>${s.name}</td><td>${s.valid}/${s.total}</td>
+      <td>${s.changed}/${s.total}</td><td>${s.placement}/${s.total}</td>
+      <td>${s.unstable}/${s.total}</td>
+      <td class="${native ? 'ok' : 'no'}">${native ? '会处理自由球' : '不读 inHand / 候选摆球位'}</td>
+    </tr>`;
+  }).join('')}</tbody></table>`);
+
+  out.innerHTML = html.join('');
+  progress.textContent = '完成：' + summary.length + ' 个算法';
+  document.title = '自由球测试 完成';
+})().catch(e => {
+  document.getElementById('progress').textContent = 'ERR: ' + (e && e.stack || e);
+});
+</script>
+</body>
+</html>
+
