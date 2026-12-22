@@ -2,7 +2,7 @@
 
 一个基于 Android WebView + HTML5 Canvas 的 2D 物理游戏合集。  
 应用包名：`com.dsh.billiards`  
-当前版本：**2.7.8**（versionCode 154）  
+当前版本：**2.7.9**（versionCode 155）  
 Android：minSdk 24 / targetSdk 34
 
 ## 游戏
@@ -32,7 +32,8 @@ Android：minSdk 24 / targetSdk 34
   - 桌球同款界面、拉杆、微调、计分板、日志。
   - 模型座位、难度、思考强度、沙箱日志。
   - 更换模式不会重置座位选择。
-  - 内置 C++ 算法仅兼容 8/9/10/球、轮转、斯诺克、6 红球；3 球/6 球模式选择 C++ 时开始按钮变灰并提示。
+  - 内置 C++ 算法仅兼容 8/9/10 球、轮转、斯诺克、6 红球；3 球/6 球模式选择 C++ 时开始按钮变灰并提示。
+  - GPT6.3 旧版为主，旧版报错/非法角度时自动使用新版兜底一次。
   - 内置 C++ 算法（WASM）：DeepSeek 2.7 high/low、MiniMax 2.7 low、Doubao 2.7、HY4 2.7、MiMo 2.7 low、STEP5 2.7 low、GLM 5.4 low、GPT-6.3 Astra 2.7 low；Qwen-C++ 1.0（旧版保留）。
   - PeerJS / 蓝牙 / 同 WiFi / 安卓热点。
 - **打弹子**
@@ -100,7 +101,7 @@ tools/
 产物：
 
 ```text
-dist/一杆清台-v2.7.8.apk
+dist/一杆清台-v2.7.9.apk
 ```
 
 脚本默认使用：
