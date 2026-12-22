@@ -2929,7 +2929,11 @@ async function askWasmBotWithSandbox(cands, kind) {
     res = normalizeDecision(res);
     reason = res.reason || reason;
     replayRecordAi({ type: 'decision', call: call + 1, sandbox: { used, limit, remaining: Math.max(0, limit - used) }, angle: res.angle, power: res.power, id: res.id, try: res.try, reason: res.reason || '' });
-    const proposal = resolveModelProposal(res, cands);
+    let proposal = resolveModelProposal(res, cands);
+    if (!proposal && cands.length) {
+      proposal = { ...cands[0] };
+      reason = (reason ? reason + ' · ' : '') + 'C++角度未命中合法目标，改用候选';
+    }
     if (!proposal) throw new Error(cfg.name + ' 没有给出合法击球');
     best = proposal;
     const trySandbox = res.try ?? res.sandbox ?? res.simulate;
@@ -2973,7 +2977,11 @@ async function askCustomAlgoWithSandbox(cands) {
     if (!res || res.error) throw new Error('自定义算法错误：' + ((res && res.error) || '未知'));
     reason = res.reason || reason;
     replayRecordAi({ type: 'decision', call: call + 1, sandbox: { used, limit, remaining: Math.max(0, limit - used) }, angle: res.angle, power: res.power, id: res.id, try: res.try, reason: res.reason || '' });
-    const proposal = resolveModelProposal(res, cands);
+    let proposal = resolveModelProposal(res, cands);
+    if (!proposal && cands.length) {
+      proposal = { ...cands[0] };
+      reason = (reason ? reason + ' · ' : '') + 'C++角度未命中合法目标，改用候选';
+    }
     if (!proposal) throw new Error('自定义算法没有给出合法击球');
     best = proposal;
     const trySandbox = res.try ?? res.sandbox ?? res.simulate;
@@ -7476,7 +7484,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.7.6';
+const APP_VERSION = '2.7.7';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
