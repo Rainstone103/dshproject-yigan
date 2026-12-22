@@ -3098,6 +3098,14 @@ async function aiTakeShot(token) {
     if (!chosen) { endGame(0, '对手认输'); return; }
     if (token !== aiToken || !G) return;
     applyCandidateCue(chosen);
+    // C++/WASM 算法可能只返回角度而不返回带 cue 的候选；自由球时仍需结束摆球阶段，否则永远不击球。
+    if (wasInHand && G.phase === 'ballInHand') {
+      const cue = cueBall();
+      if (cue) G.lastValidCue = { x: cue.x, y: cue.y };
+      G.ballInHand = false;
+      G.freeBallDrag = false;
+      G.phase = 'aim';
+    }
     G.freeBallPlaced = false;
     G.aimAngle = chosen.angle;
     G.fineDelta = 0;
@@ -3111,7 +3119,11 @@ async function aiTakeShot(token) {
     updateHUD();
     await sleep(720);
     if (token !== aiToken || !G || G.phase === 'over') return;
-    if (G.phase !== 'aim' || G.ballInHand) return;
+    if (G.phase !== 'aim' || G.ballInHand) {
+      G.aiThinking = false;
+      updateHUD();
+      return;
+    }
     G.aiThinking = false;
     G.aiRetry = 0;
     shoot(true);
@@ -7456,7 +7468,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.7.3';
+const APP_VERSION = '2.7.4';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
