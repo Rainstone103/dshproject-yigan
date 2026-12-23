@@ -2,7 +2,7 @@
 
 一个基于 Android WebView + HTML5 Canvas 的 2D 物理游戏合集。  
 应用包名：`com.dsh.billiards`  
-当前版本：**2.9.0**（versionCode 160）  
+当前版本：**2.9.1**（versionCode 161）  
 Android：minSdk 24 / targetSdk 34
 
 ## 游戏
@@ -35,7 +35,8 @@ Android：minSdk 24 / targetSdk 34
   - 内置 C++ 算法仅兼容 8/9/10 球、轮转、斯诺克、6 红球；3 球/6 球模式选择 C++ 时开始按钮变灰并提示。
   - GPT6.3 旧版为主，旧版报错/非法角度时自动使用新版兜底一次。
   - LLM 可调用自由球算法：DeepSeek 1017 / DeepSeek 1214 / GPT-6.1 / MiniMax M3.1 C++；C++ 返回坐标后由 LLM 确认应用。
-  - 本地 C++ 座位自由球按模型能力分档：一档 Gemini 4 Hydrogen / Qwen4 Max；二档 Kimi K3.2 Flash / GPT6 Luna；三档 Doubao 2.2 Turbo / MiniMax M3.1 / DeepSeek 1214；四档 DeepSeek 1017；最低档失败后用 GPT6 Luna 和 Btoy GPT-6.1 最终兜底。档内随机，逐档降级；C++ 座位自带原生自由球处理时优先用原生。
+  - 本地 C++ 座位自由球按模型能力分档：一档 Gemini 4 Hydrogen / Qwen4 Max / GPT6 Luna / GPT6.1；二档 Kimi K3.2 Flash；三档 Doubao 2.2 Turbo / MiniMax M3.1 / DeepSeek 1214；四档 DeepSeek 1017；全部用完再用 GPT6 Luna 和 Btoy GPT-6.1 最终兜底。档内随机，逐档降级；C++ 座位自带原生自由球处理时优先用原生，GPT6.3 没有原生自由球分支，不放入自由球档位。
+  - 超时：C++ 出杆 886ms/次；随机算法自由球 256ms/次；原生自由球 886ms/次。
   - 本地 JS 座位仍按原难度分派自由球；LLM 自由球工具仍显式选择算法，不自动降级。
   - LLM 可调用 GPT6.3 C++ 出杆沙箱；究极每局5次、破限2次、极限1次；成功推演才扣普通沙箱和每局 C++ 次数。LLM 工具调用不自动降级。
   - 内置 C++ 算法（WASM）：DeepSeek 2.7 high/low、MiniMax 2.7 low、Doubao 2.7/2.2/SeedCode、HY4 2.7、MiMo 2.7 low、STEP5 2.7 low、GLM 5.4 low、GPT-6.3 Astra 2.7 low、GPT6 Luna、Gemini 4 Hydrogen、Kimi K3.2 Flash、Qwen4 Max；Qwen-C++ 1.0（旧版保留）。
@@ -105,7 +106,7 @@ tools/
 产物：
 
 ```text
-dist/一杆清台-v2.9.0.apk
+dist/一杆清台-v2.9.1.apk
 ```
 
 脚本默认使用：
