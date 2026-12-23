@@ -15,6 +15,12 @@
 | `gpt-astra.js` | GPT-6.3 Astra-C++ 2.7 low | `GPT6.3Astra Low --270.cpp` |
 | `gpt-astra-new.js` | GPT-6.3 Astra-C++ 2.7 low 兜底（座位列表隐藏） | `GPT6.3Astra Low NEW_NO_MATCH--270.cpp` |
 | `freeball-minimax.js` | MiniMax M3.1 C++ 自由球摆位（LLM 工具，隐藏） | Btoy 分支 `freeball/minimax-m3.1-freeball.cpp` |
+| `doubao-2.2.js` | Doubao Seed 2.2 Turbo-C++ 2.7 high | `Doubao Seed 2.2 Turbo High --270.cpp` |
+| `doubao-code.js` | Doubao SeedCode-C++ 2.7 high | `Doubao SeedCode high --270.cpp` |
+| `gpt6-luna.js` | GPT6 Luna-C++ 2.7 medium | `GPT6Luna Midium --270.cpp` |
+| `gemini4.js` | Gemini 4 Hydrogen-C++ 2.7 low | `Genimi 4 Hydroden Low --270.cpp` |
+| `kimi.js` | Kimi K3.2 Flash-C++ 2.7 high | `Kimi K3.2 Flash High --270.cpp` |
+| `qwen4.js` | Qwen4 Max-C++ 2.7 low | `qwen4Max Low --270.cpp` |
 | `qwen.js` | Qwen-C++ 1.0（旧版保留） | `AI-cpp-beating` 旧版 |
 
 编译命令（示例）：
