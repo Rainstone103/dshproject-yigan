@@ -3185,7 +3185,7 @@ const NATIVE_CPP_FREEFALL_BY_SEAT = {
 };
 
 function cppNativeFreefallState(cands, feedback, sandbox) {
-  const state = stateForModel(cands, feedback, sandbox || null, []);
+  const state = cppStateForModel(cands, feedback, sandbox || null, []);
   state.inHand = true;
   state.cue = null;
   state.freeBallPlaced = false;
@@ -3306,7 +3306,7 @@ function normalizeFreeballAlgo(algo) {
 }
 
 function freeballToolState(cands, feedback, sandbox) {
-  const state = stateForModel(cands, feedback, sandbox, []);
+  const state = cppStateForModel(cands, feedback, sandbox, []);
   // 自由球模块按 inHand + 候选 cueX/cueY 工作；候选 target 用球 id。
   state.inHand = true;
   state.cue = null;
@@ -3370,7 +3370,7 @@ async function runCppShotTool(algo, cands, feedback, sandbox) {
   if (!kind) throw new Error('未知 C++ 出杆算法：' + String(algo || ''));
   if (!CPP_SUPPORTED_MODES.includes(G.mode)) throw new Error('GPT6.3-C++ 不兼容本模式');
   const cfg = WASM_BOTS[kind];
-  const state = stateForModel(cands, feedback, sandbox, []);
+  const state = cppStateForModel(cands, feedback, sandbox, []);
   state.algorithm = { format: 'yigan-wasm-cpp-v1', name: cfg.name, difficulty: seatDifficulty(G.current) };
   let raw;
   try { raw = await callWasmBot(kind, state); }
@@ -3412,7 +3412,7 @@ async function askWasmBotWithSandboxInner(cands, kind) {
   const maxCalls = limit + 4;
   for (let call = 0; call < maxCalls; call++) {
     const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used), advancedUsed, advancedLimit, advancedRemaining: Math.max(0, advancedLimit - advancedUsed) };
-    const state = stateForModel(cands, feedback, sandbox, []);
+    const state = cppStateForModel(cands, feedback, sandbox, []);
     state.algorithm = { format: 'yigan-wasm-cpp-v1', name: cfg.name, difficulty: seatDifficulty(G.current) };
     let raw;
     try { raw = await callWasmBot(kind, state); }
@@ -3461,7 +3461,7 @@ async function askCustomAlgoWithSandbox(cands) {
   const maxCalls = limit + 4;
   for (let call = 0; call < maxCalls; call++) {
     const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used), advancedUsed, advancedLimit, advancedRemaining: Math.max(0, advancedLimit - advancedUsed) };
-    const state = stateForModel(cands, feedback, sandbox, []);
+    const state = cppStateForModel(cands, feedback, sandbox, []);
     state.algorithm = { format: 'yigan-custom-so-v1', name: S.customAlgoName || 'C++ 算法', difficulty: seatDifficulty(G.current) };
     let raw;
     const callStarted = performance.now();
@@ -4550,6 +4550,15 @@ function compactFeedback(entry) {
     log: (sim.log || []).slice(-3),
     sandbox: entry.sandbox || null,
   };
+}
+
+function cppStateForModel(cands, feedback = [], sandbox = null, apiFailureLog = []) {
+  const state = stateForModel(cands, feedback, sandbox, apiFailureLog);
+  // C++ 引擎的斯诺克目标需要 red / color / last-color / 数字；LLM 仍看中文标签。
+  if (G && G.snooker && (G.mode === 'snooker' || G.mode === 'snooker6')) {
+    state.target = String(G.snooker.ballOn);
+  }
+  return state;
 }
 
 function stateForModel(cands, feedback = [], sandbox = null, apiFailureLog = []) {
