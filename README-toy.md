@@ -119,7 +119,8 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 - 本地 C++ 座位自由球按能力分档（原生优先，失败逐档下降，最后 GPT6.1 / GPT6 Luna 兜底）；C++ 调用改为单次 886ms 超时
 - 新增 6 个 C++ 模型：Doubao 2.2 Turbo、Doubao SeedCode、GPT6 Luna、Gemini 4 Hydrogen、Kimi K3.2 Flash、Qwen4 Max
 - C++ 引擎的斯诺克目标改为 red / color / last-color / 数字（`cppStateForModel`），修复斯诺克目标标签
-- `APP_VERSION` → `2.9.3`；Toy 渠道版 `TOY_VERSION` → `1.5.11.113`
+- 竖屏兜底：`.stage` 最小高度 42vh、安全区 top 上限（至少留 45% 高度给球台）、Toy 容器状态变化后延迟重推 resize
+- `APP_VERSION` → `2.9.3`；Toy 渠道版 `TOY_VERSION` → `1.5.11.114`
 
 Toy 版额外有三球 / 六球玩法，但 C++ 算法按上游只支持 8ball / 9ball / 10ball / rotation / snooker / snooker6，三球 / 六球使用本地算法。
 

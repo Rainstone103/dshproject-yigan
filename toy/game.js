@@ -323,7 +323,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '1.5.11.113';
+const TOY_VERSION = '1.5.11.114';
 const BASE_APK_VERSION = '1.5.11';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -5470,7 +5470,16 @@ function mixHex(a, b, t) {
 function isRotated() { return !!view.rot; }
 
 function resizeCanvas() {
-  const rect = canvas.parentElement.getBoundingClientRect();
+  const stageEl = canvas.parentElement;
+  /* 某些容器的弹性布局/安全区会暂时把 stage 压成 0 高（竖屏时球台整块消失）。
+     先清掉上次兜底再量；仍然过小就强制留一个可见高度，避免球台完全不可见。 */
+  if (stageEl.style.minHeight) stageEl.style.removeProperty('min-height');
+  let rect = stageEl.getBoundingClientRect();
+  if (rect.height < 80 && window.innerHeight > 200 && window.innerWidth > 200) {
+    const minH = Math.round(Math.max(200, Math.min(window.innerHeight * 0.55, window.innerHeight - 80)));
+    stageEl.style.setProperty('min-height', minH + 'px', 'important');
+    rect = stageEl.getBoundingClientRect();
+  }
   const w = Math.max(1, rect.width), h = Math.max(1, rect.height);
   dpr = Math.min(window.devicePixelRatio || 1, 1.75);
   const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
@@ -5495,8 +5504,12 @@ function resizeCanvas() {
       return Number.isFinite(n) && n > 0 ? n : 0;
     } catch (e) { return 0; }
   })();
-  const top = 8 + safeTop;
+  let top = 8 + safeTop;
   const bottom = rot ? 12 : 12;
+  /* 安全区 top 异常大 / 容器上报错时，至少给球台留 45% 的可视高度，
+     否则 availH 被压到 40px，球台会小到看不见。 */
+  const minAvailH = Math.max(120, h * 0.45);
+  if (h - top - bottom < minAvailH) top = Math.max(0, h - bottom - minAvailH);
   /* 球杆区宽度：回放模式下 #cueDock 被 CSS 隐藏了，
    * 再扣 54px 就是白扔空间 —— 球台本来能更宽。 */
   const dockW = REPLAY_ACTIVE ? 0 : (rot ? 52 : 54);

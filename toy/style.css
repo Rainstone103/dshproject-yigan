@@ -1280,13 +1280,14 @@ body{font-family:system-ui,"Noto Sans SC","Roboto",sans-serif;color:var(--md-on-
    * 只要不动 stage 的宽高比，球台就不会变形。 */
   .app {
     flex-direction: column !important;
+    height: 100vh !important;
     height: 100dvh !important;
     width: 100% !important;
     overflow: hidden;
   }
   .app > .stage {
     flex: 1 1 auto !important;
-    min-height: 0 !important;
+    min-height: 42vh !important;
     width: 100% !important;
     height: auto !important;
   }
@@ -1295,6 +1296,7 @@ body{font-family:system-ui,"Noto Sans SC","Roboto",sans-serif;color:var(--md-on-
     width: 100% !important;
     max-width: 100% !important;
     height: auto !important;
+    max-height: 32vh;
     max-height: 32dvh;
     overflow-x: hidden !important;
     flex: 0 0 auto !important;

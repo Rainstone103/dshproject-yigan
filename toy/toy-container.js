@@ -27,6 +27,7 @@
 
   var root = document.documentElement;
   var lastKey = '';
+  var lastLayoutKey = '';
   var unsub = null;
   var pollTimer = 0;
 
@@ -72,7 +73,20 @@
       var w = window.innerWidth || root.clientWidth || 0;
       var h = window.innerHeight || root.clientHeight || 0;
       var realPortrait = (w > 0 && h > 0) ? (h > w * 1.05) : (st.orientation === 'portrait');
-      root.setAttribute('data-toy-orient', realPortrait ? 'portrait' : 'landscape');
+            root.setAttribute('data-toy-orient', realPortrait ? 'portrait' : 'landscape');
+      /* 容器尺寸/安全区/沉浸/方向变化后，WebView 的实际尺寸可能晚一点才稳定。
+         多推几次 resize，让 game.js 重新计算 canvas 的缩放与留白。 */
+      var vp = st.viewport || {};
+      var sa = st.safeArea || {};
+      var layoutKey = [w, h, vp.width || 0, vp.height || 0, realPortrait ? 1 : 0, st.immersive ? 1 : 0, sa.top || 0, sa.bottom || 0, sa.left || 0, sa.right || 0].join(',');
+      if (layoutKey !== lastLayoutKey) {
+        lastLayoutKey = layoutKey;
+        [0, 80, 350, 900].forEach(function (d) {
+          setTimeout(function () {
+            try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+          }, d);
+        });
+      }
       return st;
     }).catch(function () { return null; });
   }
