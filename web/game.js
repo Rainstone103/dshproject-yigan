@@ -3161,12 +3161,21 @@ const NATIVE_CPP_FREEFALL = {
   'doubao-2.2': { kind: 'doubao-2.2', label: 'Doubao 2.2 Turbo' },
 };
 const CPP_FREEFALL_TIERS = [
-  ['gemini4', 'qwen4', 'gpt6-luna', 'gpt61'],
-  ['kimi'],
-  ['doubao-2.2', 'minimax31', '1214'],
-  ['1017'],
+  ['gpt6-luna', 'gpt61', 'qwen4'],
+  ['gemini4', 'kimi'],
+  ['minimax31', '1214'],
+  ['doubao-2.2', '1017'],
 ];
-const CPP_FREEFALL_FINAL = ['gpt6-luna', 'gpt61'];
+const CPP_FREEFALL_FINAL = ['gpt61', 'gpt6-luna'];
+const CPP_FREEFALL_TIER_BY_DIFFICULTY = {
+  easy: 3,
+  normal: 2,
+  middle: 2,
+  master: 1,
+  extreme: 1,
+  break: 0,
+  ultimate: 0,
+};
 const NATIVE_CPP_FREEFALL_BY_SEAT = {
   gemini4: 'gemini4',
   qwen4: 'qwen4',
@@ -3235,7 +3244,9 @@ async function chooseCppFreefallPosition() {
   const kind = botKindFromType(seatType);
   const own = NATIVE_CPP_FREEFALL_BY_SEAT[kind] || '';
   const tried = new Set();
-  let startTier = 0;
+  const diff = seatDifficulty(G.current);
+  let startTier = CPP_FREEFALL_TIER_BY_DIFFICULTY[diff];
+  if (!Number.isInteger(startTier)) startTier = 3;
   if (own) {
     tried.add(own);
     try {
@@ -3245,8 +3256,6 @@ async function chooseCppFreefallPosition() {
         return true;
       }
     } catch (e) { addLog('自由球处理器 ' + own + ' 失败，准备降级：' + String(e.message || e), true); }
-    const idx = CPP_FREEFALL_TIERS.findIndex((t) => t.includes(own));
-    startTier = idx < 0 ? 0 : idx;
   }
   for (let ti = startTier; ti < CPP_FREEFALL_TIERS.length; ti++) {
     const order = shuffle(CPP_FREEFALL_TIERS[ti].filter((h) => !tried.has(h)));
@@ -3263,12 +3272,12 @@ async function chooseCppFreefallPosition() {
       }
     }
   }
-  // 最低档也失败：GPT6 Luna 和 Btoy GPT-6.1 最后兜底。
+  // 最低档也失败：兜底 I GPT6.1，兜底 II GPT6 Luna。
   for (const handler of CPP_FREEFALL_FINAL) {
     try {
       const pos = await runCppFreefallHandler(handler, cands, [], null, 886);
       if (applyFreeballToolPosition(pos)) {
-        addLog('本地 C++ 座位自由球：' + pos.label + '（最终兜底）', true);
+        addLog('本地 C++ 座位自由球：' + pos.label + '（' + (handler === 'gpt61' ? '兜底 I' : '兜底 II') + '）', true);
         return true;
       }
     } catch (e) {
