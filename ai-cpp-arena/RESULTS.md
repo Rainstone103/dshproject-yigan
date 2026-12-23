@@ -3,6 +3,18 @@
 引擎：2.7.0 物理（`engine/yigan_sim.h`）
 对局：`tournament.exe` 每对每模式 20 局；对基准用 `referee.exe` 每模式 40 局。
 
+## SeedCode 新版 vs 旧版（198 局，不进 15 人赛）
+
+| 名次 | 版本 | 胜 | 负 | 平 | 胜率 |
+|---|---|---|---|---|---|
+| 1 | **新版** `Doubao SeedCode high NEW_NO_MATCH--270.cpp` | 128 | 70 | 0 | **64.6%** |
+| 2 | 旧版 `Doubao SeedCode high --270.cpp` | 70 | 128 | 0 | 35.4% |
+
+分模式（新版:旧版）：8ball 14:19、9ball 13:20、10ball 21:12、rotation 17:16、
+snooker **30:3**、snooker6 **33:0**。差异只有两行：斯诺克 calibBudget 1→2、
+calibrateCandidate 范围 0.5→0.6。
+
+已应用到 EXE 2.9.3.2。
 ## 15 人循环赛（每对每模式 20 局，共 12600 局）— 最终版
 
 105 对 × 6 模式 × 20 局 = 12600 局，每个选手打 1680 局。
