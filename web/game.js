@@ -3147,6 +3147,133 @@ async function callWasmBot(kind, state) {
   return m.ccall('yigan_decide', 'string', ['string'], [JSON.stringify(state)]);
 }
 
+// ---------------------------------------------------------------- 本地 C++ 自由球分档
+// 模型能力梯度仅作初排；同一档随机使用，失败逐档下降。
+const NATIVE_CPP_FREEFALL = {
+  gemini4: { kind: 'gemini4', label: 'Gemini 4 Hydrogen' },
+  qwen4: { kind: 'qwen4', label: 'Qwen4 Max' },
+  kimi: { kind: 'kimi', label: 'Kimi K3.2 Flash' },
+  'gpt6-luna': { kind: 'gpt6-luna', label: 'GPT6 Luna' },
+  'doubao-2.2': { kind: 'doubao-2.2', label: 'Doubao 2.2 Turbo' },
+};
+const CPP_FREEFALL_TIERS = [
+  ['gemini4', 'qwen4'],
+  ['kimi', 'gpt6-luna'],
+  ['doubao-2.2', 'minimax31', '1214'],
+  ['1017'],
+];
+const CPP_FREEFALL_FINAL = ['gpt6-luna', 'gpt61'];
+const NATIVE_CPP_FREEFALL_BY_SEAT = {
+  gemini4: 'gemini4',
+  qwen4: 'qwen4',
+  kimi: 'kimi',
+  'gpt6-luna': 'gpt6-luna',
+  'doubao-2.2': 'doubao-2.2',
+};
+
+function cppNativeFreefallState(cands, feedback, sandbox) {
+  const state = stateForModel(cands, feedback, sandbox || null, []);
+  state.inHand = true;
+  state.cue = null;
+  state.freeBallPlaced = false;
+  state.phase = 'ballInHand';
+  state.balls = state.balls.filter((b) => b[0] !== 0);
+  state.cands = cands.map((c) => [
+    c.id,
+    c.target ? c.target.num : 0,
+    c.pocket ? c.pocket.name : '-',
+    Math.round(c.cutDeg || 0),
+    Math.round((c.power || 0.5) * 100),
+    c.cue ? Math.round(c.cue.x) : null,
+    c.cue ? Math.round(c.cue.y) : null,
+  ]);
+  state.candidates = state.cands;
+  delete state.freeBall;
+  return state;
+}
+
+function parseNativeFreefallResult(res, cands) {
+  if (!res || typeof res !== 'object') return null;
+  if (Array.isArray(res.cue) && res.cue.length >= 2) {
+    const x = Number(res.cue[0]), y = Number(res.cue[1]);
+    if (Number.isFinite(x) && Number.isFinite(y)) return { x, y };
+  }
+  if (Number.isFinite(Number(res.cueX)) && Number.isFinite(Number(res.cueY))) {
+    return { x: Number(res.cueX), y: Number(res.cueY) };
+  }
+  if (res.id) {
+    const c = cands.find((x) => x.id === String(res.id));
+    if (c && c.cue) return { x: c.cue.x, y: c.cue.y, candidateId: c.id };
+  }
+  return null;
+}
+
+async function runCppFreefallHandler(handler, cands, feedback, sandbox) {
+  if (handler === 'minimax31' || handler === '1214' || handler === '1017' || handler === 'gpt61') {
+    return await runFreeballTool(handler, cands, feedback, sandbox);
+  }
+  const cfg = NATIVE_CPP_FREEFALL[handler];
+  if (!cfg) throw new Error('未知自由球处理器：' + handler);
+  const state = cppNativeFreefallState(cands, feedback, sandbox);
+  const raw = await callWasmBot(cfg.kind, state);
+  let res;
+  try { res = parseBotResult(raw); } catch (e) { throw new Error(cfg.label + ' 自由球返回格式不支持'); }
+  if (!res || res.error) throw new Error(cfg.label + ' 自由球错误：' + ((res && res.error) || '未知'));
+  const pos = parseNativeFreefallResult(res, cands);
+  if (!pos) throw new Error(cfg.label + ' 没有返回自由球摆位');
+  return { ...pos, label: cfg.label, handler };
+}
+
+async function chooseCppFreefallPosition() {
+  const cands = buildBallInHandCandidates();
+  if (!cands.length) throw new Error('没有自由球候选');
+  const seatType = currentSeat() ? currentSeat().type : '';
+  const kind = botKindFromType(seatType);
+  const own = NATIVE_CPP_FREEFALL_BY_SEAT[kind] || '';
+  const tried = new Set();
+  let startTier = 0;
+  if (own) {
+    tried.add(own);
+    try {
+      const pos = await runCppFreefallHandler(own, cands, [], null);
+      if (applyFreeballToolPosition(pos)) {
+        addLog('本地 C++ 座位自由球：' + pos.label + '（原生）', true);
+        return true;
+      }
+    } catch (e) { addLog('自由球处理器 ' + own + ' 失败，准备降级：' + String(e.message || e), true); }
+    const idx = CPP_FREEFALL_TIERS.findIndex((t) => t.includes(own));
+    startTier = idx < 0 ? 0 : idx;
+  }
+  for (let ti = startTier; ti < CPP_FREEFALL_TIERS.length; ti++) {
+    const order = shuffle(CPP_FREEFALL_TIERS[ti].filter((h) => !tried.has(h)));
+    for (const handler of order) {
+      tried.add(handler);
+      try {
+        const pos = await runCppFreefallHandler(handler, cands, [], null);
+        if (applyFreeballToolPosition(pos)) {
+          addLog('本地 C++ 座位自由球：' + pos.label + '（' + (ti + 1) + '档兜底）', true);
+          return true;
+        }
+      } catch (e) {
+        addLog('自由球处理器 ' + handler + ' 失败，继续兜底：' + String(e.message || e), true);
+      }
+    }
+  }
+  // 最低档也失败：GPT6 Luna 和 Btoy GPT-6.1 最后兜底。
+  for (const handler of CPP_FREEFALL_FINAL) {
+    try {
+      const pos = await runCppFreefallHandler(handler, cands, [], null);
+      if (applyFreeballToolPosition(pos)) {
+        addLog('本地 C++ 座位自由球：' + pos.label + '（最终兜底）', true);
+        return true;
+      }
+    } catch (e) {
+      addLog('最终自由球处理器 ' + handler + ' 失败：' + String(e.message || e), true);
+    }
+  }
+  return false;
+}
+
 // ---------------------------------------------------------------- LLM 工具
 // 自由球摆位算法：直接选一套执行；LLM 调用时不走难度降级链。
 const FREEBALL_TOOL_ALGOS = {
@@ -3367,7 +3494,15 @@ async function aiTakeShot(token) {
     const botKind = botKindFromType(seatType);
     // 所有 AI 都先确定一个合法白球位置，再让算法计算角度/候选；
     // 只返回角度的 C++ 算法如果沿用旧的摆球位置，会连续犯规或直接被判非法。
-    if (wasInHand) { await chooseAiCuePosition(); G.freeBallPlaced = true; }
+    if (wasInHand) {
+      if (botKind || customSeat) {
+        const ok = await chooseCppFreefallPosition();
+        if (!ok) throw new Error('本地 C++ 自由球处理失败');
+      } else {
+        await chooseAiCuePosition();
+      }
+      G.freeBallPlaced = true;
+    }
     let cands;
     if (wasInHand && seatType === 'local') {
       // 本地 AI 先用已选好的白球位置重建候选，避免再次使用带 cue 的摆球候选后卡在摆球阶段。
@@ -7886,7 +8021,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.8.3';
+const APP_VERSION = '2.9.0';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -9866,7 +10001,7 @@ window.__billiards = {
   moveCueTo, prepareCueForHand,
   setPaused(v) { paused = !!v; },
   S, encryptReplayText, decryptReplayText, compactReplay, expandCompactReplay,
-  buildBallInHandCandidates, ballInHandPlacements, chooseAiCuePosition, applyCandidateCue, stateForModel, parseModelChoice, runFreeballTool, runCppShotTool, applyFreeballToolPosition, freeballToolState, recordApiFailure, apiConnCount, apiRespCount, apiFailureError,
+  buildBallInHandCandidates, ballInHandPlacements, chooseAiCuePosition, chooseCppFreefallPosition, applyCandidateCue, stateForModel, parseModelChoice, runFreeballTool, runCppShotTool, applyFreeballToolPosition, freeballToolState, recordApiFailure, apiConnCount, apiRespCount, apiFailureError,
 };
 
 })();
