@@ -269,7 +269,11 @@ function avatarForSeat(seat) {
   if (seat.type === 'bot-mimo') return 'avatars/mimo.webp';
   if (seat.type === 'bot-step5') return 'avatars/stepfun.webp';
   if (seat.type === 'bot-glm') return 'avatars/glm.webp';
-  if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new') return 'avatars/gpt.webp';
+  if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new' || seat.type === 'bot-gpt6-luna') return 'avatars/gpt.webp';
+  if (seat.type === 'bot-gemini4') return 'avatars/gemini.webp';
+  if (seat.type === 'bot-kimi') return 'avatars/kimi.webp';
+  if (seat.type === 'bot-qwen4') return 'avatars/qwen.webp';
+  if (seat.type === 'bot-doubao-2.2' || seat.type === 'bot-doubao-code') return 'avatars/doubao.webp';
   /* HY4 没有专属头像，回落到 avatarTextForSeat() 的 'HY' */
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
@@ -291,6 +295,12 @@ function avatarTextForSeat(seat) {
   if (seat.type === 'bot-step5') return 'S5';
   if (seat.type === 'bot-glm') return 'GL';
   if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new') return 'G6';
+  if (seat.type === 'bot-gpt6-luna') return 'L6';
+  if (seat.type === 'bot-gemini4') return 'GM';
+  if (seat.type === 'bot-kimi') return 'KM';
+  if (seat.type === 'bot-qwen4') return 'Q4';
+  if (seat.type === 'bot-doubao-2.2') return 'D2';
+  if (seat.type === 'bot-doubao-code') return 'DC';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (!p) return 'LLM';
@@ -313,7 +323,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '1.5.11.112';
+const TOY_VERSION = '1.5.11.113';
 const BASE_APK_VERSION = '1.5.11';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -620,6 +630,12 @@ const WASM_BOTS = {
   'gpt-astra': { name: 'GPT-6.3 Astra-C++ 2.7 low', factory: 'createGptAstraBot', modes: CPP_SUPPORTED_MODES },
   'gpt-astra-new': { name: 'GPT-6.3 Astra-C++ 2.7 low 兜底', factory: 'createGptAstraNewBot', modes: CPP_SUPPORTED_MODES, hidden: true },
   'freeball-minimax': { name: 'MiniMax M3.1-C++ 自由球', factory: 'createFreeballMinimaxBot', modes: CPP_SUPPORTED_MODES, hidden: true },
+  'doubao-2.2': { name: 'Doubao 2.2 Turbo-C++ 2.7 high', factory: 'createDoubao22Bot', modes: CPP_SUPPORTED_MODES },
+  'doubao-code': { name: 'Doubao SeedCode-C++ 2.7 high', factory: 'createDoubaoCodeBot', modes: CPP_SUPPORTED_MODES },
+  'gpt6-luna': { name: 'GPT6 Luna-C++ 2.7 medium', factory: 'createGpt6LunaBot', modes: CPP_SUPPORTED_MODES },
+  'gemini4': { name: 'Gemini 4 Hydrogen-C++ 2.7 low', factory: 'createGemini4Bot', modes: CPP_SUPPORTED_MODES },
+  'kimi': { name: 'Kimi K3.2 Flash-C++ 2.7 high', factory: 'createKimiBot', modes: CPP_SUPPORTED_MODES },
+  'qwen4': { name: 'Qwen4 Max-C++ 2.7 low', factory: 'createQwen4Bot', modes: CPP_SUPPORTED_MODES },
 };
 const BOT_MODULES = {};
 
@@ -3537,43 +3553,174 @@ async function loadWasmBot(kind) {
   return BOT_MODULES[kind];
 }
 
-async function callWasmBot(kind, state) {
+async function callWasmBot(kind, state, maxMs = 886) {
   const m = await loadWasmBot(kind);
 
-  /* C++ 算法超时保护：超过 2 秒直接放弃，由上层回落本地 AI。
-   *
-   * 用 Promise.race 而不是「跑完再检查耗时」——
-   * 后者只是事后判断，WASM 仍然会占满主线程把画面卡住；
-   * 前者能让调用方立刻拿到超时结果并切走。
-   *
-   * 注意：WASM 是同步执行，无法真正中断。
-   * 如果 ccall 卡死，race 也只是让上层不等它，
-   * 主线程仍会被占住。所以真正的保护是下面的「预检」：
-   * 先用一次极小的试探调用测速，太慢就不再调用。
-   */
+  /* C++ 算法超时保护：单次调用超过 maxMs（默认 886ms）由上层回落；
+   * WASM 是同步执行无法真正中断，所以另外用 Promise.race 兜一个 2 秒硬上限，
+   * 避免 ccall 卡死时整个页面没有任何反应。 */
   const WASM_TIMEOUT_MS = 2000;
 
   let timer;
   const timeout = new Promise(function (_, reject) {
-    timer = setTimeout
-(function () {
+    timer = setTimeout(function () {
       reject(new Error('WASM_TIMEOUT'));
     }, WASM_TIMEOUT_MS);
   });
 
   try {
-    return await Promise.race([
-      Promise.resolve().then
-(function () {
+    const t0 = performance.now();
+    const raw = await Promise.race([
+      Promise.resolve().then(function () {
         return m.ccall('yigan_decide', 'string', ['string'], [JSON.stringify(state)]);
       }),
       timeout
     ]);
+    const elapsed = performance.now() - t0;
+    if (maxMs && elapsed > maxMs) throw new Error((WASM_BOTS[kind] || {}).name + ' 思考超过 ' + Math.round(maxMs) + 'ms');
+    return raw;
   } finally {
     clearTimeout(timer);
   }
 }
 
+// ---------------------------------------------------------------- 本地 C++ 自由球分档
+// 模型能力梯度仅作初排；同一档随机使用，失败逐档下降。
+const NATIVE_CPP_FREEFALL = {
+  gemini4: { kind: 'gemini4', label: 'Gemini 4 Hydrogen' },
+  qwen4: { kind: 'qwen4', label: 'Qwen4 Max' },
+  kimi: { kind: 'kimi', label: 'Kimi K3.2 Flash' },
+  'gpt6-luna': { kind: 'gpt6-luna', label: 'GPT6 Luna' },
+  'doubao-2.2': { kind: 'doubao-2.2', label: 'Doubao 2.2 Turbo' },
+};
+const CPP_FREEFALL_TIERS = [
+  ['gpt6-luna', 'gpt61', 'qwen4'],
+  ['gemini4', 'kimi'],
+  ['minimax31', '1214'],
+  ['doubao-2.2', '1017'],
+];
+const CPP_FREEFALL_FINAL = ['gpt61', 'gpt6-luna'];
+const CPP_FREEFALL_TIER_BY_DIFFICULTY = {
+  easy: 3,
+  normal: 2,
+  middle: 2,
+  master: 1,
+  extreme: 1,
+  break: 0,
+  ultimate: 0,
+  // Toy 渠道版把极限合并为 exhard（对应上游 extreme）
+  exhard: 1,
+};
+const NATIVE_CPP_FREEFALL_BY_SEAT = {
+  gemini4: 'gemini4',
+  qwen4: 'qwen4',
+  kimi: 'kimi',
+  'gpt6-luna': 'gpt6-luna',
+  'doubao-2.2': 'doubao-2.2',
+};
+
+function cppNativeFreefallState(cands, feedback, sandbox) {
+  const state = stateForModel(cands, feedback, sandbox || null, []);
+  state.inHand = true;
+  state.cue = null;
+  state.freeBallPlaced = false;
+  state.phase = 'ballInHand';
+  state.balls = state.balls.filter((b) => b[0] !== 0);
+  state.cands = cands.map((c) => [
+    c.id,
+    c.target ? c.target.num : 0,
+    c.pocket ? c.pocket.name : '-',
+    Math.round(c.cutDeg || 0),
+    Math.round((c.power || 0.5) * 100),
+    c.cue ? Math.round(c.cue.x) : null,
+    c.cue ? Math.round(c.cue.y) : null,
+  ]);
+  state.candidates = state.cands;
+  delete state.freeBall;
+  return state;
+}
+
+function parseNativeFreefallResult(res, cands) {
+  if (!res || typeof res !== 'object') return null;
+  if (Array.isArray(res.cue) && res.cue.length >= 2) {
+    const x = Number(res.cue[0]), y = Number(res.cue[1]);
+    if (Number.isFinite(x) && Number.isFinite(y)) return { x, y };
+  }
+  if (Number.isFinite(Number(res.cueX)) && Number.isFinite(Number(res.cueY))) {
+    return { x: Number(res.cueX), y: Number(res.cueY) };
+  }
+  if (res.id) {
+    const c = cands.find((x) => x.id === String(res.id));
+    if (c && c.cue) return { x: c.cue.x, y: c.cue.y, candidateId: c.id };
+  }
+  return null;
+}
+
+async function runCppFreefallHandler(handler, cands, feedback, sandbox, maxMs = 886) {
+  if (handler === 'minimax31' || handler === '1214' || handler === '1017' || handler === 'gpt61') {
+    return await runFreeballTool(handler, cands, feedback, sandbox, maxMs);
+  }
+  const cfg = NATIVE_CPP_FREEFALL[handler];
+  if (!cfg) throw new Error('未知自由球处理器：' + handler);
+  const state = cppNativeFreefallState(cands, feedback, sandbox);
+  const raw = await callWasmBot(cfg.kind, state, maxMs);
+  let res;
+  try { res = parseBotResult(raw); } catch (e) { throw new Error(cfg.label + ' 自由球返回格式不支持'); }
+  if (!res || res.error) throw new Error(cfg.label + ' 自由球错误：' + ((res && res.error) || '未知'));
+  const pos = parseNativeFreefallResult(res, cands);
+  if (!pos) throw new Error(cfg.label + ' 没有返回自由球摆位');
+  return { ...pos, label: cfg.label, handler };
+}
+
+async function chooseCppFreefallPosition() {
+  const cands = buildBallInHandCandidates();
+  if (!cands.length) throw new Error('没有自由球候选');
+  const seatType = currentSeat() ? currentSeat().type : '';
+  const kind = botKindFromType(seatType);
+  const own = NATIVE_CPP_FREEFALL_BY_SEAT[kind] || '';
+  const tried = new Set();
+  const diff = seatDifficulty(G.current);
+  let startTier = CPP_FREEFALL_TIER_BY_DIFFICULTY[diff];
+  if (!Number.isInteger(startTier)) startTier = 3;
+  if (own) {
+    tried.add(own);
+    try {
+      const pos = await runCppFreefallHandler(own, cands, [], null, 886);
+      if (applyFreeballToolPosition(pos)) {
+        addLog('本地 C++ 座位自由球：' + pos.label + '（原生）', true);
+        return true;
+      }
+    } catch (e) { addLog('自由球处理器 ' + own + ' 失败，准备降级：' + String(e.message || e), true); }
+  }
+  for (let ti = startTier; ti < CPP_FREEFALL_TIERS.length; ti++) {
+    const order = shuffle(CPP_FREEFALL_TIERS[ti].filter((h) => !tried.has(h)));
+    for (const handler of order) {
+      tried.add(handler);
+      try {
+        const pos = await runCppFreefallHandler(handler, cands, [], null, 256);
+        if (applyFreeballToolPosition(pos)) {
+          addLog('本地 C++ 座位自由球：' + pos.label + '（' + (ti + 1) + '档兜底）', true);
+          return true;
+        }
+      } catch (e) {
+        addLog('自由球处理器 ' + handler + ' 失败，继续兜底：' + String(e.message || e), true);
+      }
+    }
+  }
+  // 最低档也失败：兜底 I GPT6.1，兜底 II GPT6 Luna。
+  for (const handler of CPP_FREEFALL_FINAL) {
+    try {
+      const pos = await runCppFreefallHandler(handler, cands, [], null, 886);
+      if (applyFreeballToolPosition(pos)) {
+        addLog('本地 C++ 座位自由球：' + pos.label + '（' + (handler === 'gpt61' ? '兜底 I' : '兜底 II') + '）', true);
+        return true;
+      }
+    } catch (e) {
+      addLog('最终自由球处理器 ' + handler + ' 失败：' + String(e.message || e), true);
+    }
+  }
+  return false;
+}
 // ---------------------------------------------------------------- LLM 工具
 // 自由球摆位算法：直接选一套执行；LLM 调用时不走难度降级链。
 const FREEBALL_TOOL_ALGOS = {
@@ -3614,14 +3761,14 @@ function freeballToolState(cands, feedback, sandbox) {
   return state;
 }
 
-async function runFreeballTool(algo, cands, feedback, sandbox) {
+async function runFreeballTool(algo, cands, feedback, sandbox, maxMs = 886) {
   const key = normalizeFreeballAlgo(algo);
   const cfg = FREEBALL_TOOL_ALGOS[key];
   if (!cfg) throw new Error('未知自由球算法：' + String(algo || ''));
   if (cfg.cpp) {
     if (!CPP_SUPPORTED_MODES.includes(G.mode)) throw new Error(cfg.label + ' 不兼容本模式');
     const state = freeballToolState(cands, feedback, sandbox);
-    const raw = await callWasmBot(cfg.cpp, state);
+    const raw = await callWasmBot(cfg.cpp, state, maxMs);
     let res;
     try { res = parseBotResult(raw); } catch (e) { throw new Error(cfg.label + ' 返回格式不支持'); }
     if (!res || res.error) throw new Error(cfg.label + ' 错误：' + ((res && res.error) || '未知'));
@@ -3629,7 +3776,10 @@ async function runFreeballTool(algo, cands, feedback, sandbox) {
     if (!cand || !cand.cue) throw new Error(cfg.label + ' 没有返回带摆球位置的候选');
     return { algo: key, label: cfg.label, x: cand.cue.x, y: cand.cue.y, candidateId: cand.id, cpp: true };
   }
+  const t0 = performance.now();
   const pos = cfg.run();
+  const elapsed = performance.now() - t0;
+  if (maxMs && elapsed > maxMs) throw new Error(cfg.label + ' 思考超过 ' + Math.round(maxMs) + 'ms');
   if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) throw new Error(cfg.label + ' 没有找到合法自由球位置');
   return { algo: key, label: cfg.label, x: pos.x, y: pos.y, candidateId: null, cpp: false };
 }
@@ -3847,7 +3997,6 @@ async function askWasmBotWithSandboxInner(cands, kind) {
     let raw;
     try { raw = await callWasmBot(kind, state); }
     catch (e) { throw new Error(cfg.name + ' 调用失败：' + e.message); }
-    if (performance.now() - started > 2000) throw new Error(cfg.name + ' 思考超过 2000ms');
     const m = BOT_MODULES[kind];
     if (m && m.HEAP8 && m.HEAP8.byteLength > 128 * 1024 * 1024) throw new Error(cfg.name + ' 内存超过 128MiB');
     let res;
@@ -3887,16 +4036,16 @@ async function askCustomAlgoWithSandbox(cands) {
   let used = aiSandboxUsedFor(G.current);
   let shotUsed = 0;
   let best = null, reason = '';
-  const started = performance.now();
   const maxCalls = limit + 4;
   for (let call = 0; call < maxCalls; call++) {
     const sandbox = { used, limit, shotUsed, shotLimit, remaining: Math.max(0, limit - used) };
     const state = stateForModel(cands, feedback, sandbox, []);
     state.algorithm = { format: 'yigan-custom-so-v1', name: S.customAlgoName || 'C++ 算法', difficulty: seatDifficulty(G.current) };
     let raw;
+    const callStarted = performance.now();
     try { raw = window.__ANDROID_BRIDGE__.customAlgoChoose(JSON.stringify(state)); }
     catch (e) { throw new Error('自定义算法调用失败：' + e.message); }
-    if (performance.now() - started > 2000) throw new Error('自定义算法思考超过 2000ms');
+    if (performance.now() - callStarted > 886) throw new Error('自定义算法思考超过 886ms');
     let res;
     try { res = parseBotResult(raw); } catch (e) { throw new Error('自定义算法返回格式不支持'); }
     res = normalizeDecision(res);
@@ -3943,12 +4092,21 @@ async function aiTakeShot(token) {
     const seatType = currentSeat() ? currentSeat().type : '';
     const customSeat = seatType === 'custom';
     const botKind = botKindFromType(seatType);
-    /* 自由球摆位按难度分派（见 chooseAiCuePosition）：
-     *   休闲 / 标准 → 1017 原版；中档 → 1214 网格版；专家 → MiniMax C++；极限 → GPT-6.1 版。
+    /* 自由球摆位：
+     *   - 本地 C++ 座位 / 外部 C++：chooseCppFreefallPosition() 按 C++ 模型能力分档（2.9.2）
+     *   - 本地算法 / LLM：chooseAiCuePosition() 按难度分派（休闲/标准 1017、中档 1214、专家 MiniMax、极限 GPT-6.1）
      * 初等 / 中等难度（休闲、标准、中档）的自由球选杆交给本地算法。 */
     const freeBallDiff = seatDifficulty(G.current);
     const lowDiffFreeBall = wasInHand && (freeBallDiff === 'easy' || freeBallDiff === 'normal' || freeBallDiff === 'middle');
-    if (wasInHand) { await chooseAiCuePosition(); G.freeBallPlaced = true; }
+    if (wasInHand) {
+      if (botKind || customSeat) {
+        const ok = await chooseCppFreefallPosition();
+        if (!ok) throw new Error('本地 C++ 自由球处理失败');
+      } else {
+        await chooseAiCuePosition();
+      }
+      G.freeBallPlaced = true;
+    }
     let cands;
     if (lowDiffFreeBall) {
       /* 初等 / 中等难度：沿用原版本地算法的自由球处理 —— 摆好白球后重建普通候选，由本地算法选杆 */
@@ -7926,7 +8084,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.8.2';
+const APP_VERSION = '2.9.2';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -10386,7 +10544,7 @@ window.__billiards = {
   moveCueTo, prepareCueForHand,
   setPaused(v) { paused = !!v; },
   S, encryptReplayText, decryptReplayText, compactReplay, expandCompactReplay,
-  buildBallInHandCandidates, ballInHandPlacements, ballInHandPlacementsMiddle, ballInHandPlacementsGpt, chooseAiCuePosition, applyCandidateCue, stateForModel, runFreeballTool, runCppShotTool, applyFreeballToolPosition, freeballToolState, recordApiFailure, apiConnCount, apiRespCount, apiFailureError,
+  buildBallInHandCandidates, ballInHandPlacements, ballInHandPlacementsMiddle, ballInHandPlacementsGpt, chooseAiCuePosition, chooseCppFreefallPosition, applyCandidateCue, stateForModel, runFreeballTool, runCppShotTool, applyFreeballToolPosition, freeballToolState, recordApiFailure, apiConnCount, apiRespCount, apiFailureError,
   resolveModelProposal, modelAngleCandidate, traceFirstHit, chooseLocalShot,
   askWasmBotWithSandbox, buildWasmGhostState, pickWasmGhostChoice,
   isToyEnv, pickSaveFile, exportReplay, saveEncryptedArchive,
