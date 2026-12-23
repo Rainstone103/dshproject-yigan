@@ -105,7 +105,7 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 
 ## 上游同步
 
-本分支基于上游 **v2.7.0**，已同步到 **v2.9.2**：
+本分支基于上游 **v2.7.0**，已同步到 **v2.9.3**：
 
 - C++ 算法：`WASM_BOTS` 扩到 10 个（新增 GLM-C++ 5.4 low、GPT-6.3 Astra-C++ 2.7 low；DeepSeek 分 high / low）
 - 座位：切换玩法保留座位设置；选择器选中后立即写回 `S.seats`
@@ -118,7 +118,8 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 - 极限难度获得每局 1 次 C++ 沙箱额度（`cppSandboxUsed`）
 - 本地 C++ 座位自由球按能力分档（原生优先，失败逐档下降，最后 GPT6.1 / GPT6 Luna 兜底）；C++ 调用改为单次 886ms 超时
 - 新增 6 个 C++ 模型：Doubao 2.2 Turbo、Doubao SeedCode、GPT6 Luna、Gemini 4 Hydrogen、Kimi K3.2 Flash、Qwen4 Max
-- `APP_VERSION` → `2.9.2`；Toy 渠道版 `TOY_VERSION` → `1.5.11.113`
+- C++ 引擎的斯诺克目标改为 red / color / last-color / 数字（`cppStateForModel`），修复斯诺克目标标签
+- `APP_VERSION` → `2.9.3`；Toy 渠道版 `TOY_VERSION` → `1.5.11.113`
 
 Toy 版额外有三球 / 六球玩法，但 C++ 算法按上游只支持 8ball / 9ball / 10ball / rotation / snooker / snooker6，三球 / 六球使用本地算法。
 
