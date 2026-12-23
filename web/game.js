@@ -223,7 +223,11 @@ function avatarForSeat(seat) {
   if (seat.type === 'bot-mimo') return 'avatars/mimo.png';
   if (seat.type === 'bot-step5') return 'avatars/stepfun.png';
   if (seat.type === 'bot-glm') return 'avatars/glm.png';
-  if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new') return 'avatars/gpt.png';
+  if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new' || seat.type === 'bot-gpt6-luna') return 'avatars/gpt.png';
+  if (seat.type === 'bot-gemini4') return 'avatars/gemini.png';
+  if (seat.type === 'bot-kimi') return 'avatars/kimi.png';
+  if (seat.type === 'bot-qwen4') return 'avatars/qwen.png';
+  if (seat.type === 'bot-doubao-2.2' || seat.type === 'bot-doubao-code') return 'avatars/doubao.png';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (p) return avatarForProvider(p.provider, p.model, p.name);
@@ -244,6 +248,12 @@ function avatarTextForSeat(seat) {
   if (seat.type === 'bot-step5') return 'S5';
   if (seat.type === 'bot-glm') return 'GL';
   if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new') return 'G6';
+  if (seat.type === 'bot-gpt6-luna') return 'L6';
+  if (seat.type === 'bot-gemini4') return 'GM';
+  if (seat.type === 'bot-kimi') return 'KM';
+  if (seat.type === 'bot-qwen4') return 'Q4';
+  if (seat.type === 'bot-doubao-2.2') return 'D2';
+  if (seat.type === 'bot-doubao-code') return 'DC';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (!p) return 'LLM';
@@ -465,6 +475,12 @@ const WASM_BOTS = {
   'gpt-astra': { name: 'GPT-6.3 Astra-C++ 2.7 low', factory: 'createGptAstraBot', modes: CPP_SUPPORTED_MODES },
   'gpt-astra-new': { name: 'GPT-6.3 Astra-C++ 2.7 low 兜底', factory: 'createGptAstraNewBot', modes: CPP_SUPPORTED_MODES, hidden: true },
   'freeball-minimax': { name: 'MiniMax M3.1-C++ 自由球', factory: 'createFreeballMinimaxBot', modes: CPP_SUPPORTED_MODES, hidden: true },
+  'doubao-2.2': { name: 'Doubao 2.2 Turbo-C++ 2.7 high', factory: 'createDoubao22Bot', modes: CPP_SUPPORTED_MODES },
+  'doubao-code': { name: 'Doubao SeedCode-C++ 2.7 high', factory: 'createDoubaoCodeBot', modes: CPP_SUPPORTED_MODES },
+  'gpt6-luna': { name: 'GPT6 Luna-C++ 2.7 medium', factory: 'createGpt6LunaBot', modes: CPP_SUPPORTED_MODES },
+  'gemini4': { name: 'Gemini 4 Hydrogen-C++ 2.7 low', factory: 'createGemini4Bot', modes: CPP_SUPPORTED_MODES },
+  'kimi': { name: 'Kimi K3.2 Flash-C++ 2.7 high', factory: 'createKimiBot', modes: CPP_SUPPORTED_MODES },
+  'qwen4': { name: 'Qwen4 Max-C++ 2.7 low', factory: 'createQwen4Bot', modes: CPP_SUPPORTED_MODES },
 };
 const BOT_MODULES = {};
 
@@ -7870,7 +7886,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.8.2';
+const APP_VERSION = '2.8.3';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
