@@ -126,7 +126,7 @@ game = game.replace(
 );
 
 /* ---------- 5. 测试钩子导出 ---------- */
-const EXPORT_ANCHOR = '  buildBallInHandCandidates, ballInHandPlacements, chooseAiCuePosition, applyCandidateCue, stateForModel, parseModelChoice, runFreeballTool, runCppShotTool, applyFreeballToolPosition, freeballToolState, recordApiFailure, apiConnCount, apiRespCount, apiFailureError,';
+const EXPORT_ANCHOR = '  buildBallInHandCandidates, ballInHandPlacements, chooseAiCuePosition, chooseCppFreefallPosition, applyCandidateCue, stateForModel, parseModelChoice, runFreeballTool, runCppShotTool, applyFreeballToolPosition, freeballToolState, recordApiFailure, apiConnCount, apiRespCount, apiFailureError,';
 if (!game.includes(EXPORT_ANCHOR)) throw new Error('未找到导出锚点');
 const exportBlock = [
   '  CAPS, PROTOCOLS, PLATFORM, protocolSupported, protocolReason, adapterHint, exeAdapters, platformTag,',
@@ -139,6 +139,20 @@ const exportBlock = [
 // 先移除旧导出块，保证幂等
 game = game.replace(/\r?\n  CAPS, PROTOCOLS, PLATFORM[\s\S]*?\n\};/g, '\n};');
 game = game.replace(EXPORT_ANCHOR, EXPORT_ANCHOR + NL + exportBlock);
+
+/* ---------- 5b. APP_VERSION 对齐 EXE 的 AppVersion ---------- */
+// 上游偶尔只改 AndroidManifest / index.html 而忘改 game.js 的 APP_VERSION（2.9.3 就这样）。
+// 联机 join 上报的 appVersion 取这里，必须跟 Android versionName 一致。
+{
+  const progPath = path.join(root, 'exe', 'Yigan', 'Program.cs');
+  const prog = fs.readFileSync(progPath, 'utf8');
+  const m = prog.match(/AppVersion\s*=\s*"([^"]+)"/);
+  if (m) {
+    const next = game.replace(/const APP_VERSION = '[^']*';/, "const APP_VERSION = '" + m[1] + "';");
+    if (next !== game) { game = next; console.log('APP_VERSION 对齐为 ' + m[1]); }
+  }
+}
+
 fs.writeFileSync(gamePath, game, 'utf8');
 console.log('game.js patched');
 
