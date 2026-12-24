@@ -197,9 +197,13 @@ referee.exe algorithm.dll --games 20
 | `--games N` | 每种模式打 N 局（默认 20） |
 | `--mode NAME` | 只打一种：`8ball` `9ball` `10ball` `rotation` `snooker` `snooker6` |
 | `--verbose` | 打印每一杆 |
+| `--vs NAME` | 对手：`baseline` 内置基准（默认）/ `high` 拔高（阶跃 Step5）/ `self` 自己 |
 
 **基准线**：对手是内置的「选前 2 个候选 + 20% 失误」算法。
 胜率 **> 55%** 算明显更强；**< 45%** 说明你的算法有问题。
+
+**拔高基准**：加 `--vs high`，对手换成阶跃 Step5 算法（已静态编进裁判 exe）。
+内置基准只管「会不会打球」，拔高基准才拉得开差距。
 
 ---
 

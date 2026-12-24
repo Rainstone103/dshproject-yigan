@@ -28,7 +28,7 @@ EXE 版本在 `exe_version` 分支。
 ## 目录
 
 ```
-packages/     7 个可直接发给模型的 zip（398 KB 每个）
+packages/     7 个可直接发给模型的 zip（409 KB 每个）
   yigan-cpp-deepseek-2.7.0.zip
   yigan-cpp-qwen-2.7.0.zip
   yigan-cpp-mimo-2.7.0.zip
@@ -43,6 +43,7 @@ engine/       引擎源码与裁判
   player_api.h     选手可用 API
   RULES.md         协议与规则
   referee.cpp      本地裁判（对基准）
+  step5_baseline.cpp  拔高基准的源码（阶跃 Step5，静态编进 referee.exe）
   tournament.cpp   对打程序
   build.bat        一键编译（GBK 编码）
 
@@ -64,9 +65,19 @@ docs/
 
 ```bat
 build.bat                          :: 编译 algo.cpp -> algorithm.dll
-referee.exe algorithm.dll --games 60    :: 对基准，看胜率
+referee.exe algorithm.dll --games 60            :: 对内置基准，看胜率
+referee.exe algorithm.dll --games 60 --vs high  :: 对拔高基准（阶跃 Step5）
 tournament.exe algorithm.dll baseline.dll --games 60   :: 对打
 ```
+
+**两档基准**：
+
+| 档位 | 对手 | 说明 |
+|---|---|---|
+| 默认 `--vs baseline` | 选前 2 候选 + 20% 失误 | 入门线，弱 |
+| `--vs high` | 阶跃 Step5（静态编进 referee.exe） | 拔高，能拉开差距 |
+
+内置基准只管「会不会打球」；对打循环赛排名才是真水平。
 
 **注意**：2.7.0 步长 1/240（旧版 1/120），跑得慢约一倍。
 `--games 60` 约需 3~5 分钟，不是卡死。

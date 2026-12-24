@@ -79,6 +79,11 @@ static const char* baselineDecide(const char* stateJson) {
     return out.c_str();
 }
 
+// ---- 拔高基准：阶跃 Step5 算法静态编进本 exe ----
+extern "C" const char* step5Decide(const char* stateJson);
+static const char* (*gOpponent)(const char*) = baselineDecide;
+static const char* gOpponentName = "内置基准";
+static bool gSelfPlay = false;
 // ---------------------------------------------------------------- 对局
 struct MatchResult { int win = 0, lose = 0, draw = 0; };
 
@@ -188,7 +193,7 @@ static int playOne(Game& g, Plugin* plugin, int pluginSeat, bool verbose, int ma
     for (int shot = 0; shot < maxShots && !g.over; shot++) {
         int shooterNow = g.current;
         std::vector<Cand> cands = buildCandidates(g);
-        bool usePlugin = (g.current == pluginSeat);
+        bool usePlugin = gSelfPlay || (g.current == pluginSeat);
 
         double angle = 0, power = 0.5;
         const char* raw = nullptr;
@@ -202,7 +207,7 @@ static int playOne(Game& g, Plugin* plugin, int pluginSeat, bool verbose, int ma
             plugin->totalMs += std::chrono::duration<double, std::milli>(t1 - t0).count();
             plugin->calls++;
         }
-        if (!raw) { rawStore = makeStateJson(g, cands, g.current); raw = baselineDecide(rawStore.c_str()); }
+        if (!raw) { rawStore = makeStateJson(g, cands, g.current); raw = gOpponent(rawStore.c_str()); }
 
         Decision d = parseDecision(raw);
         if (d.hasId) {
@@ -267,6 +272,8 @@ int main(int argc, char** argv) {
         printf("  --games N      每种模式局数（默认 20）\n");
         printf("  --mode NAME    只打一种：8ball 9ball 10ball rotation snooker snooker6\n");
         printf("  --verbose      打印每一杆\n");
+        printf("  --vs NAME      对手：baseline 内置基准（默认）/ high 拔高（阶跃 Step5）/ self 自己\n");
+    printf("  --offset N     从第 N 局开始（默认 0），用于把大样本拆成小单元\n");
         return 1;
     }
 
@@ -275,11 +282,19 @@ int main(int argc, char** argv) {
 
     int games = 20;
     std::string onlyMode;
+    int offset = 0;
     bool verbose = false;
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--games") && i + 1 < argc) games = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--mode") && i + 1 < argc) onlyMode = argv[++i];
         else if (!strcmp(argv[i], "--verbose")) verbose = true;
+    else if (!strcmp(argv[i], "--offset") && i + 1 < argc) offset = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--vs") && i + 1 < argc) {
+            const char* v = argv[++i];
+            if (!strcmp(v, "high") || !strcmp(v, "step5")) { gOpponent = step5Decide; gOpponentName = "拔高（阶跃 Step5）"; }
+            else if (!strcmp(v, "self")) { gSelfPlay = true; gOpponentName = "自己"; }
+            else { gOpponent = baselineDecide; gOpponentName = "内置基准"; }
+        }
     }
 
     struct MEntry { const char* key; const char* name; Mode mode; };
@@ -293,7 +308,7 @@ int main(int argc, char** argv) {
     };
 
     printf("=== 本地裁判 ===\n");
-    printf("插件: %s\n每模式 %d 局，对手 = 内置基准\n\n", argv[1], games);
+    printf("插件: %s\n每模式 %d 局（从第 %d 局起），对手 = %s\n\n", argv[1], games, offset, gOpponentName);
 
     int totalWin = 0, totalGames = 0;
 
@@ -307,7 +322,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < games; i++) {
             Game g = newGame(e.mode);
             // 每局加入随机扰动，避免所有局都是同一个剧本
-            srand((unsigned)(i * 7919 + (int)e.mode * 104729 + 12345));
+            srand((unsigned)((i + offset) * 7919 + (int)e.mode * 104729 + 12345));
             // 1) 球堆轻微打散（模拟不同开球结果）
             for (auto& b : g.balls) {
                 if (b.id == 0) continue;
