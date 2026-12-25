@@ -2,7 +2,7 @@
 
 一个基于 Android WebView + HTML5 Canvas 的 2D 物理游戏合集。  
 应用包名：`com.dsh.billiards`  
-当前版本：**2.9.3**（versionCode 163）  
+当前版本：**2.10.0**（versionCode 164）  
 Android：minSdk 24 / targetSdk 34
 
 ## 游戏
@@ -40,7 +40,7 @@ Android：minSdk 24 / targetSdk 34
   - 修正 C++ 斯诺克目标字段：传给 C++ 的 target 使用 red / color / last-color / 球分值，LLM 仍使用中文标签，避免 GPT6.3 等在斯诺克中反复输出 0°。
   - 本地 JS 座位仍按原难度分派自由球；LLM 自由球工具仍显式选择算法，不自动降级。
   - LLM 可调用 GPT6.3 C++ 出杆沙箱；究极每局5次、破限2次、极限1次；成功推演才扣普通沙箱和每局 C++ 次数。LLM 工具调用不自动降级。
-  - 内置 C++ 算法（WASM）：DeepSeek 2.7 high/low、MiniMax 2.7 low、Doubao 2.7/2.2/SeedCode、HY4 2.7、MiMo 2.7 low、STEP5 2.7 low、GLM 5.4 low、GPT-6.3 Astra 2.7 low、GPT6 Luna、Gemini 4 Hydrogen、Kimi K3.2 Flash、Qwen4 Max；Qwen-C++ 1.0（旧版保留）。
+  - 内置 C++ 算法（WASM）：DeepSeek 2.7 high/low、MiniMax 2.7 low/M2.7、Doubao 2.7/2.2/SeedCode/SeedCode 2.7 new、HY4 2.7、MiMo 2.7 low、STEP5 2.7 low、GLM 5.4 low、GPT-6.3 Astra 2.7 low、GPT6 Luna、Gemini 4 Hydrogen、Kimi K3.2 Flash、Qwen4 Max、Claude Haiku 5.5/中转站、Muse Spark 1.3；Qwen-C++ 1.0（旧版保留）。
   - PeerJS / 蓝牙 / 同 WiFi / 安卓热点。
 - **打弹子**
   - PeerJS / WiFi 联机。
@@ -107,7 +107,7 @@ tools/
 产物：
 
 ```text
-dist/一杆清台-v2.9.3.apk
+dist/一杆清台-v2.10.0.apk
 ```
 
 脚本默认使用：
