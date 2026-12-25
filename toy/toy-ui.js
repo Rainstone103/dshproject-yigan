@@ -592,6 +592,24 @@
         });
       }, true);
     }
+
+    // 「执行」按钮也是提交入口，必须同样过安全校验
+    var termRun = $('#termRun');
+    if (term && termRun && termRun.dataset.toySafetyBound !== '1') {
+      termRun.dataset.toySafetyBound = '1';
+      termRun.addEventListener('click', function (e) {
+        if (termRun.dataset.toySafetyPass === '1') { termRun.dataset.toySafetyPass = ''; return; }
+        var v = term.value;
+        if (!v || !v.trim()) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        S.checkText(v, 'command').then(function (r) {
+          if (!r.ok) { toast(r.reason); term.value = ''; return; }
+          termRun.dataset.toySafetyPass = '1';
+          termRun.click();
+        });
+      }, true);
+    }
   }
 
   /* ============================================================
@@ -974,7 +992,7 @@ function boot() {
     gateMarbles();
 
     var versionBtn = document.getElementById('versionTap');
-    if (versionBtn) versionBtn.textContent = 'v' + (window.TOY_VERSION || '1.5.11.115');
+    if (versionBtn) versionBtn.textContent = 'v' + (window.TOY_VERSION || '1.5.11.116');
 
     // 奖励状态变化：更新礼包按钮红点 + 重算打弹子入口封条
     // （不自动弹面板 —— 开屏不引导赞助）
@@ -997,7 +1015,7 @@ function boot() {
       if (document.getElementById('welcomeOwner') || tries > 20) clearInterval(timer);
     }, 300);
 
-    addVersionBadge(window.TOY_VERSION || '1.5.11.115');
+    addVersionBadge(window.TOY_VERSION || '1.5.11.116');
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

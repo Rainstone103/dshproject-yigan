@@ -121,7 +121,7 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 - C++ 引擎的斯诺克目标改为 red / color / last-color / 数字（`cppStateForModel`），修复斯诺克目标标签
 - 竖屏兜底：`.stage` 最小高度 42vh、安全区 top 上限（至少留 45% 高度给球台）、Toy 容器状态变化后延迟重推 resize
 - 内容安全：开发者终端与冰壶 `$shell` 提交前调用 `toy.checkInputSafety({ text, scene })`，仅 `passed === true` 放行；外部 AI、联机、授权码、存档密码等输入框在 Toy 版锁定
-- `APP_VERSION` → `2.9.3`；Toy 渠道版 `TOY_VERSION` → `1.5.11.115`
+- `APP_VERSION` → `2.9.3`；Toy 渠道版 `TOY_VERSION` → `1.5.11.116`
 
 Toy 版额外有三球 / 六球玩法，但 C++ 算法按上游只支持 8ball / 9ball / 10ball / rotation / snooker / snooker6，三球 / 六球使用本地算法。
 
