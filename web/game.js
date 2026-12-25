@@ -489,7 +489,7 @@ const WASM_BOTS = {
   'kimi': { name: 'Kimi K3.2 Flash-C++ 2.7 high', factory: 'createKimiBot', modes: CPP_SUPPORTED_MODES },
   'qwen4': { name: 'Qwen4 Max-C++ 2.7 low', factory: 'createQwen4Bot', modes: CPP_SUPPORTED_MODES },
   'claude55': { name: 'Claude Haiku 5.5-C++ 2.7', factory: 'createClaude55Bot', modes: CPP_SUPPORTED_MODES },
-  'claude55-relay': { name: 'Claude Haiku 5.5 中转站-C++ 2.7', factory: 'createClaude55RelayBot', modes: CPP_SUPPORTED_MODES },
+  'claude55-relay': { name: 'Claude Haiku 5.5 老版（中转站）-C++ 2.7', factory: 'createClaude55RelayBot', modes: CPP_SUPPORTED_MODES, hidden: true },
   'muse13': { name: 'Muse Spark 1.3-C++ 2.7', factory: 'createMuse13Bot', modes: CPP_SUPPORTED_MODES },
   'minimax27': { name: 'MiniMax M2.7-C++ 2.7', factory: 'createMinimax27Bot', modes: CPP_SUPPORTED_MODES },
   'doubao-code-new': { name: 'Doubao SeedCode 2.7 new-C++ 2.7 high', factory: 'createDoubaoCodeNewBot', modes: CPP_SUPPORTED_MODES },
@@ -3399,14 +3399,14 @@ async function runCppShotTool(algo, cands, feedback, sandbox) {
 }
 
 // GPT6.3 旧版为主，旧版报错/非法时抓新版兜底一次
-const WASM_BOT_FALLBACK = { 'gpt-astra': 'gpt-astra-new' };
+const WASM_BOT_FALLBACK = { 'gpt-astra': 'gpt-astra-new', 'claude55': 'claude55-relay' };
 async function askWasmBotWithSandbox(cands, kind) {
   try {
     return await askWasmBotWithSandboxInner(cands, kind);
   } catch (e) {
     const fb = WASM_BOT_FALLBACK[kind];
     if (!fb) throw e;
-    addLog('C++ 模型 ' + ((WASM_BOTS[kind] || {}).name || kind) + ' 出错，改用兜底 GPT6.3 新版：' + String(e && e.message || e).slice(0, 80), true);
+    addLog('C++ 模型 ' + ((WASM_BOTS[kind] || {}).name || kind) + ' 出错，改用兜底 ' + (((WASM_BOTS[fb] || {}).name) || fb) + '：' + String(e && e.message || e).slice(0, 80), true);
     return await askWasmBotWithSandboxInner(cands, fb);
   }
 }
