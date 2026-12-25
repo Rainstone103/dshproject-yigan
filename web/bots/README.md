@@ -22,7 +22,7 @@
 | `kimi.js` | Kimi K3.2 Flash-C++ 2.7 high | `Kimi K3.2 Flash High --270.cpp` |
 | `qwen4.js` | Qwen4 Max-C++ 2.7 low | `qwen4Max Low --270.cpp` |
 | `claude55.js` | Claude Haiku 5.5-C++ 2.7 | `CLAUDE Haiku 5.5 --270.cpp` |
-| `claude55-relay.js` | Claude Haiku 5.5 中转站-C++ 2.7 | `CLAUDE Haiku 5.5 （中转站...）.cpp` |
+| `claude55-relay.js` | Claude Haiku 5.5 老版（中转站，隐藏兜底） | `CLAUDE Haiku 5.5 （中转站...）.cpp` |
 | `muse13.js` | Muse Spark 1.3-C++ 2.7 | `Muse Spark1.3 --270.cpp` |
 | `minimax27.js` | MiniMax M2.7-C++ 2.7 | `MiniMax M2.7 --270.cpp` |
 | `doubao-code-new.js` | Doubao SeedCode 2.7 new-C++ 2.7 high | `Doubao SeedCode high NEW_NO_MATCH--270.cpp` |
