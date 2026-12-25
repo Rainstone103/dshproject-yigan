@@ -227,7 +227,9 @@ function avatarForSeat(seat) {
   if (seat.type === 'bot-gemini4') return 'avatars/gemini.png';
   if (seat.type === 'bot-kimi') return 'avatars/kimi.png';
   if (seat.type === 'bot-qwen4') return 'avatars/qwen.png';
-  if (seat.type === 'bot-doubao-2.2' || seat.type === 'bot-doubao-code') return 'avatars/doubao.png';
+  if (seat.type === 'bot-doubao-2.2' || seat.type === 'bot-doubao-code' || seat.type === 'bot-doubao-code-new') return 'avatars/doubao.png';
+  if (seat.type === 'bot-claude55' || seat.type === 'bot-claude55-relay') return 'avatars/claude.png';
+  if (seat.type === 'bot-minimax27') return 'avatars/minimax.png';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (p) return avatarForProvider(p.provider, p.model, p.name);
@@ -254,6 +256,11 @@ function avatarTextForSeat(seat) {
   if (seat.type === 'bot-qwen4') return 'Q4';
   if (seat.type === 'bot-doubao-2.2') return 'D2';
   if (seat.type === 'bot-doubao-code') return 'DC';
+  if (seat.type === 'bot-doubao-code-new') return 'DN';
+  if (seat.type === 'bot-claude55') return 'C5';
+  if (seat.type === 'bot-claude55-relay') return 'CR';
+  if (seat.type === 'bot-muse13') return 'MS';
+  if (seat.type === 'bot-minimax27') return 'M2';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (!p) return 'LLM';
@@ -481,6 +488,11 @@ const WASM_BOTS = {
   'gemini4': { name: 'Gemini 4 Hydrogen-C++ 2.7 low', factory: 'createGemini4Bot', modes: CPP_SUPPORTED_MODES },
   'kimi': { name: 'Kimi K3.2 Flash-C++ 2.7 high', factory: 'createKimiBot', modes: CPP_SUPPORTED_MODES },
   'qwen4': { name: 'Qwen4 Max-C++ 2.7 low', factory: 'createQwen4Bot', modes: CPP_SUPPORTED_MODES },
+  'claude55': { name: 'Claude Haiku 5.5-C++ 2.7', factory: 'createClaude55Bot', modes: CPP_SUPPORTED_MODES },
+  'claude55-relay': { name: 'Claude Haiku 5.5 中转站-C++ 2.7', factory: 'createClaude55RelayBot', modes: CPP_SUPPORTED_MODES },
+  'muse13': { name: 'Muse Spark 1.3-C++ 2.7', factory: 'createMuse13Bot', modes: CPP_SUPPORTED_MODES },
+  'minimax27': { name: 'MiniMax M2.7-C++ 2.7', factory: 'createMinimax27Bot', modes: CPP_SUPPORTED_MODES },
+  'doubao-code-new': { name: 'Doubao SeedCode 2.7 new-C++ 2.7 high', factory: 'createDoubaoCodeNewBot', modes: CPP_SUPPORTED_MODES },
 };
 const BOT_MODULES = {};
 
