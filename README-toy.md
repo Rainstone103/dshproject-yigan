@@ -120,7 +120,8 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 - 新增 6 个 C++ 模型：Doubao 2.2 Turbo、Doubao SeedCode、GPT6 Luna、Gemini 4 Hydrogen、Kimi K3.2 Flash、Qwen4 Max
 - C++ 引擎的斯诺克目标改为 red / color / last-color / 数字（`cppStateForModel`），修复斯诺克目标标签
 - 竖屏兜底：`.stage` 最小高度 42vh、安全区 top 上限（至少留 45% 高度给球台）、Toy 容器状态变化后延迟重推 resize
-- `APP_VERSION` → `2.9.3`；Toy 渠道版 `TOY_VERSION` → `1.5.11.114`
+- 内容安全：开发者终端与冰壶 `$shell` 提交前调用 `toy.checkInputSafety({ text, scene })`，仅 `passed === true` 放行；外部 AI、联机、授权码、存档密码等输入框在 Toy 版锁定
+- `APP_VERSION` → `2.9.3`；Toy 渠道版 `TOY_VERSION` → `1.5.11.115`
 
 Toy 版额外有三球 / 六球玩法，但 C++ 算法按上游只支持 8ball / 9ball / 10ball / rotation / snooker / snooker6，三球 / 六球使用本地算法。
 
@@ -133,6 +134,12 @@ Toy 版额外有三球 / 六球玩法，但 C++ 算法按上游只支持 8ball /
 - `freeball/freeball-test.html`：自由球对战测试页
 
 C++ 座位自由球按难度分档：休闲 → 1017 档（Doubao 2.2 / 1017），标准 / 中档 → 1214 档（MiniMax / 1214），专家 / 极限 → Gemini 4 / Kimi 档，再逐档下降；极限在 Toy 里对应上游 extreme。
+
+## 内容安全（自由输入）
+
+- 剩余可用自由输入只有开发者终端（主页面）和冰壶 `$shell`（三连解锁后）。两者在提交时调用 `toy.checkInputSafety({ text, scene })`；只有 **`passed === true`** 才执行。`rejected`、`unavailable`、环境不支持、调用异常与超长内容一律拦截（fail-closed）。
+- Toy 版不可用功能（外部 AI 配置、联机、授权码、加密存档导入/导出）遗留的文本输入框全部锁定，避免出现未校验的自由输入。
+- `toy-safety.js` 统一封装校验逻辑。
 
 ## 平台限制
 

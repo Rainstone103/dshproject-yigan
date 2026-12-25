@@ -89,7 +89,7 @@
   <div class="settings-scroll">
     <div class="field-row"><label class="field"><span>联机方式</span><select id="cNetKind"><option value="peer">PeerJS 配对码</option><option value="bt">蓝牙</option><option value="wifi">同 WiFi / 安卓热点</option></select></label>
     <label class="field"><span>蓝牙设备</span><select id="cBtDevice"></select></label></div>
-    <div class="field-row"><label class="field"><span>房间码</span><input id="cRoomCode" maxlength="6" placeholder="PeerJS 房间码"></label><label class="field"><span>WiFi 房主 IP</span><input id="cWifiIp" placeholder="192.168.x.x"></label></div>
+    <div class="field-row"><label class="field"><span>房间码</span><input id="cRoomCode" maxlength="6" placeholder="PeerJS 房间码" disabled></label><label class="field"><span>WiFi 房主 IP</span><input id="cWifiIp" placeholder="192.168.x.x" disabled></label></div>
     <div class="c-net-actions"><button class="ghost" id="cHotspot">开启安卓 WiFi 热点</button></div>
     <div class="c-net-actions"><button class="primary" id="cHost">创建 / 开房</button><button class="ghost" id="cJoin">加入 / 连接</button></div>
     <p class="fineprint" id="cNetStatus">同一房间内，房主执红队，加入者执蓝队。需要两端都能访问 PeerJS 云。</p>
@@ -116,6 +116,8 @@
      curling.js 里的联机函数已替换为存根，点击只提示不支持。 -->
 <script src="select-ui.js"></script>
 <script src="toy-container.js"></script><script src="toy-bridge.js"></script>
+<script src="//s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js"></script>
+<script src="toy-safety.js"></script>
 <script src="curling.js"></script>
 <script src="toy-curling.js"></script>
 <script src="toy-curling-orient.js"></script>

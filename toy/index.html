@@ -293,7 +293,7 @@
             <button type="button" id="aiProfileAdd">新增</button>
             <button type="button" id="aiProfileDel">删除</button>
           </div>
-          <label class="field"><span>显示名称</span><input id="setAiName" type="text" autocomplete="off" spellcheck="false" placeholder="AI 1"></label>
+          <label class="field"><span>显示名称</span><input id="setAiName" disabled type="text" autocomplete="off" spellcheck="false" placeholder="AI 1"></label>
           <label class="field"><span>回放思考翻译模型</span><select id="setTranslateAi"></select></label>
           <div class="field-row">
             <label class="field"><span>服务商</span>
@@ -303,15 +303,15 @@
               <select id="setProtocol"><option value="openai">OpenAI 兼容</option><option value="anthropic">Anthropic</option></select>
             </label>
           </div>
-          <label class="field"><span>Base URL</span><input id="setBase" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/v1"></label>
+          <label class="field"><span>Base URL</span><input id="setBase" disabled type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/v1"></label>
           <div class="model-group" id="officialModels">
             <div class="model-group-head">---官方模型---</div>
             <div class="model-chips" id="officialModelChips"></div>
             <div class="model-group-note">由平台托管，玩家无需自备 Key</div>
           </div>
           <div class="field-row api-model-row">
-            <label class="field"><span>模型</span><input id="setModel" type="text" autocomplete="off" spellcheck="false" placeholder="deepseek-v4-flash" list="modelOptions"><datalist id="modelOptions"></datalist><div class="chips" id="modelChips"></div></label>
-            <label class="field"><span>API Key</span><div class="key-wrap"><input id="setKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…"><button type="button" id="toggleKey">显示</button></div></label>
+            <label class="field"><span>模型</span><input id="setModel" disabled type="text" autocomplete="off" spellcheck="false" placeholder="deepseek-v4-flash" list="modelOptions"><datalist id="modelOptions"></datalist><div class="chips" id="modelChips"></div></label>
+            <label class="field"><span>API Key</span><div class="key-wrap"><input id="setKey" disabled type="password" autocomplete="off" spellcheck="false" placeholder="sk-…"><button type="button" id="toggleKey">显示</button></div></label>
           </div>
           <div class="api-actions">
             <button id="fetchModels">拉取模型</button>
@@ -444,7 +444,7 @@
       <details class="xm-manual">
         <summary>跳不过去？手动粘贴授权码</summary>
         <p class="protocol-note" style="text-align:left">在 XMETA 中心完成授权后，把拿到的授权码粘贴到这里。</p>
-        <input id="xmCodeInput" type="text" autocomplete="off" placeholder="粘贴授权码">
+        <input id="xmCodeInput" disabled type="text" autocomplete="off" placeholder="粘贴授权码">
         <button class="ghost" id="xmCodeBtn" style="width:100%;margin-top:6px">用这个码登录</button>
         <div class="xm-code-msg" id="xmCodeMsg"></div>
       </details>
@@ -527,7 +527,7 @@
         </div>
         <div class="offline-note" id="lanSandboxNote">房主配置：默认每回合 5 / 每杆 3</div>
         <div class="field-row lan-start-row" id="lanPortRow">
-          <label class="field"><span>端口</span><input id="lanPort" type="number" inputmode="numeric" value="8765" min="1024" max="65535"></label>
+          <label class="field"><span>端口</span><input id="lanPort" disabled type="number" inputmode="numeric" value="8765" min="1024" max="65535"></label>
           <button id="lanHostBtn" class="primary">开启服务器</button>
         </div>
         <div id="lanWebHostRow" hidden><button id="lanWebHostBtn" class="primary">生成配对码</button></div>
@@ -539,8 +539,8 @@
         <p class="lan-lead">输入房主屏幕上显示的地址。</p>
         <button id="lanDiscover" class="ghost">自动发现主机（不用输 IP）</button>
         <div class="lan-status" id="lanDiscoverStatus">未检测</div>
-        <label class="field"><span id="lanJoinLabel">主机地址</span><input id="lanJoinAddr" placeholder="192.168.1.10:8765" autocomplete="off" spellcheck="false"></label>
-        <label class="field"><span>你的名字</span><input id="lanJoinName" value="远程玩家" maxlength="12" autocomplete="off"></label>
+        <label class="field"><span id="lanJoinLabel">主机地址</span><input id="lanJoinAddr" disabled placeholder="192.168.1.10:8765" autocomplete="off" spellcheck="false"></label>
+        <label class="field"><span>你的名字</span><input id="lanJoinName" disabled value="远程玩家" maxlength="12" autocomplete="off"></label>
         <button id="lanJoinBtn" class="primary">连接服务器</button>
         <div class="lan-status" id="lanJoinStatus">未连接</div>
         <p class="lan-note">房主收到连接后会开始对局；连接失败请检查 IP、端口和 Wi-Fi。</p>
@@ -584,7 +584,7 @@
     <div class="modal-head"><div><div class="eyebrow">PASSWORD</div><h2 id="passwordTitle">加密存档</h2></div><button class="x" id="passwordCancel">✕</button></div>
     <div class="password-body">
       <p id="passwordDesc">设置一个密码。忘记密码将无法恢复存档。</p>
-      <input type="password" id="passwordInput" autocomplete="new-password" spellcheck="false" placeholder="存档密码">
+      <input type="password" id="passwordInput" disabled autocomplete="new-password" spellcheck="false" placeholder="存档密码">
       <div class="password-actions"><button class="ghost" id="passwordCancel2">取消</button><button class="primary" id="passwordOk">确定</button></div>
     </div>
   </div>

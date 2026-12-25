@@ -323,7 +323,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '1.5.11.114';
+const TOY_VERSION = '1.5.11.115';
 const BASE_APK_VERSION = '1.5.11';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -4715,11 +4715,11 @@ function updateTokenUsageUI() {
 function priceRowHtml(row = {}) {
   const val = (v) => v === null || v === undefined ? '' : esc(String(v));
   return `<div class="price-row">
-    <input class="p-match" placeholder="模型名/片段" value="${val(row.match)}">
-    <input class="p-currency" placeholder="CNY" value="${val(row.currency || 'CNY')}">
-    <input class="p-input" type="number" min="0" step="0.000001" placeholder="输入/百万" value="${val(row.input)}">
-    <input class="p-output" type="number" min="0" step="0.000001" placeholder="输出/百万" value="${val(row.output)}">
-    <input class="p-cache" type="number" min="0" step="0.000001" placeholder="缓存/百万" value="${val(row.cacheRead)}">
+    <input class="p-match" disabled placeholder="模型名/片段" value="${val(row.match)}">
+    <input class="p-currency" disabled placeholder="CNY" value="${val(row.currency || 'CNY')}">
+    <input class="p-input" disabled type="number" min="0" step="0.000001" placeholder="输入/百万" value="${val(row.input)}">
+    <input class="p-output" disabled type="number" min="0" step="0.000001" placeholder="输出/百万" value="${val(row.output)}">
+    <input class="p-cache" disabled type="number" min="0" step="0.000001" placeholder="缓存/百万" value="${val(row.cacheRead)}">
     <button type="button" class="removePriceRow">删</button>
   </div>`;
 }

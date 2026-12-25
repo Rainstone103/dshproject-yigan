@@ -196,10 +196,53 @@
   /* ------------------------------------------------------------
      启动
      ------------------------------------------------------------ */
-  function boot() {
+    function bindShellSafety() {
+    var cmd = document.getElementById('cShellCmd');
+    var runBtn = document.getElementById('cShellRun');
+    if (!cmd || cmd.dataset.toySafetyBound === '1') return;
+    cmd.dataset.toySafetyBound = '1';
+    var verify = function (text, done) {
+      if (!window.ToySafety || typeof window.ToySafety.checkText !== 'function') {
+        toast('内容安全校验不可用，请稍后再试');
+        return;
+      }
+      window.ToySafety.checkText(text, 'command').then(function (r) {
+        if (!r.ok) { toast(r.reason || '内容未通过安全校验，请修改后重试'); return; }
+        done();
+      });
+    };
+    if (runBtn) {
+      runBtn.addEventListener('click', function (e) {
+        if (runBtn.dataset.toySafetyPass === '1') { runBtn.dataset.toySafetyPass = ''; return; }
+        var v = cmd.value;
+        if (!v || !v.trim()) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        verify(v, function () {
+          runBtn.dataset.toySafetyPass = '1';
+          runBtn.click();
+        });
+      }, true);
+    }
+    cmd.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      if (cmd.dataset.toySafetyPass === '1') { cmd.dataset.toySafetyPass = ''; return; }
+      var v = cmd.value;
+      if (!v || !v.trim()) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      verify(v, function () {
+        cmd.dataset.toySafetyPass = '1';
+        cmd.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      });
+    }, true);
+  }
+
+function boot() {
     gateNet();
     gateAi();
     gateShell();
+    bindShellSafety();
     gateReplay();
     gateSandbox();
     gateBigModes();

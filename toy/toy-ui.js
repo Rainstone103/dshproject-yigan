@@ -572,9 +572,10 @@
     S.bindInput('#setBase', 'baseUrl', 'url');
     S.bindInput('#setModel', 'text', 'text');
     S.bindInput('#lanJoinName', 'nickname', 'nickname');
-    S.bindInput('#lanJoinAddr', 'text', 'text');
-    S.bindInput('#setKey', 'apiKey', null);
-    S.bindInput('#passwordInput', 'password', null);
+    S.bindInput('#lanJoinAddr', 'text', 'room');
+  S.bindInput('#xmCodeInput', 'text', 'code');
+    S.bindInput('#setKey', 'apiKey', 'apikey');
+    S.bindInput('#passwordInput', 'password', 'password');
 
     var term = $('#termInput');
     if (term && term.dataset.toySafetyBound !== '1') {
@@ -935,7 +936,31 @@
      十、启动
      ============================================================ */
 
-  function boot() {
+  /* Toy 版里外部 AI、联机、授权码、存档密码等功能都不可用；
+   它们遗留的输入框全部锁掉，避免出现未接入内容安全校验的“自由输入”。
+   唯一保留的自由输入是开发者终端 termInput（提交前走 ToySafety）。 */
+function lockFreeInputs() {
+  var sel = 'input:not([type]), input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="search"], input[type="email"], input[type="tel"]';
+  var lock = function (el) {
+    if (!el || el.id === 'termInput') return;
+    el.disabled = true;
+    el.setAttribute('aria-disabled', 'true');
+  };
+  Array.prototype.forEach.call(document.querySelectorAll(sel), lock);
+  var host = document.getElementById('priceRows');
+  if (host) {
+    Array.prototype.forEach.call(host.querySelectorAll('input'), lock);
+    if (window.MutationObserver && host.dataset.toyInputLock !== '1') {
+      host.dataset.toyInputLock = '1';
+      new MutationObserver(function () {
+        Array.prototype.forEach.call(host.querySelectorAll('input'), lock);
+      }).observe(host, { childList: true, subtree: true });
+    }
+  }
+}
+
+function boot() {
+    lockFreeInputs();
     gateMultiplayer();
     gateAi();
     gateTerminal();
@@ -949,7 +974,7 @@
     gateMarbles();
 
     var versionBtn = document.getElementById('versionTap');
-    if (versionBtn) versionBtn.textContent = 'v' + (window.TOY_VERSION || '1.5.11.114');
+    if (versionBtn) versionBtn.textContent = 'v' + (window.TOY_VERSION || '1.5.11.115');
 
     // 奖励状态变化：更新礼包按钮红点 + 重算打弹子入口封条
     // （不自动弹面板 —— 开屏不引导赞助）
@@ -972,7 +997,7 @@
       if (document.getElementById('welcomeOwner') || tries > 20) clearInterval(timer);
     }, 300);
 
-    addVersionBadge(window.TOY_VERSION || '1.5.11.114');
+    addVersionBadge(window.TOY_VERSION || '1.5.11.115');
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

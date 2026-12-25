@@ -1,45 +1,41 @@
 /* ==========================================================================
  * toy-safety.js — 用户自由输入的内容安全校验
  *
- * B站 Toy 平台规定：凡接受用户自由输入的地方，必须接入内容安全校验。
- * 官方接口：toy.checkInputSafety(text, scene)
- *   - text  最长 16384 字节
- *   - scene 最长 64 字符，需匹配 /^[A-Za-z0-9_.:-]+$/
+ * B站 Toy 规定：所有自由输入内容在写入/使用前必须调用
+ *     toy.checkInputSafety({ text, scene })
+ * 只有 passed === true 才放行；
+ * rejected / unavailable / 环境不支持 / 调用异常 一律拦截（unavailable 不等于通过）。
  *
- * 重要边界 —— 哪些该送审，哪些绝对不能送审：
- *
- *   ✅ 送审（UGC）：昵称、显示名、URL、模型名、终端命令、聊天内容
- *   ❌ 不送审（凭据）：API Key、存档密码、任何密钥类字段
- *
- * 凭据不是用户创作内容，把它们发给审核接口等于把密钥明文上传到
- * 第三方服务，比不校验更危险。凭据只做本地格式校验。
- *
- * 降级策略：
- *   - 不在 Toy 容器内（本地开发）→ 放行，避免开发时被卡死
- *   - 容器内校验接口不可用 → 放行但记警告（平台侧仍有兜底审核）
- *   - 校验明确判定不通过 → 拦截
+ * 约束：
+ *   - text 非空且 UTF-8 不超过 16384 字节
+ *   - scene 由 [A-Za-z0-9_.:-] 组成，不超过 64 字节
+ *   - 提交/使用时调用一次，不要每次按键调用；命中限流会有 307044
  * ========================================================================== */
 (function () {
   'use strict';
 
-  var TOY = window.toy || null;
-  var inContainer = !!(TOY && typeof TOY.checkInputSafety === 'function');
-
-  // 送审场景标识（匹配 ^[A-Za-z0-9_.:-]+$）
   var SCENES = {
     nickname: 'toy.game.nickname',
     text: 'toy.game.text',
     url: 'toy.game.url',
-    command: 'toy.game.command'
+    command: 'toy.game.command',
+    price: 'toy.game.price',
+    code: 'toy.game.code',
+    room: 'toy.game.room',
+    apikey: 'toy.game.apikey',
+    password: 'toy.game.password',
+    number: 'toy.game.number'
   };
 
-  /* ---------------- 本地格式校验（凭据类） ---------------- */
+  var MAX_BYTES = 16384;
+
+  /* ---------------- 本地格式校验 ---------------- */
 
   var VALIDATORS = {
     // API Key：不允许空白和换行，长度 8-512，只允许可见 ASCII
     apiKey: function (v) {
       var s = String(v == null ? '' : v).trim();
-      if (!s) return { ok: true, value: '' };                 // 空 = 未配置，允许
+      if (!s) return { ok: true, value: '' };
       if (/\s/.test(s)) return { ok: false, reason: 'API Key 不能包含空格或换行' };
       if (!/^[\x21-\x7E]+$/.test(s)) return { ok: false, reason: 'API Key 含非法字符' };
       if (s.length < 8) return { ok: false, reason: 'API Key 太短（至少 8 位）' };
@@ -77,83 +73,84 @@
     }
   };
 
+  function getToy() {
+    try { return window.toy || window.Toy || null; } catch (e) { return null; }
+  }
+
+  function byteLength(s) {
+    if (typeof TextEncoder !== 'undefined') {
+      try { return new TextEncoder().encode(s).length; } catch (e) { /* ignore */ }
+    }
+    var bytes = 0;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+    }
+    return bytes;
+  }
+
   /* ---------------- 远端内容安全校验 ---------------- */
 
-  /**
-   * 从平台返回里判断是否通过。
-   * 平台返回结构随版本可能变化，这里做兼容提取，且默认「不通过」更安全。
-   */
+  /* 只有 passed === true 才算通过；rejected / unavailable / 其它都不放行。 */
   function isPassed(res) {
-    if (!res) return false;
-    // 明确失败状态
+    if (!res || typeof res !== 'object') return false;
+    if (res.passed !== true) return false;
     if (res.status && res.status !== 'ok') return false;
+    return true;
+  }
 
-    var d = res.data || res;
-    // 常见字段名逐一检查
-    if (typeof d === 'boolean') return d;
-    if (typeof d.safe === 'boolean') return d.safe;
-    if (typeof d.isSafe === 'boolean') return d.isSafe;
-    if (typeof d.pass === 'boolean') return d.pass;
-    if (typeof d.passed === 'boolean') return d.passed;
-    if (typeof d.riskLevel === 'number') return d.riskLevel <= 0;
-    if (typeof d.risk_level === 'number') return d.risk_level <= 0;
-    // 有 block / reject 标记则拒绝
-    if (d.block === true || d.reject === true || d.rejected === true) return false;
-
-    // status === 'ok' 且没有明确的否定标记 → 认为通过
-    return res.status === 'ok' || d.status === 'ok';
+  function sceneFor(kind) {
+    if (kind && SCENES[kind]) return SCENES[kind];
+    if (typeof kind === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(kind)) return kind;
+    return SCENES.text;
   }
 
   /**
    * 校验一段用户自由输入的文本。
    * @param {string} text
-   * @param {string} kind  SCENES 里的键，或直接给 scene 字符串
+   * @param {string} kind SCENES 键，或直接给 scene 字符串
    * @returns {Promise<{ok:boolean, reason?:string, skipped?:boolean}>}
    */
   function checkText(text, kind) {
     var s = String(text == null ? '' : text);
     if (!s.trim()) return Promise.resolve({ ok: true, skipped: true });
 
-    // 超长直接拒（平台硬限制 16384 字节）
-    var bytes = 0;
-    for (var i = 0; i < s.length; i++) {
-      var c = s.charCodeAt(i);
-      bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
-    }
-    if (bytes > 16384) {
+    if (byteLength(s) > MAX_BYTES) {
       return Promise.resolve({ ok: false, reason: '输入内容过长（超过 16KB）' });
     }
 
-    if (!inContainer) {
-      // 本地开发：放行
-      return Promise.resolve({ ok: true, skipped: true, reason: 'not-in-container' });
+    var TOY = getToy();
+    if (!TOY || typeof TOY.checkInputSafety !== 'function') {
+      return Promise.resolve({ ok: false, reason: '当前环境无法进行内容安全校验，请稍后再试' });
     }
 
-    var scene = SCENES[kind] || (typeof kind === 'string' && /^[A-Za-z0-9_.:-]+$/.test(kind) ? kind : SCENES.text);
-
-    return Promise.resolve(TOY.checkInputSafety({ text: s, scene: scene }))
-      .then(function (res) {
-        if (isPassed(res)) return { ok: true };
+    return Promise.resolve().then(function () {
+      return TOY.checkInputSafety({ text: s, scene: sceneFor(kind) });
+    }).then(function (res) {
+      if (isPassed(res)) return { ok: true };
+      if (res && res.status === 'rejected') {
         return { ok: false, reason: '内容未通过安全校验，请修改后重试' };
-      })
-      .catch(function (e) {
-        // 接口异常不阻断游戏，但记录警告。平台侧仍有兜底审核。
-        console.warn('[ToySafety] 校验接口异常，放行:', e && e.message);
-        return { ok: true, skipped: true, reason: 'check-failed' };
-      });
+      }
+      return { ok: false, reason: '内容安全校验暂不可用，请稍后再试' };
+    }).catch(function (e) {
+      var code = e && (e.code || (e.data && e.data.code));
+      if (code === 307044 || /307044/.test(String(e && e.message))) {
+        return { ok: false, reason: '内容校验过于频繁，请稍后再试' };
+      }
+      return { ok: false, reason: '内容安全校验失败，请稍后再试' };
+    });
   }
 
   /* ---------------- 组合校验：格式 + 内容 ---------------- */
 
   /**
    * 校验一个字段。
-   * @param {string} field   VALIDATORS 的键，或 'text' 表示纯文本
+   * @param {string} field VALIDATORS 的键，或 'text' 表示纯文本
    * @param {string} value
    * @param {string} [scene] 送审场景
    * @returns {Promise<{ok:boolean, value?:string, reason?:string}>}
    */
   function validateField(field, value, scene) {
-    // 1) 本地格式
     var fmt = VALIDATORS[field];
     if (fmt) {
       var r = fmt(value);
@@ -163,27 +160,14 @@
       value = String(value == null ? '' : value).trim();
     }
 
-    // 2) 凭据类到此为止，绝不送审
-    if (field === 'apiKey' || field === 'password') {
-      return Promise.resolve({ ok: true, value: value, skipped: true });
-    }
-
-    // 3) 内容安全
     return checkText(value, scene || field).then(function (c) {
       if (!c.ok) return { ok: false, reason: c.reason };
       return { ok: true, value: value, skipped: c.skipped };
     });
   }
 
-  /* ---------------- 输入框绑定 ---------------- */
+  /* ---------------- 输入框绑定（提示用；真正提交时还要再校验） ---------------- */
 
-  /**
-   * 给输入框挂上失焦校验，不通过时标红并提示。
-   * @param {string} sel     选择器
-   * @param {string} field   校验类型
-   * @param {string} [scene] 送审场景
-   * @param {Function} [onFail] 失败回调
-   */
   function bindInput(sel, field, scene, onFail) {
     var el = document.querySelector(sel);
     if (!el || el.dataset.toySafetyBound === '1') return;
@@ -210,7 +194,6 @@
       if (onFail) onFail(msg);
     };
 
-    // 失焦时校验（避免边打字边发请求）
     el.addEventListener('blur', function () {
       var v = el.value;
       if (!v || !v.trim()) { clearError(); return; }
@@ -220,7 +203,6 @@
       });
     });
 
-    // 重新输入时先清错误
     el.addEventListener('input', function () {
       if (el.style.borderColor) clearError();
     });
@@ -228,11 +210,6 @@
 
   /* ---------------- 提交前批量校验 ---------------- */
 
-  /**
-   * 校验一组字段，全部通过才 resolve true。
-   * @param {Array<{sel:string, field:string, scene?:string}>} list
-   * @returns {Promise<{ok:boolean, reason?:string, sel?:string}>}
-   */
   function validateAll(list) {
     var tasks = list.map(function (item) {
       var el = document.querySelector(item.sel);
@@ -249,10 +226,8 @@
     });
   }
 
-  /* ---------------- 导出 ---------------- */
-
   window.ToySafety = {
-    inContainer: inContainer,
+    get inContainer() { var t = getToy(); return !!(t && typeof t.checkInputSafety === 'function'); },
     scenes: SCENES,
     checkText: checkText,
     validateField: validateField,
