@@ -225,7 +225,7 @@ function avatarForProvider(provider, model, name) {
 function avatarForSeat(seat) {
   if (!seat) return '';
   if (seat.type === 'local') return 'avatars/local.png';
-  if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low') return 'avatars/deepseek.png';
+  if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low' || seat.type === 'bot-deepseek-v4pro') return 'avatars/deepseek.png';
   if (seat.type === 'bot-qwen') return 'avatars/qwen.png';
   if (seat.type === 'bot-ernie55') return 'avatars/ernie.png';
   if (seat.type === 'bot-hy4' || seat.type === 'bot-hy41') return 'avatars/hunyuan.png';
@@ -238,9 +238,9 @@ function avatarForSeat(seat) {
   if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new' || seat.type === 'bot-gpt6-luna') return 'avatars/gpt.png';
   if (seat.type === 'bot-gemini4' || seat.type === 'bot-gemini4-helium' || seat.type === 'bot-gemini4-neon') return 'avatars/gemini.png';
   if (seat.type === 'bot-gpt62sol') return 'avatars/gpt.png';
-  if (seat.type === 'bot-kimi') return 'avatars/kimi.png';
-  if (seat.type === 'bot-qwen4') return 'avatars/qwen-large.png';
-  if (seat.type === 'bot-qwen37' || seat.type === 'bot-qwen38') return 'avatars/qwen.png';
+  if (seat.type === 'bot-kimi' || seat.type === 'bot-kimi-k2.5') return 'avatars/kimi.png';
+  if (seat.type === 'bot-qwen4' || seat.type === 'bot-qwen4-35b') return 'avatars/qwen-large.png';
+  if (seat.type === 'bot-qwen37' || seat.type === 'bot-qwen38' || seat.type === 'bot-qwen-long') return 'avatars/qwen.png';
   if (seat.type === 'bot-grok47') return 'avatars/grok.png';
   if (seat.type === 'bot-workbuddy-fast' || seat.type === 'bot-workbuddy-max') return 'avatars/hunyuan.png';
   if (seat.type === 'bot-doubao-2.2' || seat.type === 'bot-doubao-code' || seat.type === 'bot-doubao-code-new') return 'avatars/doubao.png';
@@ -272,6 +272,10 @@ function avatarTextForSeat(seat) {
   if (seat.type === 'bot-gemini4-neon') return 'GN';
   if (seat.type === 'bot-grok47') return 'G47';
   if (seat.type === 'bot-qwen37') return 'Q37';
+  if (seat.type === 'bot-deepseek-v4pro') return 'D4';
+  if (seat.type === 'bot-kimi-k2.5') return 'K25';
+  if (seat.type === 'bot-qwen-long') return 'QL';
+  if (seat.type === 'bot-qwen4-35b') return 'Q4B';
   if (seat.type === 'bot-qwen38') return 'Q38';
   if (seat.type === 'bot-workbuddy-fast') return 'WF';
   if (seat.type === 'bot-workbuddy-max') return 'WM';
@@ -531,12 +535,16 @@ const WASM_BOTS = {
   'qwen38': { name: 'Qwen3.8 Flash high cpp 2.7', factory: 'createQwen38Bot', modes: CPP_SUPPORTED_MODES },
   'workbuddy-fast': { name: 'WorkbuddyGlobal AutoFast cpp 2.7', factory: 'createWorkbuddyFastBot', modes: CPP_SUPPORTED_MODES },
   'workbuddy-max': { name: 'WorkbuddyGlobal AutoMax cpp 2.7（半成品）', factory: 'createWorkbuddyMaxBot', modes: CPP_SUPPORTED_MODES },
+  'deepseek-v4pro': { name: 'DeepSeek V4 Pro cpp 2.7', factory: 'createDeepseekV4ProBot', modes: CPP_SUPPORTED_MODES },
+  'kimi-k2.5': { name: 'Kimi K2.5 cpp 2.7', factory: 'createKimiK25Bot', modes: CPP_SUPPORTED_MODES },
+  'qwen-long': { name: 'Qwen Long cpp 2.7', factory: 'createQwenLongBot', modes: CPP_SUPPORTED_MODES },
+  'qwen4-35b': { name: 'Qwen4 35B-a3b cpp 2.7', factory: 'createQwen435bBot', modes: CPP_SUPPORTED_MODES },
 };
 const CPP_VENDORS = [
   { id: 'builtin', name: '内置', sub: 'local', avatar: 'avatars/local.png' },
-  { id: 'deepseek', name: '深度求索', sub: 'deepseek', avatar: 'avatars/deepseek.png', bots: ['deepseek', 'deepseek-low'] },
+  { id: 'deepseek', name: '深度求索', sub: 'deepseek', avatar: 'avatars/deepseek.png', bots: ['deepseek-v4pro', 'deepseek', 'deepseek-low'] },
   { id: 'qwen', name: '阿里云', sub: 'qwen', avatar: 'avatars/qwen-large.png', bots: ['qwen4', 'qwen38', 'qwen37', 'qwen'] },
-  { id: 'moonshot', name: '月之暗面', sub: 'kimi', avatar: 'avatars/kimi.png', bots: ['kimi'] },
+  { id: 'moonshot', name: '月之暗面', sub: 'kimi', avatar: 'avatars/kimi.png', bots: ['kimi', 'kimi-k2.5'] },
   { id: 'minimax', name: '稀宇科技', sub: 'minimax', avatar: 'avatars/minimax.png', bots: ['minimax27', 'minimax'] },
   { id: 'doubao', name: '字节跳动', sub: 'doubao', avatar: 'avatars/doubao.png', bots: ['doubao-code-new', 'doubao-2.2', 'doubao', 'doubao-code'] },
   { id: 'claude', name: 'Anthropic', sub: 'claude', avatar: 'avatars/claude-large.png', bots: ['claude55'] },
@@ -8342,7 +8350,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.13.8';
+const APP_VERSION = '2.14.0';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
