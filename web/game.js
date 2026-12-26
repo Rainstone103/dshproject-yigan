@@ -5406,15 +5406,30 @@ function angleAbsDiff(a, b) {
   return Math.abs(d);
 }
 
+function pocketAimPoint(p) {
+  if (!p) return null;
+  const off = pocketMouth(p) / 2;
+  const cx = TABLE.x + TABLE.w / 2;
+  const cy = TABLE.y + TABLE.h / 2;
+  if (p.corner) {
+    const sx = Math.sign(cx - p.x) || 1;
+    const sy = Math.sign(cy - p.y) || 1;
+    const d = off / Math.SQRT2;
+    return { x: p.x + sx * d, y: p.y + sy * d };
+  }
+  return { x: p.x, y: p.y + (Math.sign(cy - p.y) || 0) * off };
+}
+
 function targetPocketGuide(pv) {
   if (!pv || !pv.hit) return null;
   const target = pv.hit;
   const objAng = Math.atan2(pv.objDir.y, pv.objDir.x);
   let best = null;
   for (const p of POCKETS) {
-    const ang = Math.atan2(p.y - target.y, p.x - target.x);
+    const aim = pocketAimPoint(p);
+    const ang = Math.atan2(aim.y - target.y, aim.x - target.x);
     const diff = angleAbsDiff(ang, objAng);
-    if (!best || diff < best.diff) best = { pocket: p, diff, ang };
+    if (!best || diff < best.diff) best = { pocket: p, aim, diff, ang };
   }
   if (!best) return null;
   const ghost = { x: target.x - Math.cos(best.ang) * 2 * G.R, y: target.y - Math.sin(best.ang) * 2 * G.R };
@@ -5506,11 +5521,11 @@ function drawAim(now) {
         ctx.setLineDash([7, 5]);
         ctx.strokeStyle = 'rgba(255,196,92,.91)';
         ctx.lineWidth = 1.8;
-        ctx.beginPath(); ctx.moveTo(pv.hit.x, pv.hit.y); ctx.lineTo(guide.pocket.x, guide.pocket.y); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(pv.hit.x, pv.hit.y); ctx.lineTo(guide.aim.x, guide.aim.y); ctx.stroke();
         ctx.setLineDash([]);
         ctx.strokeStyle = 'rgba(255,214,128,.95)';
         ctx.lineWidth = 1.7;
-        ctx.beginPath(); ctx.arc(guide.pocket.x, guide.pocket.y, 8, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(guide.aim.x, guide.aim.y, 8, 0, Math.PI * 2); ctx.stroke();
       }
     }
 
@@ -8442,7 +8457,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.15.11';
+const APP_VERSION = '2.15.12';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
