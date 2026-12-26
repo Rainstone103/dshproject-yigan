@@ -5571,19 +5571,12 @@ function drawAimOverlay(now) {
   if (!cue || !cue.active) return;
   const pv = aimPreview(G.aimAngle, mode);
   if (!pv || !pv.hit) return;
-  const blue = 'rgba(86,160,255,';
   const green = 'rgba(132,236,160,';
   const lenArrow = 88;
   ctx.save();
   ctx.lineCap = 'round';
-  // First object ball direction: blue, drawn above all balls.
-  const ax = pv.hit.x + pv.objDir.x * lenArrow, ay = pv.hit.y + pv.objDir.y * lenArrow;
-  ctx.setLineDash([]);
-  ctx.strokeStyle = blue + '0.55)';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath(); ctx.moveTo(pv.hit.x, pv.hit.y); ctx.lineTo(ax, ay); ctx.stroke();
-  drawArrow(ax, ay, Math.atan2(pv.objDir.y, pv.objDir.x), 7, blue + '0.7)');
-  // Subsequent object balls: green, also above all balls.
+  // The first-collision blue direction arrow is intentionally omitted in long mode.
+  // Subsequent object balls: green, drawn above all balls.
   if (pv.cueDeflect) {
     const route = traceCueRoute(pv.ghost, pv.cueDeflect, 1, pv.hit.id);
     for (const rh of (route && route.hits) || []) {
@@ -8425,7 +8418,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.15.7';
+const APP_VERSION = '2.15.8';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
