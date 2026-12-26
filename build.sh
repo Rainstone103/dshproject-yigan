@@ -6,7 +6,7 @@ BT="$SDK/bt/android-14"
 JAR="$SDK/platform/android-34-ext12/android.jar"
 AAPT2="/usr/bin/aapt2"
 KEYSTORE="$ROOT/tools/billiards.keystore"
-VERSION="2.10.1"
+VERSION="2.11.0"
 
 cd "$ROOT"
 rm -rf build dist
