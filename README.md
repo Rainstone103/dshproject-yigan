@@ -2,7 +2,7 @@
 
 一个基于 Android WebView + HTML5 Canvas 的 2D 物理游戏合集。  
 应用包名：`com.dsh.billiards`  
-当前版本：**2.13.4**（versionCode 176）  
+当前版本：**2.13.5**（versionCode 177）  
 Android：minSdk 24 / targetSdk 34
 
 ## 游戏
@@ -107,7 +107,7 @@ tools/
 产物：
 
 ```text
-dist/一杆清台-v2.13.4.apk
+dist/一杆清台-v2.13.5.apk
 ```
 
 脚本默认使用：
@@ -172,6 +172,6 @@ adb install -r -d <新版本.apk>
 
 - 辅助线模式：更短（只显示球台宽度 1/8）、标准、更长（未撞球时显示两次库边反射；撞球后沿白球偏转方向继续显示两次库边反射；第二次撞球显示绿线表示第二颗球移动方向）、对标（目标球中心指向最近袋口；与进洞方向偏差 0.2° 内自动吸附）。
 - 微调旋钮支持 ±10800°。
-- C++ 座位选择按厂商横向滚动分组；混元与 Workbuddy 归在 workbuddy 同一组。
+- C++ 座位选择按厂商横向滚动分组；厂商条保留滚动位置。最左「内置」页包含「内置算法」和「自定义 SO/CPP/WASM」。混元与 Workbuddy 归在 workbuddy 同一组。
 
 - Qwen-C++ 1.0 已从可选 C++ 模型中撤下。
