@@ -2,7 +2,7 @@
 
 一个基于 Android WebView + HTML5 Canvas 的 2D 物理游戏合集。  
 应用包名：`com.dsh.billiards`  
-当前版本：**2.12.3**（versionCode 171）  
+当前版本：**2.13.0**（versionCode 172）  
 Android：minSdk 24 / targetSdk 34
 
 ## 游戏
@@ -107,7 +107,7 @@ tools/
 产物：
 
 ```text
-dist/一杆清台-v2.12.3.apk
+dist/一杆清台-v2.13.0.apk
 ```
 
 脚本默认使用：
@@ -167,3 +167,9 @@ adb install -r -d <新版本.apk>
 角色形象设计参考：小叶子XIYZ（B站）；美术和制作：喵了个猫了个咪了个猫。
 
 部分头像裁切、参考自 [chen-006/meow-ai-arena](https://github.com/chen-006/meow-ai-arena)（MIT License）。明细见 [CREDITS.md](CREDITS.md)，许可文本见 [THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt](THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt)。
+
+## 辅助线与 C++ 模型选择
+
+- 辅助线模式：更短（只显示球台宽度 1/8）、标准、更长（白球两次库边反射）、对标（目标球中心指向最近袋口；与进洞方向偏差 0.2° 内自动吸附）。
+- 微调旋钮支持 ±10800°。
+- C++ 座位选择按厂商横向滚动分组；混元与 Workbuddy 归在 workbuddy 同一组。
