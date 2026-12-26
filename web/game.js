@@ -5325,10 +5325,10 @@ function traceCueRoute(start, dir, maxBounces, skipId) {
   let x = start.x, y = start.y, dx = dir.x, dy = dir.y;
   const segments = [];
   const hits = [];
-  let ballHits = 0, railHits = 0;
+  let totalHits = 0;
   const tail = TABLE.w / 8;
-  // Stop after two object-ball hits OR two rail hits, whichever happens first.
-  while (ballHits < maxBounces && railHits < maxBounces) {
+  // Ball hits and rail hits share one bounce budget.
+  while (totalHits < maxBounces) {
     let bestT = Infinity, hit = null;
     for (const b of G.balls) {
       if (!b.active || b.id === 0 || b.id === skipId) continue;
@@ -5359,13 +5359,13 @@ function traceCueRoute(start, dir, maxBounces, skipId) {
       segments.push({ x1: x, y1: y, x2: ex, y2: ey });
       const objDir = norm(hit.x - ex, hit.y - ey);
       hits.push({ hit, hitPoint: { x: ex, y: ey } });
-      ballHits++;
+      totalHits++;
       const dot = dx * objDir.x + dy * objDir.y;
       let tx = dx - objDir.x * dot, ty = dy - objDir.y * dot;
       const tl = Math.hypot(tx, ty);
       const ndx = tl > 0.045 ? tx / tl : dx;
       const ndy = tl > 0.045 ? ty / tl : dy;
-      if (ballHits >= maxBounces) {
+      if (totalHits >= maxBounces) {
         segments.push({ x1: ex, y1: ey, x2: ex + ndx * tail, y2: ey + ndy * tail });
         return { segments, hits };
       }
@@ -5374,10 +5374,10 @@ function traceCueRoute(start, dir, maxBounces, skipId) {
     }
     const ex = x + dx * wall.t, ey = y + dy * wall.t;
     segments.push({ x1: x, y1: y, x2: ex, y2: ey });
-    railHits++;
+    totalHits++;
     const ndx = wall.axis === 'x' ? -dx : dx;
     const ndy = wall.axis === 'y' ? -dy : dy;
-    if (railHits >= maxBounces) {
+    if (totalHits >= maxBounces) {
       segments.push({ x1: ex, y1: ey, x2: ex + ndx * tail, y2: ey + ndy * tail });
       return { segments, hits };
     }
@@ -8381,7 +8381,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.14.7';
+const APP_VERSION = '2.14.8';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
