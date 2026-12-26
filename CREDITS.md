@@ -2,9 +2,10 @@
 
 角色形象设计参考：小叶子XIYZ（B站）；美术和制作：喵了个猫了个咪了个猫。
 
-部分头像裁切、参考自 [chen-006/meow-ai-arena](https://github.com/chen-006/meow-ai-arena)（MIT License）：
+文心头像：用户提供的方形头像，已去白底并转为透明 alpha。
 
-- 文心：`art/expressions/文心_大/头像_圆.png`
+以下头像裁切、参考自 [chen-006/meow-ai-arena](https://github.com/chen-006/meow-ai-arena)（MIT License）：
+
 - 混元：`art/early/portraits/Hunyuan.png`（裁切）
 - Muse：`art/early/portraits/Muse.png`（裁切）
 - Claude 小（Haiku 系列）：`art/v2/portraits_small/Claude_小.png`（裁切）
@@ -15,3 +16,5 @@
 豆包 Seed 系列头像：由用户提供的拟人图经 Qwen Image 3.0 Pro 生成后裁切、去底。
 
 该库以 MIT License 发布，完整许可文本见 `THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt`。
+
+WorkbuddyGlobal AutoFast/AutoMax 暂用混元头像（`avatars/hunyuan.png`）。
