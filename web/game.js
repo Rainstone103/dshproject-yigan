@@ -5442,7 +5442,7 @@ function snapAimPocket() {
   if (!G || !S.aim || S.aimMode !== 'pocket' || !isHumanTurn()) return false;
   const pv = aimPreviewStandard(G.aimAngle);
   const guide = targetPocketGuide(pv);
-  if (!guide || angleAbsDiff(G.aimAngle, guide.ideal) > 0.2 * Math.PI / 180) return false;
+  if (!guide || angleAbsDiff(G.aimAngle, guide.ideal) > 1.0 * Math.PI / 180) return false;
   if (angleAbsDiff(G.aimAngle, guide.ideal) < 1e-10) return false;
   G.aimAngle = guide.ideal;
   return true;
@@ -8457,7 +8457,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.15.12';
+const APP_VERSION = '2.15.13';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
