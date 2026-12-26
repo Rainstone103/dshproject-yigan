@@ -8342,7 +8342,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.13.7';
+const APP_VERSION = '2.13.8';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -9460,9 +9460,6 @@ function cppVendorSectionHtml(cur) {
   const tabs = CPP_VENDORS.map((v) => `<button type="button" class="vendor-tab${v.id === vendor.id ? ' active' : ''}" data-vendor="${esc(v.id)}" role="tab" aria-selected="${v.id === vendor.id}"><img class="vendor-avatar" src="${esc(v.avatar)}" alt=""><span class="vendor-name">${esc(v.name)}</span><span class="vendor-sub">${esc(v.sub)}</span></button>`).join('');
   let items;
   if (vendor.id === 'builtin') {
-    const customHead = S.customAlgoLoaded
-      ? seatPickerItemHtml({ value: 'custom', name: '自定义', sub: 'cpp/so/wasm' }, cur)
-      : `<div class="seat-type-item custom-section-head"><img class="seat-avatar" src="avatars/local.png" alt=""><span>自定义</span><small>cpp/so/wasm</small></div>`;
     const builtinRow = seatPickerItemHtml({ value: 'local', name: '内置算法', sub: '' }, cur);
     const hint = `<div class="seat-import-hint"><span class="seat-avatar text">AI</span><span>算法不够？点击下方导入你自己的模型</span></div>`;
     const buttons = `<div class="seat-import-actions">
@@ -9470,7 +9467,7 @@ function cppVendorSectionHtml(cur) {
       <button type="button" class="seat-import-btn" data-import="wasm"><span class="import-plus">+</span>导入 wasm</button>
       <button type="button" class="seat-import-btn" data-import="so"><span class="import-plus">+</span>导入 .so</button>
     </div>`;
-    items = customHead + builtinRow + hint + buttons;
+    items = builtinRow + hint + buttons;
   } else {
     items = vendor.bots
       .filter((k) => WASM_BOTS[k] && !WASM_BOTS[k].hidden)
