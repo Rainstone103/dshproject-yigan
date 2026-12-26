@@ -354,7 +354,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '1.5.11.120';
+const TOY_VERSION = '1.5.11.121';
 const BASE_APK_VERSION = '1.5.11';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -7477,6 +7477,7 @@ function openReplay() {
   $('#replaySelect').value = String(list.length - 1);
   $$('.replay-modes button').forEach((b) => b.classList.toggle('active', b.dataset.rmode === 'match'));
   replayLoad(list[list.length - 1]);
+  syncReplayStage();
 }
 
 function closeReplay() {
@@ -7720,6 +7721,7 @@ function replayShowShot(i, animate, done) {
   replayRenderInfo();
   replayRenderTrace();
   replayRenderCaption();
+  syncReplayStage();
   renderReplayThinking();
   /* 回放页右下角显示本局累计成本（A座 / B座）。 */
   updateReplayCosts(i < 0 ? null : segs[i]);
@@ -7865,6 +7867,25 @@ function replayBallLabel(b, mode) {
   return b.num ? `${b.num} 号` : (b.type || '球');
 }
 
+/* 竖屏回放：底部「说明胶囊 + 控制面板」高度随内容变化，
+   量出实际高度写到 --replay-bottom，让 stage 精确避开它们，
+   球台由 resizeCanvas() 按剩余空间等比缩放，不会互相压住。 */
+function syncReplayStage() {
+  if (!REPLAY_ACTIVE) return;
+  const root = document.documentElement;
+  if (window.innerWidth > window.innerHeight) {
+    root.style.removeProperty('--replay-bottom');
+    return;
+  }
+  const cap = document.getElementById('replayCaption');
+  const panel = document.querySelector('.replay-overlay .replay-panel');
+  const hCap = cap ? cap.getBoundingClientRect().height : 0;
+  const hPanel = panel ? panel.getBoundingClientRect().height : 0;
+  if (hCap + hPanel > 0) {
+    root.style.setProperty('--replay-bottom', Math.round(hCap + hPanel + 14) + 'px');
+    resizeCanvas();
+  }
+}
 function replayRenderCaption() {
   const el = $('#replayCaption');
   if (!el || !REPLAY_STATE) return;
@@ -7881,6 +7902,32 @@ function replayRenderCaption() {
   }
 }
 
+/* 回放摘要里的对手名称：优先显示真实座位/玩家名（C++ 模型名等），
+   不要把所有非大模型对手都笼统写成「本地 AI」。 */
+function replayOpponentLabel(replay) {
+  const seats = Array.isArray(replay.seats) ? replay.seats : null;
+  const players = Array.isArray(replay.players) ? replay.players : null;
+  const aiSeats = seats ? seats.filter((s) => s && s.type !== 'human' && s.type !== 'lan') : [];
+  const names = [];
+  if (aiSeats.length && players && players.length === seats.length) {
+    aiSeats.forEach((s) => {
+      const i = seats.indexOf(s);
+      const n = players[i] && players[i].name;
+      if (n && names.indexOf(n) < 0) names.push(n);
+    });
+  }
+  if (!names.length) aiSeats.forEach((s) => {
+    const n = seatName(s, 0);
+    if (n && names.indexOf(n) < 0) names.push(n);
+  });
+  if (names.length) return names.join(' / ');
+  if (replay.opponent === 'api') return '大模型';
+  if (replay.opponent === 'lan') return '局域网';
+  if (replay.opponent === 'human') return '双人';
+  if (replay.opponent === 'custom') return 'C++ 算法';
+  if (replay.opponent === 'bots') return 'C++ 算法';
+  return '本地 AI';
+}
 function replayRenderInfo() {
   if (!REPLAY_STATE) return;
   const el = $('#replayInfo');
@@ -7890,8 +7937,8 @@ function replayRenderInfo() {
   const shots = replay.shots || [];
   if (i < 0) {
     el.innerHTML = `<div class="ri-shot">开球前 · ${shots.length} 杆对局</div>
-      <div class="ri-row">${esc(modeName(replay.mode))} · ${esc(replay.opponent === 'api' ? '大模型' : replay.opponent === 'lan' ? '局域网' : replay.opponent === 'human' ? '双人' : '本地 AI')}</div>
-      <div class="ri-row">点击 ▶ 开始播放；右上角切换“对局 / 对局+沙箱”。</div>`;
+      <div class="ri-row">${esc(modeName(replay.mode))} · ${esc(replayOpponentLabel(replay))}</div>
+      <div class="ri-row">点击 ▶ 开始播放；右侧切换“对局 / 对局+沙箱”。</div>`;
     return;
   }
   const seg = segs[i];
@@ -7968,7 +8015,7 @@ function replayRenderTrace() {
     }
   }
   if (!parts.length) {
-    const who = replay.players && replay.players[s.player] ? replay.players[s.player].name : s.playerName;
+    const who = (replay.players && replay.players[s.player] && replay.players[s.player].name) || s.playerName || (replay.seats && replay.seats[s.player] ? seatName(replay.seats[s.player], s.player) : '本地 AI');
     el.innerHTML = `<div class="replay-empty">这杆由 ${esc(who || '本地 AI')} 计算，没有调用大模型${showSandbox ? '，也没有沙箱试打' : '；切到“对局+沙箱”可看沙箱记录'}。</div>`;
   } else {
     el.innerHTML = `<div class="rt-head">${showSandbox ? '这杆 AI 怎么选 · 含沙箱试打' : '这杆 AI 怎么选'}</div>` + parts.join('');
@@ -10527,7 +10574,7 @@ const _roomBadge = $('#roomBadge'); if (_roomBadge) _roomBadge.addEventListener(
 
   bindTokenPricing();
 
-  window.addEventListener('resize', () => { resizeCanvas(); });
+  window.addEventListener('resize', () => { resizeCanvas(); syncReplayStage(); });
   if (window.ResizeObserver) {
     try { new ResizeObserver(() => resizeCanvas()).observe($('#stage')); } catch (e) { /* ignore */ }
   }

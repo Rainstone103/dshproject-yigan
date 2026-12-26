@@ -1543,80 +1543,144 @@ html [hidden] {
 /* ============================================================
    回放页 · 竖屏适配
    ------------------------------------------------------------
-   横屏时 .replay-overlay 用 space-between：顶栏贴顶、控制面板贴底，
-   中间留透明区让球台透出来，这是对的。
-   竖屏时球台只占中间一小块，上半屏全是空的 —— 顶栏挤在 8px 处、
-   下面一大片黑，看起来像 UI 丢了。
-
-   竖屏改法：不再依赖 space-between 的拉伸，
-   顶栏与底栏各自贴合球台上下沿，中间透明区收窄到刚好包住球台。
+   竖屏回放布局分区，互不重叠：
+   · 顶栏（左侧标题 + 回放选择，右侧 44px 竖排按钮条）
+   · 球台区（占满顶栏以下、底部面板以上的全部空间，等比缩放完整可见）
+   · 底部面板（说明胶囊 + 播放控制 + 信息/轨迹 + 成本），均在正常流内
    ============================================================ */
 @media (orientation: portrait) {
-  /* 竖屏时球台高度由 game.js 按可用空间算，回放面板固定高度后
-     球台会缩到中间；这里把整块内容压到上半部分，避免大片空白。 */
-  /* 球台占满「顶栏以下、控制条以上」的全部空间。
-   *
-   * 用 dvh 而不是 % —— .app 是 flex 容器且高度由 100dvh 决定，
-   * 子元素用 height:100% 时百分比基准不稳定，实测会塌成 80px，
-   * 球台因此溢出画布被裁掉。dvh 直接对视口求值，不受父级影响。
-   *
-   * 顶栏两行约 62px，控制条约 34px（含进度条与信息区），
-   * 底部再留安全区。 */
+  /* 顶栏 56px、底部面板约 130px；右侧留 44px 给竖排按钮。
+     球台区域从顶栏下沿开始，margin-top 把 stage 从顶栏底下挪出来，
+     由 resizeCanvas() 按 stage 实际尺寸等比缩放，不会裁掉上下边库。 */
   body.replay-mode .stage {
-    height: calc(100dvh - 62px - 34px - var(--toy-safe-bottom, 0px)) !important;
-    max-height: calc(100dvh - 62px - 34px - var(--toy-safe-bottom, 0px)) !important;
+    margin-top: calc(56px + var(--toy-safe-top, 0px)) !important;
+    width: calc(100vw - 50px) !important;
+    height: calc(100dvh - 56px - var(--replay-bottom, 156px) - var(--toy-safe-top, 0px) - var(--toy-safe-bottom, 0px)) !important;
+    max-height: none !important;
     flex: 0 0 auto !important;
   }
 
   .replay-overlay {
     justify-content: flex-start;
     gap: 0;
+    padding-top: var(--toy-safe-top, 0px);
   }
 
-  /* 顶栏两行：第一行是标题 + 关闭，第二行是选择器 + 模式切换。
-   * 竖屏宽度放不下「辅助线 / 导出 JSON」两个次要按钮，先收起来 ——
-   * 它们属于调试功能，横屏再看。 */
   .replay-top {
     flex: 0 0 auto;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 6px;
-    padding: 5px 8px;
+    gap: 2px 6px;
+    padding: 4px 8px;
+    width: calc(100vw - 50px);
   }
   .replay-brand {
-    flex: 1 1 auto;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
     order: 0;
     min-width: 0;
     gap: 5px;
   }
   .replay-brand b {
+    flex: 1 1 auto;
     font-size: 10.5px;
-    max-width: 40vw;
+    min-width: 0;
+    max-width: calc(100vw - 110px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .replay-kicker { font-size: 6.5px; padding: 2px 4px; flex: 0 0 auto; }
-  #replaySelect {
-    order: 1;
+  /* select-ui.js 把 select 包进 .select-wrap，选择器要占满第二行 */
+  .replay-brand .select-wrap {
     flex: 1 1 100%;
+    min-width: 0;
+    margin-top: 2px;
+    display: block;
+  }
+  #replaySelect,
+  .replay-brand .custom-select-btn {
+    width: 100%;
     max-width: 100%;
     height: 22px;
     font-size: 8.5px;
-    margin-top: 2px;
+    line-height: 20px;
   }
-  .replay-modes { order: 2; flex: 0 0 auto; }
-  .replay-modes button { height: 21px; padding: 0 6px; font-size: 8.5px; }
-  #replayGuide,
-  #replayExport { display: none; }
-  .replay-x { width: 24px; height: 24px; order: 9; margin-left: auto; flex: 0 0 auto; }
 
-  /* 透明区在竖屏下不该撑开 —— 球台是绝对定位的画布，
-     这块留白只会把底部面板推下去。 */
+  /* 次要按钮竖排在球台右侧，不盖住球台，也不挤顶栏。 */
+  .replay-modes,
+  #replayGuide,
+  #replayExport,
+  .replay-x {
+    position: fixed;
+    right: 2px;
+    z-index: 70;
+    pointer-events: auto;
+    width: 42px;
+    margin: 0;
+  }
+  .replay-x {
+    top: calc(4px + var(--toy-safe-top, 0px));
+    height: 26px;
+    width: 42px;
+    display: grid;
+    place-items: center;
+  }
+  .replay-modes {
+    top: calc(34px + var(--toy-safe-top, 0px));
+    flex-direction: column;
+    gap: 3px;
+    border: 0;
+    padding: 0;
+    background: none;
+  }
+  .replay-modes button {
+    width: 42px;
+    height: 22px;
+    padding: 0 2px;
+    font-size: 8px;
+    border: 1px solid rgba(255, 255, 255, .1);
+    border-radius: 4px;
+    background: #0d1510;
+  }
+  #replayGuide {
+    top: calc(84px + var(--toy-safe-top, 0px));
+    display: block;
+    height: 24px;
+    padding: 0 2px;
+    font-size: 8px;
+  }
+  /* 导出封条较宽，竖屏侧栏放不下，仍保持隐藏 */
+  #replayExport { display: none !important; }
+
+  /* 透明区在竖屏下不该撑开 —— 球台是绝对定位的画布 */
   .replay-transparent { flex: 0 0 0; min-height: 0; }
 
+  /* 说明胶囊改为正常流，放到控制面板正上方，不再绝对定位压住顶栏 */
+  .replay-caption {
+    position: static;
+    transform: none;
+    left: auto;
+    top: auto;
+    order: 9;
+    align-self: flex-start;
+    display: inline-block;
+    margin: auto 8px 4px;
+    max-width: calc(100% - 16px);
+    white-space: normal;
+    font-size: 9px;
+    padding: 3px 8px;
+    border-radius: 6px;
+  }
+
   .replay-panel {
+    order: 10;
     flex: 0 0 auto;
-    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    margin-top: 0;
     padding: 5px 8px calc(6px + var(--toy-safe-bottom, 0px));
-    max-height: 44dvh;
+    max-height: 40dvh;
     overflow-y: auto;
   }
 
@@ -1634,13 +1698,13 @@ html [hidden] {
   }
   .replay-info {
     flex: 0 0 auto;
-    max-height: 16dvh;
+    max-height: 14dvh;
     font-size: 8.5px;
     padding-right: 0;
   }
   .replay-trace {
     flex: 0 0 auto;
-    max-height: 18dvh;
+    max-height: 16dvh;
     border-left: 0;
     border-top: 1px solid rgba(255,255,255,.07);
     padding-left: 0;
@@ -1648,25 +1712,29 @@ html [hidden] {
     font-size: 8.5px;
   }
 
-  .replay-caption {
-    left: 8px; right: 8px;
-    font-size: 9px;
-    padding: 3px 8px;
+  /* 成本浮层改为正常流末尾一行，不压住轨迹文字 */
+  body.replay-mode .replay-costs {
+    position: static;
+    align-self: flex-end;
+    margin-top: 3px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 8px;
   }
 
   /* 思考面板在竖屏占满宽度，别挤在左边 */
   .replay-think-panel {
     left: 8px !important;
-    right: 8px !important;
+    right: 48px !important;
     width: auto !important;
     max-width: none !important;
     top: auto !important;
-    bottom: calc(46dvh + 8px) !important;
+    bottom: calc(40dvh + 8px) !important;
     max-height: 40dvh;
   }
   .replay-think-prompt {
     left: 8px !important;
-    right: 8px !important;
+    right: 48px !important;
     width: auto !important;
   }
 }
