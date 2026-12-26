@@ -3286,6 +3286,9 @@ const NATIVE_CPP_FREEFALL_BY_SEAT = {
   qwen37: 'qwen37',
   'workbuddy-max': 'workbuddy-max',
   'doubao-code-new': 'doubao-code-new',
+  'deepseek-v4pro': 'deepseek-v4pro',
+  'kimi-k2.5': 'kimi-k2.5',
+  'qwen-long': 'qwen-long',
 };
 
 function cppNativeFreefallState(cands, feedback, sandbox) {
@@ -8353,7 +8356,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.14.3';
+const APP_VERSION = '2.14.4';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
