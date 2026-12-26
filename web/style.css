@@ -1144,7 +1144,7 @@ body{font-family:system-ui,"Noto Sans SC","Roboto",sans-serif;color:var(--md-on-
 .custom-section-head{opacity:.9}
 .seat-import-hint{display:flex;align-items:center;gap:10px;padding:8px 12px;color:var(--md-on-surface-variant);font-size:11px}
 .seat-import-hint .seat-avatar{width:30px;height:30px;font-size:11px}
-.seat-import-actions{display:flex;flex-direction:column;gap:6px;padding:4px 10px 10px}
-.seat-import-btn{display:flex;align-items:center;gap:8px;min-height:38px;border-radius:10px;border:1px solid var(--md-outline);background:var(--md-surface-2);color:var(--md-on-surface);font-size:12px;padding:0 12px;text-align:left}
+.seat-import-actions{display:flex;flex-direction:row;gap:6px;padding:4px 10px 10px}
+.seat-import-btn{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:4px;min-height:38px;border-radius:10px;border:1px solid var(--md-outline);background:var(--md-surface-2);color:var(--md-on-surface);font-size:11px;padding:0 4px;text-align:center;white-space:nowrap}
 .seat-import-btn:active{background:var(--md-surface-3)}
 .import-plus{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--md-primary);color:var(--md-on-primary);font-size:15px;font-weight:700;line-height:1}
