@@ -5303,6 +5303,52 @@ function aimPreviewShort(angle) {
   };
 }
 
+function traceCueRoute(start, dir, maxBounces, skipId) {
+  if (!start || !dir) return null;
+  const R = G.R;
+  const aimSpeed = 230 + G.power * 1270;
+  let x = start.x, y = start.y, dx = dir.x, dy = dir.y;
+  const segments = [];
+  for (let bounce = 0; bounce <= maxBounces; bounce++) {
+    let bestT = Infinity, hit = null;
+    for (const b of G.balls) {
+      if (!b.active || b.id === 0 || b.id === skipId) continue;
+      const t = rayCircle(x, y, dx, dy, b.x, b.y, 2 * R);
+      if (t !== null && t > 0.01 && t < bestT) { bestT = t; hit = b; }
+    }
+    let pocket = null, pocketT = Infinity;
+    for (const p of POCKETS) {
+      const r = pocketCapture(p);
+      const t = rayCircle(x, y, dx, dy, p.x, p.y, r);
+      if (t === null || t <= 0.01) continue;
+      const rx = x - p.x, ry = y - p.y;
+      const proj = rx * dx + ry * dy;
+      const perp2 = Math.max(0, rx * rx + ry * ry - proj * proj);
+      const closest = Math.sqrt(perp2);
+      const half = Math.sqrt(Math.max(0, r * r - perp2));
+      if (closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
+      if (t < pocketT) { pocketT = t; pocket = p; }
+    }
+    const wall = wallDistance(x, y, dx, dy);
+    if (pocket && pocketT < bestT && pocketT < wall.t) {
+      const ex = x + dx * pocketT, ey = y + dy * pocketT;
+      segments.push({ x1: x, y1: y, x2: ex, y2: ey });
+      return { segments, pocket };
+    }
+    if (hit && bestT < wall.t) {
+      const ex = x + dx * bestT, ey = y + dy * bestT;
+      segments.push({ x1: x, y1: y, x2: ex, y2: ey });
+      return { segments, hit };
+    }
+    const ex = x + dx * wall.t, ey = y + dy * wall.t;
+    segments.push({ x1: x, y1: y, x2: ex, y2: ey });
+    if (bounce >= maxBounces) return { segments };
+    if (wall.axis === 'x') dx = -dx; else dy = -dy;
+    x = ex; y = ey;
+  }
+  return { segments };
+}
+
 function angleAbsDiff(a, b) {
   const d = Math.atan2(Math.sin(a - b), Math.cos(a - b));
   return Math.abs(d);
@@ -5416,13 +5462,33 @@ function drawAim(now) {
       const tail = 92;
       const gx = pv.ghost.x + pv.cueDeflect.x * guide;
       const gy = pv.ghost.y + pv.cueDeflect.y * guide;
-      ctx.setLineDash([3, 5]);
-      ctx.strokeStyle = 'rgba(126,224,236,.45)';
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.moveTo(gx, gy);
-      ctx.lineTo(pv.ghost.x + pv.cueDeflect.x * tail, pv.ghost.y + pv.cueDeflect.y * tail);
-      ctx.stroke();
+      if (mode === 'long') {
+        const route = traceCueRoute(pv.ghost, pv.cueDeflect, 2, pv.hit.id);
+        if (route && route.segments.length) {
+          ctx.setLineDash([3, 5]);
+          ctx.strokeStyle = 'rgba(126,224,236,.55)';
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          for (const seg of route.segments) { ctx.moveTo(seg.x1, seg.y1); ctx.lineTo(seg.x2, seg.y2); }
+          ctx.stroke();
+        } else {
+          ctx.setLineDash([3, 5]);
+          ctx.strokeStyle = 'rgba(126,224,236,.45)';
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(gx, gy);
+          ctx.lineTo(pv.ghost.x + pv.cueDeflect.x * tail, pv.ghost.y + pv.cueDeflect.y * tail);
+          ctx.stroke();
+        }
+      } else {
+        ctx.setLineDash([3, 5]);
+        ctx.strokeStyle = 'rgba(126,224,236,.45)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(pv.ghost.x + pv.cueDeflect.x * tail, pv.ghost.y + pv.cueDeflect.y * tail);
+        ctx.stroke();
+      }
       ctx.setLineDash([]);
       ctx.strokeStyle = 'rgba(126,224,236,.98)';
       ctx.lineWidth = 2.4;
@@ -10285,7 +10351,7 @@ window.__billiards = {
   get game() { return G; },
   get settings() { return S; },
   newGame, shoot, buildCandidates, legalTargets, resolveShot, updatePhysics,
-  chooseAiCuePosition, chooseCppFreefallPosition, cppNativeFreefallState, runCppFreefallHandler, snapAimPocket, targetPocketGuide, aiTakeShot, maybeAi, aimPreview, simulateStep, callLLM, askModel, parseModelChoice, modelAngleCandidate, isAI, isHumanTurn, simulateShotInSandbox, aiThinkRounds, aiSandboxPerShot, isLanGame, updateHUD, stateForModel, askModelWithSandbox,
+  chooseAiCuePosition, chooseCppFreefallPosition, cppNativeFreefallState, runCppFreefallHandler, snapAimPocket, targetPocketGuide, traceCueRoute, aiTakeShot, maybeAi, aimPreview, simulateStep, callLLM, askModel, parseModelChoice, modelAngleCandidate, isAI, isHumanTurn, simulateShotInSandbox, aiThinkRounds, aiSandboxPerShot, isLanGame, updateHUD, stateForModel, askModelWithSandbox,
   runTerminalCommand, endShot, DEV, PHYS,
   get recorder() { return RECORDER; }, get replays() { return REPLAYS; }, get replayActive() { return REPLAY_ACTIVE; }, openReplay, closeReplay,
   get paused() { return paused; }, LAN, WEB_LAN,
