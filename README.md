@@ -157,3 +157,11 @@ adb install -r -d <新版本.apk>
 - MiMo：<https://mimo.mi.com/models/zh-CN/mimo-v2.6-flash>
 - 其他对照：<https://models.dev/api.json>
 - DSH 计价插件参考：<https://github.com/vitas/dsh-model-pricing>
+
+## 形象署名与第三方许可
+
+角色形象设计参考：小叶子XIYZ（B站）；美术和制作：喵了个猫了个咪了个猫。
+
+部分头像裁切、参考自 [chen-006/meow-ai-arena](https://github.com/chen-006/meow-ai-arena)（MIT License），按该仓库 MIT 协议执行；明细见 [CREDITS.md](CREDITS.md)，许可文本见 [THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt](THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt)。
+
+本仓库 `toy/` 目录另以 **MITNC-1.0（MIT + NO CLAUDE）** 授权，说明见 [README-toy.md](README-toy.md#许可证) 与 [LICENSE](LICENSE)。

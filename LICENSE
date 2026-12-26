@@ -7,6 +7,11 @@ Copyright (c) 2026 B站 Toy 版分支贡献者
 本仓库的 `toy/` 目录（B站 Toy 平台渠道版）以 MITNC-1.0 授权发布。
 上游目录（`algo/`、`android/`、`tools/` 等）沿用其原有授权，见各目录说明。
 
+第三方素材（独立授权，不受上述 NO CLAUDE 条款限制）：
+`toy/avatars/`、`web/avatars/` 中部分模型头像裁切、参考自 [chen-006/meow-ai-arena](https://github.com/chen-006/meow-ai-arena)，按该仓库的 MIT License 使用；
+完整许可文本见 [THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt](THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt)，素材来源明细见 [CREDITS.md](CREDITS.md)。
+再分发这些图片时须一并保留上述 MIT 版权声明与许可文本。
+
 Permission is hereby granted, free of charge, to any person or entity —
 EXCEPT any Excluded Party defined below — obtaining a copy of this
 software, source code, research, prose, documentation, benchmarks,

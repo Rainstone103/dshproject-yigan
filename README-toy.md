@@ -154,10 +154,32 @@ Toy 版有几处是平台硬约束，移植时踩过的坑：
 
 ## 许可证
 
-本分支的 `toy/` 目录以 **MITNC-1.0**（MIT + NO CLAUDE）授权，见 [LICENSE](LICENSE)。
+### MITNC-1.0（MIT + NO CLAUDE）
 
-简单说：任何人都可以免费使用、修改、分发、商用，**唯独 Anthropic 及其关联方、Claude / Claude Code 等产品不在授权范围内**。
+本分支的 `toy/` 目录以 **MITNC-1.0** 授权，完整条款见 [LICENSE](LICENSE)，SPDX 标识为 `LicenseRef-MITNC-1.0`。
 
-上游其他目录（`algo/`、`android/`、`tools/`）沿用其原有授权。
+- **允许**：任何人（排除方除外）免费使用、复制、修改、合并、发布、分发、再授权及商用；只需保留版权声明、许可文本和 NO CLAUDE 排除条款。
+- **限制**：**Anthropic, PBC 及其关联方**（包括 Claude / Claude Code 等产品）不获得任何版权或专利授权，不得访问、复制、抓取、训练、评测、蒸馏、分发或以其他方式使用该作品；被许可人也不得向排除方再授权或提供该作品。
+- **违约与恢复**：违反排除条款会自动终止违约方的授权；非故意违约在收到书面通知后 30 日内补救可恢复。条款不可执行部分不影响其余条款效力。
+- **免责**：按「现状」提供，不作任何明示或暗示担保。
 
-> 注：MITNC-1.0 明确属于 source-available 许可，不是 OSI 认可的开源许可（OSI 的开源定义禁止针对特定组织施加限制）。
+> 注：MITNC-1.0 是 **source-available**（源可用）许可，不是 OSI 认可的开源许可（OSI 开源定义禁止针对特定组织施加限制）。公开托管本仓库本身不构成违约。
+
+上游目录（`algo/`、`android/`、`tools/`、`web/`）沿用其原有授权。
+
+### 第三方素材（MIT License）
+
+`toy/avatars/` 中以下头像裁切、参考自 [chen-006/meow-ai-arena](https://github.com/chen-006/meow-ai-arena)（MIT License），**按对方仓库的 MIT 协议执行，不受 MITNC-1.0 的 NO CLAUDE 条款约束**：
+
+| 本仓库文件 | 来源 |
+|---|---|
+| `hunyuan.webp` | `art/early/portraits/Hunyuan.png`（裁切） |
+| `muse.webp` | `art/early/portraits/Muse.png`（裁切） |
+| `claude.webp`（Claude Haiku 系列） | `art/v2/portraits_small/Claude_小.png`（裁切） |
+| `claude-large.webp`（其他 Claude） | `art/v2/portraits/Opus.png`（裁切） |
+| `qwen.webp`（Qwen3 系列） | `art/v2/portraits_small/Qwen_小.png`（裁切） |
+| `qwen-large.webp`（Qwen4） | `art/v2/expressions/Qwen/头像.png` |
+
+再分发上述图片时，须保留 MIT 版权声明与许可文本：[THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt](THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt)。完整署名与其余素材来源见 [CREDITS.md](CREDITS.md)。
+
+> Toy 页面内不嵌入外部链接（静态检查限制），因此署名写在仓库文档中；发布包内头像均为转换后的 WebP，仍按上述 MIT 协议使用。
