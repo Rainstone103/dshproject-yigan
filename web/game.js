@@ -224,7 +224,8 @@ function avatarForSeat(seat) {
   if (seat.type === 'bot-step5') return 'avatars/stepfun.png';
   if (seat.type === 'bot-glm') return 'avatars/glm.png';
   if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new' || seat.type === 'bot-gpt6-luna') return 'avatars/gpt.png';
-  if (seat.type === 'bot-gemini4') return 'avatars/gemini.png';
+  if (seat.type === 'bot-gemini4' || seat.type === 'bot-gemini4-helium' || seat.type === 'bot-gemini4-neon') return 'avatars/gemini.png';
+  if (seat.type === 'bot-gpt62sol') return 'avatars/gpt.png';
   if (seat.type === 'bot-kimi') return 'avatars/kimi.png';
   if (seat.type === 'bot-qwen4') return 'avatars/qwen.png';
   if (seat.type === 'bot-doubao-2.2' || seat.type === 'bot-doubao-code' || seat.type === 'bot-doubao-code-new') return 'avatars/doubao.png';
@@ -252,6 +253,11 @@ function avatarTextForSeat(seat) {
   if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new') return 'G6';
   if (seat.type === 'bot-gpt6-luna') return 'L6';
   if (seat.type === 'bot-gemini4') return 'GM';
+  if (seat.type === 'bot-gemini4-helium') return 'GH';
+  if (seat.type === 'bot-gemini4-neon') return 'GN';
+  if (seat.type === 'bot-gpt62sol') return 'G2';
+  if (seat.type === 'bot-hy41') return 'H4';
+  if (seat.type === 'bot-ernie55') return 'BE';
   if (seat.type === 'bot-kimi') return 'KM';
   if (seat.type === 'bot-qwen4') return 'Q4';
   if (seat.type === 'bot-doubao-2.2') return 'D2';
@@ -493,6 +499,11 @@ const WASM_BOTS = {
   'muse13': { name: 'Muse Spark 1.3-C++ 2.7', factory: 'createMuse13Bot', modes: CPP_SUPPORTED_MODES },
   'minimax27': { name: 'MiniMax M2.7-C++ 2.7', factory: 'createMinimax27Bot', modes: CPP_SUPPORTED_MODES },
   'doubao-code-new': { name: 'Doubao SeedCode 2.7 new-C++ 2.7 high', factory: 'createDoubaoCodeNewBot', modes: CPP_SUPPORTED_MODES },
+  'ernie55': { name: 'Baidu Ernie 5.5 Flash Preview-C++ 2.7', factory: 'createErnie55Bot', modes: CPP_SUPPORTED_MODES },
+  'gpt62sol': { name: 'GPT6.2 Sol-C++ 2.7 high', factory: 'createGpt62SolBot', modes: CPP_SUPPORTED_MODES },
+  'gemini4-helium': { name: 'Gemini 4 Helium-C++ 2.7', factory: 'createGemini4HeliumBot', modes: CPP_SUPPORTED_MODES },
+  'gemini4-neon': { name: 'Gemini 4 Neon-C++ 2.7', factory: 'createGemini4NeonBot', modes: CPP_SUPPORTED_MODES },
+  'hy41': { name: 'HY4.1 High-C++ 2.7', factory: 'createHy41Bot', modes: CPP_SUPPORTED_MODES },
 };
 const BOT_MODULES = {};
 
