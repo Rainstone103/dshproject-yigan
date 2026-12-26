@@ -2,7 +2,7 @@
 
 一个基于 Android WebView + HTML5 Canvas 的 2D 物理游戏合集。  
 应用包名：`com.dsh.billiards`  
-当前版本：**2.11.0**（versionCode 166）  
+当前版本：**2.11.1**（versionCode 167）  
 Android：minSdk 24 / targetSdk 34
 
 ## 游戏
@@ -107,7 +107,7 @@ tools/
 产物：
 
 ```text
-dist/一杆清台-v2.11.0.apk
+dist/一杆清台-v2.11.1.apk
 ```
 
 脚本默认使用：
@@ -161,3 +161,9 @@ adb install -r -d <新版本.apk>
 - MiMo：<https://mimo.mi.com/models/zh-CN/mimo-v2.6-flash>
 - 其他对照：<https://models.dev/api.json>
 - DSH 计价插件参考：<https://github.com/vitas/dsh-model-pricing>
+
+## 形象署名
+
+角色形象设计参考：小叶子XIYZ（B站）；美术和制作：喵了个猫了个咪了个猫。
+
+部分头像裁切、参考自 [chen-006/meow-ai-arena](https://github.com/chen-006/meow-ai-arena)（MIT License）。明细见 [CREDITS.md](CREDITS.md)，许可文本见 [THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt](THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt)。
