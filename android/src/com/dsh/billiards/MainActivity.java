@@ -48,6 +48,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipEntry;
 import java.io.OutputStream;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -419,6 +421,70 @@ public class MainActivity extends Activity {
     }
 
     class Bridge {
+        @JavascriptInterface
+        public void downloadCompiler(String url) {
+            io.execute(() -> {
+                File dir = getExternalFilesDir("compiler");
+                if (dir == null) dir = new File(getFilesDir(), "compiler");
+                if (!dir.exists()) dir.mkdirs();
+                File target = new File(dir, "cpp-playground-v1.4.1.zip");
+                String error = "";
+                boolean ok = false;
+                HttpURLConnection conn = null;
+                try {
+                    URL u = new URL(url);
+                    String scheme = u.getProtocol();
+                    if (!scheme.equals("https") && !scheme.equals("http")) throw new IllegalArgumentException("Unsupported scheme");
+                    conn = (HttpURLConnection) u.openConnection();
+                    conn.setRequestMethod("GET");
+                    conn.setConnectTimeout(20000);
+                    conn.setReadTimeout(180000);
+                    conn.setRequestProperty("User-Agent", "YiganQingtai/1.0 Android");
+                    int status = conn.getResponseCode();
+                    if (status < 200 || status >= 300) throw new Exception("HTTP " + status);
+                    try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(target)) {
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                    }
+                    ok = target.length() > 1024;
+                    if (ok) {
+                        File extractDir = new File(dir, "cpp-playground");
+                        if (!extractDir.exists()) extractDir.mkdirs();
+                        try (ZipInputStream zis = new ZipInputStream(new FileInputStream(target))) {
+                            ZipEntry e;
+                            String base = extractDir.getCanonicalPath() + File.separator;
+                            while ((e = zis.getNextEntry()) != null) {
+                                File f = new File(extractDir, e.getName());
+                                String canon = f.getCanonicalPath();
+                                if (!canon.startsWith(base)) continue;
+                                if (e.isDirectory()) { f.mkdirs(); continue; }
+                                File parent = f.getParentFile();
+                                if (parent != null) parent.mkdirs();
+                                try (FileOutputStream fo = new FileOutputStream(f)) {
+                                    byte[] buf = new byte[16384]; int n;
+                                    while ((n = zis.read(buf)) != -1) fo.write(buf, 0, n);
+                                }
+                            }
+                        }
+                    } else error = "文件过小";
+                } catch (Exception e) {
+                    error = e.getMessage() == null ? "download failed" : e.getMessage();
+                } finally { if (conn != null) conn.disconnect(); }
+                final boolean done = ok;
+                final String msg = error == null ? "" : error;
+                final String path = target.getAbsolutePath();
+                final String extract = new File(dir, "cpp-playground").getAbsolutePath();
+                runOnUiThread(() -> {
+                    if (web != null) {
+                        String js = "window.__nativeCompilerResult&&window.__nativeCompilerResult("
+                            + done + "," + JSONObject.quote(path) + "," + JSONObject.quote(extract) + "," + JSONObject.quote(msg) + ")";
+                        web.evaluateJavascript(js, null);
+                    }
+                });
+            });
+        }
+
         @JavascriptInterface
         public void openExternal(String url) {
             try {
