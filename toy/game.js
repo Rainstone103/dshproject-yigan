@@ -354,7 +354,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '1.5.11.119';
+const TOY_VERSION = '1.5.11.120';
 const BASE_APK_VERSION = '1.5.11';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -3638,12 +3638,24 @@ const NATIVE_CPP_FREEFALL = {
   kimi: { kind: 'kimi', label: 'Kimi K3.2 Flash' },
   'gpt6-luna': { kind: 'gpt6-luna', label: 'GPT6 Luna' },
   'doubao-2.2': { kind: 'doubao-2.2', label: 'Doubao 2.2 Turbo' },
+  // 新增原生自由球处理器；按 --vs high 胜率自动分档：
+  // T1 >=75%，T2 55–75%，T3 20–55%，T4 <20%；Workbuddy AutoMax 手动 T2。
+  // MiniMax M3.1 是比 M2.7 更新、综合能力更强的一代，M3.1 放 T1，M2.7 下调到 T2。
+  gpt62sol: { kind: 'gpt62sol', label: 'GPT6.2 Sol' },
+  minimax27: { kind: 'minimax27', label: 'MiniMax M2.7' },
+  hy41: { kind: 'hy41', label: 'HY4.1' },
+  ernie55: { kind: 'ernie55', label: 'Baidu Ernie 5.5' },
+  qwen38: { kind: 'qwen38', label: 'Qwen3.8 Flash' },
+  grok47: { kind: 'grok47', label: 'Grok 4.7' },
+  qwen37: { kind: 'qwen37', label: 'Qwen3.7 Flash' },
+  'workbuddy-max': { kind: 'workbuddy-max', label: 'WorkbuddyGlobal AutoMax' },
+  'doubao-code-new': { kind: 'doubao-code-new', label: 'Doubao SeedCode 2.7 new' },
 };
 const CPP_FREEFALL_TIERS = [
-  ['gpt6-luna', 'gpt61', 'qwen4'],
-  ['gemini4', 'kimi'],
-  ['minimax31', '1214'],
-  ['doubao-2.2', '1017'],
+  ['gpt6-luna', 'gpt61', 'qwen4', 'gpt62sol', 'minimax31', 'hy41'],
+  ['gemini4', 'kimi', 'ernie55', 'workbuddy-max', 'minimax27'],
+  ['1214', 'qwen38', 'doubao-code-new'],
+  ['doubao-2.2', '1017', 'grok47', 'qwen37'],
 ];
 const CPP_FREEFALL_FINAL = ['gpt61', 'gpt6-luna'];
 const CPP_FREEFALL_TIER_BY_DIFFICULTY = {
@@ -3663,6 +3675,15 @@ const NATIVE_CPP_FREEFALL_BY_SEAT = {
   kimi: 'kimi',
   'gpt6-luna': 'gpt6-luna',
   'doubao-2.2': 'doubao-2.2',
+  gpt62sol: 'gpt62sol',
+  minimax27: 'minimax27',
+  hy41: 'hy41',
+  ernie55: 'ernie55',
+  qwen38: 'qwen38',
+  grok47: 'grok47',
+  qwen37: 'qwen37',
+  'workbuddy-max': 'workbuddy-max',
+  'doubao-code-new': 'doubao-code-new',
 };
 
 function cppNativeFreefallState(cands, feedback, sandbox) {
@@ -8151,7 +8172,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.12.0';
+const APP_VERSION = '2.12.3';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -10603,7 +10624,7 @@ if (document.readyState === 'complete' || document.readyState === 'interactive')
 window.__billiards = {
   get game() { return G; },
   newGame, shoot, buildCandidates, legalTargets, resolveShot, updatePhysics,
-  chooseAiCuePosition, aiTakeShot, maybeAi, aimPreview, simulateStep, callLLM, askModel, parseModelChoice, modelAngleCandidate, isAI, isHumanTurn, simulateShotInSandbox, aiThinkRounds, aiSandboxPerShot, isLanGame, updateHUD, stateForModel, askModelWithSandbox,
+  chooseAiCuePosition, chooseCppFreefallPosition, cppNativeFreefallState, runCppFreefallHandler, aiTakeShot, maybeAi, aimPreview, simulateStep, callLLM, askModel, parseModelChoice, modelAngleCandidate, isAI, isHumanTurn, simulateShotInSandbox, aiThinkRounds, aiSandboxPerShot, isLanGame, updateHUD, stateForModel, askModelWithSandbox,
   runTerminalCommand, endShot, DEV, PHYS,
   get recorder() { return RECORDER; }, get replays() { return REPLAYS; }, get replayActive() { return REPLAY_ACTIVE; }, openReplay, closeReplay,
   get paused() { return paused; }, LAN, WEB_LAN,
