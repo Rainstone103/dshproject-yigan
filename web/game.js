@@ -5324,7 +5324,11 @@ function traceCueRoute(start, dir, maxBounces, skipId) {
   const aimSpeed = 230 + G.power * 1270;
   let x = start.x, y = start.y, dx = dir.x, dy = dir.y;
   const segments = [];
-  for (let bounce = 0; bounce <= maxBounces; bounce++) {
+  const hits = [];
+  let ballHits = 0, railHits = 0;
+  const tail = TABLE.w / 8;
+  // Stop after two object-ball hits OR two rail hits, whichever happens first.
+  while (ballHits < maxBounces && railHits < maxBounces) {
     let bestT = Infinity, hit = null;
     for (const b of G.balls) {
       if (!b.active || b.id === 0 || b.id === skipId) continue;
@@ -5348,22 +5352,39 @@ function traceCueRoute(start, dir, maxBounces, skipId) {
     if (pocket && pocketT < bestT && pocketT < wall.t) {
       const ex = x + dx * pocketT, ey = y + dy * pocketT;
       segments.push({ x1: x, y1: y, x2: ex, y2: ey });
-      return { segments, pocket };
+      return { segments, hits, pocket };
     }
     if (hit && bestT < wall.t) {
       const ex = x + dx * bestT, ey = y + dy * bestT;
       segments.push({ x1: x, y1: y, x2: ex, y2: ey });
-      return { segments, hit, hitPoint: { x: ex, y: ey } };
+      const objDir = norm(hit.x - ex, hit.y - ey);
+      hits.push({ hit, hitPoint: { x: ex, y: ey } });
+      ballHits++;
+      const dot = dx * objDir.x + dy * objDir.y;
+      let tx = dx - objDir.x * dot, ty = dy - objDir.y * dot;
+      const tl = Math.hypot(tx, ty);
+      const ndx = tl > 0.045 ? tx / tl : dx;
+      const ndy = tl > 0.045 ? ty / tl : dy;
+      if (ballHits >= maxBounces) {
+        segments.push({ x1: ex, y1: ey, x2: ex + ndx * tail, y2: ey + ndy * tail });
+        return { segments, hits };
+      }
+      x = ex; y = ey; dx = ndx; dy = ndy;
+      continue;
     }
     const ex = x + dx * wall.t, ey = y + dy * wall.t;
     segments.push({ x1: x, y1: y, x2: ex, y2: ey });
-    if (bounce >= maxBounces) return { segments };
-    if (wall.axis === 'x') dx = -dx; else dy = -dy;
-    x = ex; y = ey;
+    railHits++;
+    const ndx = wall.axis === 'x' ? -dx : dx;
+    const ndy = wall.axis === 'y' ? -dy : dy;
+    if (railHits >= maxBounces) {
+      segments.push({ x1: ex, y1: ey, x2: ex + ndx * tail, y2: ey + ndy * tail });
+      return { segments, hits };
+    }
+    x = ex; y = ey; dx = ndx; dy = ndy;
   }
-  return { segments };
+  return { segments, hits };
 }
-
 function angleAbsDiff(a, b) {
   const d = Math.atan2(Math.sin(a - b), Math.cos(a - b));
   return Math.abs(d);
@@ -5407,6 +5428,8 @@ function drawAim(now) {
   const angle = aiPlan ? G.aimAngle : G.aimAngle;
   const mode = S.aimMode || 'normal';
   const objectLine = mode === 'long' ? 'rgba(132,236,160,' : 'rgba(227,193,115,';
+  const secondObjectLine = 'rgba(86,160,255,';
+  const cueRouteLine = mode === 'long' ? 'rgba(247,251,247,' : 'rgba(126,224,236,';
   const pv = aimPreview(angle, mode);
   if (!pv) return;
   const gold = aiPlan ? 'rgba(227,193,115,' : 'rgba(235,248,240,';
@@ -5414,10 +5437,10 @@ function drawAim(now) {
   ctx.lineCap = 'round';
 
   // cue path
-  ctx.setLineDash([9, 9]);
-  ctx.lineDashOffset = -(now / 55) % 18;
-  ctx.strokeStyle = gold + '0.78)';
-  ctx.lineWidth = 2.1;
+  ctx.setLineDash(mode === 'long' ? [] : [9, 9]);
+  ctx.lineDashOffset = mode === 'long' ? 0 : -(now / 55) % 18;
+  ctx.strokeStyle = (mode === 'long' ? 'rgba(247,251,247,' : gold) + '0.9)';
+  ctx.lineWidth = mode === 'long' ? 3.0 : 2.1;
   ctx.beginPath();
   if (pv.segments) {
     for (const seg of pv.segments) {
@@ -5450,10 +5473,10 @@ function drawAim(now) {
     const lenArrow = 88;
     const ax = pv.hit.x + pv.objDir.x * lenArrow, ay = pv.hit.y + pv.objDir.y * lenArrow;
     ctx.setLineDash([]);
-    ctx.strokeStyle = objectLine + '0.55)';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = objectLine + (mode === 'long' ? '0.95)' : '0.55)');
+    ctx.lineWidth = mode === 'long' ? 2.2 : 1.4;
     ctx.beginPath(); ctx.moveTo(pv.hit.x, pv.hit.y); ctx.lineTo(ax, ay); ctx.stroke();
-    drawArrow(ax, ay, Math.atan2(pv.objDir.y, pv.objDir.x), 7, objectLine + '0.7)');
+    drawArrow(ax, ay, Math.atan2(pv.objDir.y, pv.objDir.x), mode === 'long' ? 8 : 7, objectLine + (mode === 'long' ? '0.95)' : '0.7)'));
     // contact line
     ctx.strokeStyle = 'rgba(255,255,255,.20)';
     ctx.beginPath(); ctx.moveTo(pv.ghost.x, pv.ghost.y); ctx.lineTo(pv.hit.x, pv.hit.y); ctx.stroke();
@@ -5481,27 +5504,29 @@ function drawAim(now) {
       if (mode === 'long') {
         const route = traceCueRoute(pv.ghost, pv.cueDeflect, 2, pv.hit.id);
         if (route && route.segments.length) {
-          ctx.setLineDash([3, 5]);
-          ctx.strokeStyle = 'rgba(126,224,236,.55)';
-          ctx.lineWidth = 1.3;
+          ctx.setLineDash(mode === 'long' ? [] : [3, 5]);
+          ctx.strokeStyle = cueRouteLine + (mode === 'long' ? '0.9)' : '0.55)');
+          ctx.lineWidth = mode === 'long' ? 2.3 : 1.3;
           ctx.beginPath();
           for (const seg of route.segments) { ctx.moveTo(seg.x1, seg.y1); ctx.lineTo(seg.x2, seg.y2); }
           ctx.stroke();
-          if (route.hit && route.hitPoint) {
-            const sx2 = route.hit.x - route.hitPoint.x, sy2 = route.hit.y - route.hitPoint.y;
+          const routeHits = route.hits || [];
+          for (const rh of routeHits) {
+            if (!rh || !rh.hit || !rh.hitPoint) continue;
+            const sx2 = rh.hit.x - rh.hitPoint.x, sy2 = rh.hit.y - rh.hitPoint.y;
             const sl2 = Math.hypot(sx2, sy2) || 1;
             const odx = sx2 / sl2, ody = sy2 / sl2;
-            const ex2 = route.hit.x + odx * 88, ey2 = route.hit.y + ody * 88;
+            const ex2 = rh.hit.x + odx * 88, ey2 = rh.hit.y + ody * 88;
             ctx.setLineDash([]);
-            ctx.strokeStyle = objectLine + '0.92)';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath(); ctx.moveTo(route.hit.x, route.hit.y); ctx.lineTo(ex2, ey2); ctx.stroke();
-            drawArrow(ex2, ey2, Math.atan2(ody, odx), 7, objectLine + '0.95)');
+            ctx.strokeStyle = secondObjectLine + '0.92)';
+            ctx.lineWidth = 2.0;
+            ctx.beginPath(); ctx.moveTo(rh.hit.x, rh.hit.y); ctx.lineTo(ex2, ey2); ctx.stroke();
+            drawArrow(ex2, ey2, Math.atan2(ody, odx), 8, secondObjectLine + '0.95)');
           }
         } else {
-          ctx.setLineDash([3, 5]);
-          ctx.strokeStyle = 'rgba(126,224,236,.45)';
-          ctx.lineWidth = 1.3;
+          ctx.setLineDash(mode === 'long' ? [] : [3, 5]);
+          ctx.strokeStyle = cueRouteLine + (mode === 'long' ? '0.8)' : '0.45)');
+          ctx.lineWidth = mode === 'long' ? 2.3 : 1.3;
           ctx.beginPath();
           ctx.moveTo(gx, gy);
           ctx.lineTo(pv.ghost.x + pv.cueDeflect.x * tail, pv.ghost.y + pv.cueDeflect.y * tail);
@@ -5517,16 +5542,16 @@ function drawAim(now) {
         ctx.stroke();
       }
       ctx.setLineDash([]);
-      ctx.strokeStyle = 'rgba(126,224,236,.98)';
-      ctx.lineWidth = 2.4;
-      ctx.shadowColor = 'rgba(104,210,226,.65)';
+      ctx.strokeStyle = mode === 'long' ? 'rgba(247,251,247,.98)' : 'rgba(126,224,236,.98)';
+      ctx.lineWidth = mode === 'long' ? 3.0 : 2.4;
+      ctx.shadowColor = mode === 'long' ? 'rgba(247,251,247,.55)' : 'rgba(104,210,226,.65)';
       ctx.shadowBlur = 7;
       ctx.beginPath();
       ctx.moveTo(pv.ghost.x, pv.ghost.y);
       ctx.lineTo(gx, gy);
       ctx.stroke();
       ctx.shadowBlur = 0;
-      ctx.fillStyle = 'rgba(196,248,252,.98)';
+      ctx.fillStyle = mode === 'long' ? 'rgba(247,251,247,.98)' : 'rgba(196,248,252,.98)';
       ctx.beginPath(); ctx.arc(gx, gy, 2.2, 0, Math.PI * 2); ctx.fill();
     }
   }
@@ -8356,7 +8381,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.14.4';
+const APP_VERSION = '2.14.7';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
