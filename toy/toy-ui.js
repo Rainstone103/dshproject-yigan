@@ -510,57 +510,6 @@
   }
 
   /* ============================================================
-     九、超长辅助线（三连解锁）
-     ============================================================ */  function injectUltraAimOption() {
-    var pane = $('[data-pane="match"]');
-    if (!pane || $('#toyUltraAimRow')) return;
-
-    // 插在「自定义 C++」那一行之后，与既有排版对齐
-    var anchor = $('#customAlgoPick');
-    var anchorRow = anchor ? anchor.closest('.field-row') : null;
-
-    var row = document.createElement('div');
-    row.className = 'field-row';
-    row.id = 'toyUltraAimRow';
-    // 只保留「超长辅助线」一格，封条直接打在这一格上
-    row.innerHTML =
-      '<label class="field" id="toyUltraAimField"><span>' + T('超长辅助线') + '</span>' +
-        '<select id="toyUltraAim">' +
-          '<option value="0">' + T('关闭') + '</option>' +
-          '<option value="2">' + T('目标球延长 1 次碰撞 + 3cm，并显示引导线') + '</option>' +
-        '</select>' +
-      '</label>';
-
-    if (anchorRow && anchorRow.parentElement) {
-      anchorRow.parentElement.insertBefore(row, anchorRow.nextSibling);
-    } else {
-      pane.appendChild(row);
-    }
-
-    var sel = row.querySelector('#toyUltraAim');
-    var field = row.querySelector('#toyUltraAimField');
-    sel.value = String((window.S && window.S.ultraAim) || 0);
-    sel.addEventListener('change', function () {
-      if (window.setUltraAim) window.setUltraAim(Number(sel.value));
-    });
-
-    var apply = function () {
-      var on = window.ToyRewards && window.ToyRewards.triple;
-      if (on) {
-        field.classList.remove('toy-field-locked', 'toy-tone-gold');
-        field.removeAttribute('data-seal');
-        field.dataset.toyFieldLocked = '0';
-        sel.disabled = false;
-      } else {
-        sel.disabled = true;
-        sealField(field, T('三连解锁'), 'gold');
-      }
-    };
-    apply();
-    window.addEventListener('toyrewards', apply);
-  }
-
-  /* ============================================================
      七、内容安全校验
      ============================================================ */
 
@@ -619,9 +568,9 @@
      ============================================================ */
 
   var REWARD_ITEMS = [
-    { key: 'sandbox', icon: '赞', name: '玩家沙箱', desc: '点赞解锁：击球前先试打，看清结果再出杆' },
-    { key: 'extend',  icon: '币', name: '白球延长线', desc: '投币解锁：白球偏转参考线恢复完整长度' },
-    { key: 'triple',  icon: '三', name: '超长辅助线 + $shell', desc: '三连解锁：超长辅助线与最优解引导线，并开启终端' },
+    { key: 'sandbox', icon: '赞', name: '玩家沙箱', desc: '点赞解锁：玩家沙箱与标准辅助线' },
+    { key: 'extend',  icon: '币', name: 'C++ 模型权限', desc: '投币解锁：GPT6.3 / GPT6.2 / Qwen4 Max 的 C++ 选用权限' },
+    { key: 'triple',  icon: '三', name: '对标辅助线 + $shell', desc: '三连解锁：对标辅助线、最优解引导线、回放与终端' },
     { key: 'power',   icon: '藏', name: '挥杆力度 ×1.5', desc: '收藏解锁：力度上限从 100% 提升到 150%' }
   ];
 
@@ -635,7 +584,11 @@
     if (r.error === 'debug-unlock') return T('调试解锁已生效');
 
     // 全功能开放：说明原因，避免玩家以为漏领了什么
-    if (r.openAll) {
+    if (r.newbie) {
+var mins = Math.ceil((window.ToyNewbie && window.ToyNewbie.remainingMs() || 0) / 60000);
+return T('新手体验：约 ' + mins + ' 分钟内畅玩全部功能（内置模型除外）');
+}
+if (r.openAll) {
       var kind = r.account && r.account.kind;
       if (kind === 'preview') return T('预览页：全部功能已开放，便于自测');
       if (kind === 'local') return T('本地运行：全部功能已开放');
@@ -731,7 +684,7 @@
     // 有未领取的奖励时点个小红点（不弹窗、不打断）
     var updateDot = function () {
       var r = window.ToyRewards || {};
-      var anyLocked = !(r.sandbox && r.extend && r.triple && r.power);
+      var anyLocked = !r.newbie && !(r.sandbox && r.extend && r.triple && r.power);
       var dot = document.getElementById('toyGiftDot');
       if (dot) dot.hidden = !anyLocked;
     };
@@ -979,6 +932,54 @@ function lockFreeInputs() {
   }
 }
 
+/* 辅助线模式解锁：标准=点赞，更长=充电≥6元，对标=三连；新手体验全部解锁。
+   未解锁时保留「更短 / 标准」，避免直接改动存档。 */
+function gateAimMode() {
+  var sel = document.getElementById('setAimMode');
+  if (!sel) return;
+  var field = sel.closest('.field');
+  var apply = function () {
+    var A = window.ToyAim;
+    var r = window.ToyRewards || {};
+    var allowed = function (m) {
+      if (A) return A.allowed(m);
+      return m === 'short' || !!(r.triple || r.newbie);
+    };
+    ['short', 'normal', 'long', 'pocket'].forEach(function (v) {
+      var opt = sel.querySelector('option[value="' + v + '"]');
+      if (opt) opt.disabled = !allowed(v);
+    });
+    if (!allowed(sel.value)) sel.value = allowed('normal') ? 'normal' : 'short';
+    if (field) {
+      var locked = !allowed('normal') || !allowed('long') || !allowed('pocket');
+      if (locked) {
+        field.setAttribute('data-seal', T('标准：点赞 / 更长：充电6元 / 对标：三连'));
+        field.classList.add('toy-field-locked', 'toy-tone-gold');
+      } else {
+        field.removeAttribute('data-seal');
+        field.classList.remove('toy-field-locked', 'toy-tone-gold');
+      }
+    }
+  };
+  apply();
+  window.addEventListener('toyrewards', apply);
+  if (window.ToyQuota && typeof window.ToyQuota.onChange === 'function') window.ToyQuota.onChange(apply);
+  if (window.ToyQuota && typeof window.ToyQuota.checkCharge === 'function') {
+    try { window.ToyQuota.checkCharge(); } catch (e) {}
+    apply();
+  }
+}
+
+function notifyNewbie() {
+  var nw = window.ToyNewbie;
+  if (!nw || !nw.isActive()) return;
+  try {
+    if (Date.now() - nw.firstAt() < 10000) {
+      showToast('新手体验：1 小时内畅玩桌球全部功能（内置模型除外）');
+    }
+  } catch (e) { /* ignore */ }
+}
+
 function boot() {
     lockFreeInputs();
     gateMultiplayer();
@@ -987,14 +988,15 @@ function boot() {
     gateReplay();
     gateRules();
     gateSandboxSetting();
-    injectUltraAimOption();
+  gateAimMode();
+  notifyNewbie();
     bindSafetyChecks();
     gateGiftButton();
     gateOwnerButton();
     gateMarbles();
 
     var versionBtn = document.getElementById('versionTap');
-    if (versionBtn) versionBtn.textContent = 'v' + (window.TOY_VERSION || '1.5.11.121');
+    if (versionBtn) versionBtn.textContent = 'v' + (window.TOY_VERSION || '2.15.13.119');
 
     // 奖励状态变化：更新礼包按钮红点 + 重算打弹子入口封条
     // （不自动弹面板 —— 开屏不引导赞助）
@@ -1017,7 +1019,7 @@ function boot() {
       if (document.getElementById('welcomeOwner') || tries > 20) clearInterval(timer);
     }, 300);
 
-    addVersionBadge(window.TOY_VERSION || '1.5.11.121');
+    addVersionBadge(window.TOY_VERSION || '2.15.13.119');
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

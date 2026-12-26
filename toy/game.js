@@ -271,7 +271,7 @@ return '';
 function avatarForSeat(seat) {
 if (!seat) return '';
 if (seat.type === 'local') return 'avatars/local.webp';
-if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low') return 'avatars/deepseek.webp';
+if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low' || seat.type === 'bot-deepseek-v4pro') return 'avatars/deepseek.webp';
 if (seat.type === 'bot-qwen') return 'avatars/qwen.webp';
 if (seat.type === 'bot-ernie55') return 'avatars/ernie.webp';
 if (seat.type === 'bot-hy4' || seat.type === 'bot-hy41') return 'avatars/hunyuan.webp';
@@ -284,12 +284,12 @@ if (seat.type === 'bot-glm') return 'avatars/glm.webp';
 if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new' || seat.type === 'bot-gpt6-luna') return 'avatars/gpt.webp';
 if (seat.type === 'bot-gemini4' || seat.type === 'bot-gemini4-helium' || seat.type === 'bot-gemini4-neon') return 'avatars/gemini.webp';
 if (seat.type === 'bot-gpt62sol') return 'avatars/gpt.webp';
-if (seat.type === 'bot-kimi') return 'avatars/kimi.webp';
-if (seat.type === 'bot-qwen4') return 'avatars/qwen-large.webp';
-if (seat.type === 'bot-qwen37' || seat.type === 'bot-qwen38') return 'avatars/qwen.webp';
+if (seat.type === 'bot-kimi' || seat.type === 'bot-kimi-k2.5') return 'avatars/kimi.webp';
+if (seat.type === 'bot-qwen4' || seat.type === 'bot-qwen4-35b') return 'avatars/qwen-large.webp';
+if (seat.type === 'bot-qwen37' || seat.type === 'bot-qwen38' || seat.type === 'bot-qwen35flash' || seat.type === 'bot-qwen35-397b' || seat.type === 'bot-qwen-long') return 'avatars/qwen.webp';
 if (seat.type === 'bot-grok47') return 'avatars/grok.webp';
 if (seat.type === 'bot-workbuddy-fast' || seat.type === 'bot-workbuddy-max') return 'avatars/hunyuan.webp';
-if (seat.type === 'bot-doubao-2.2' || seat.type === 'bot-doubao-code' || seat.type === 'bot-doubao-code-new') return 'avatars/doubao.webp';
+if (seat.type === 'bot-doubao-2.2' || seat.type === 'bot-doubao-code' || seat.type === 'bot-doubao-code-new' || seat.type === 'bot-seedcode') return 'avatars/doubao.webp';
 if (seat.type === 'bot-claude55' || seat.type === 'bot-claude55-relay') return 'avatars/claude.webp';
 if (seat.type === 'ai') {
 const p = getAiProfile(seat.aiId);
@@ -327,7 +327,13 @@ if (seat.type === 'bot-kimi') return 'KM';
 if (seat.type === 'bot-qwen4') return 'Q4';
 if (seat.type === 'bot-doubao-2.2') return 'D2';
 if (seat.type === 'bot-doubao-code') return 'DC';
-if (seat.type === 'bot-doubao-code-new') return 'DN';
+if (seat.type === 'bot-doubao-code-new' || seat.type === 'bot-seedcode') return 'SC';
+if (seat.type === 'bot-deepseek-v4pro') return 'D4';
+if (seat.type === 'bot-kimi-k2.5') return 'K25';
+if (seat.type === 'bot-qwen-long') return 'QL';
+if (seat.type === 'bot-qwen4-35b') return 'Q4B';
+if (seat.type === 'bot-qwen35flash') return 'Q35';
+if (seat.type === 'bot-qwen35-397b') return 'Q3B';
 if (seat.type === 'bot-claude55') return 'C5';
 if (seat.type === 'bot-claude55-relay') return 'CR';
 if (seat.type === 'bot-muse13') return 'MS';
@@ -341,7 +347,7 @@ return short || 'LLM';
 return 'AI';
 }
 function avatarForValue(value) {
-  if (value === 'local') return 'avatars/local.webp';
+  if (value === 'local' || value === 'custom') return 'avatars/local.webp';
   if (String(value).startsWith('bot-')) return avatarForSeat({ type: value });
   if (String(value).startsWith('ai:')) return avatarForSeat({ type: 'ai', aiId: String(value).slice(3) });
   return '';
@@ -354,18 +360,9 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '1.5.11.121';
-const BASE_APK_VERSION = '1.5.11';
+const TOY_VERSION = '2.15.13.119';
+const BASE_APK_VERSION = '2.15.13';
 window.TOY_VERSION = TOY_VERSION;
-
-/* 超长辅助线：0=关，2=目标球延长至1次碰撞+3cm并显示引导线 */
-window.setUltraAim = function (mode) {
-  // 只保留 0 与 2 两种状态，旧存档里的 1 一律归为 2
-  const m = Number(mode) === 2 ? 2 : 0;
-  S.ultraAim = m;
-  try { saveSettings(); } catch (e) { /* ignore */ }
-  return m;
-};
 
 /* 奖励开关：由 toy-bridge.js 填充，未加载时全部锁定 */
 function R() {
@@ -376,11 +373,31 @@ function R() {
   };
 }
 
-/* 延长线长度：未投币时白球延长线只伸出 3cm；投币后恢复原版。 */
-const CUE_GUIDE_CM = 3;               // 未解锁时的 3cm 限制
-function cueGuideLen() {
-  return R().extend ? Infinity : Math.max((CUE_GUIDE_CM / 254) * TABLE.w, 20);
+/* Toy 渠道辅助线解锁规则（替代旧自研辅助线系统）：
+   short 自由；normal（标准）点赞解锁；long（更长）充电 ≥6 元档解锁；pocket（对标）三连解锁。
+   新手 1 小时体验全部解锁。 */
+function chargeAtLeast6() {
+  try {
+    const tier = (window.ToyQuota && window.ToyQuota.status) ? window.ToyQuota.status().tier : '';
+    return tier === 'charge6' || tier === 'charge30' || tier === 'charge88' || tier === 'charge998';
+  } catch (e) { return false; }
 }
+function aimModeAllowed(mode) {
+  const r = R();
+  if (r.newbie || r.openAll) return true;
+  if (mode === 'short') return true;
+  if (mode === 'normal') return !!r.sandbox;
+  if (mode === 'long') return !!r.chargeAll || chargeAtLeast6();
+  if (mode === 'pocket') return !!r.triple;
+  return false;
+}
+function currentAimMode() {
+  const m = S.aimMode || 'normal';
+  if (aimModeAllowed(m)) return m;
+  if (aimModeAllowed('normal')) return 'normal';
+  return 'short';
+}
+window.ToyAim = { allowed: aimModeAllowed, current: currentAimMode, chargeAtLeast6: chargeAtLeast6 };
 
 /* 挥杆力度上限：收藏后 1.5 倍 */
 function powerCap() {
@@ -397,6 +414,7 @@ const DEFAULT_SETTINGS = {
   model: (PROVIDERS.deepseek.models || [])[0] || '',
   apiKey: '',
   aim: true,
+  aimMode: 'normal',
   sound: true,
   freeBallLocal: false,
   sandboxEnabled: true,
@@ -432,7 +450,8 @@ function loadSettings() {
   if (!PROVIDERS[s.provider]) s.provider = 'custom';
   if (!['8ball', '9ball', '10ball', '3ball', '6ball', 'rotation', 'snooker', 'snooker6'].includes(s.mode)) s.mode = '8ball';
   if (!['local', 'api', 'human', 'lan'].includes(s.opponent)) s.opponent = 'local';
-  if (!['easy', 'normal', 'middle', 'master', 'exhard'].includes(s.difficulty)) s.difficulty = 'normal';
+  if (!['easy', 'normal', 'middle', 'master', 'extreme', 'break', 'ultimate'].includes(s.difficulty)) s.difficulty = 'normal';
+if (!['short', 'normal', 'long', 'pocket'].includes(s.aimMode)) s.aimMode = 'normal';
   if (!['CNY', 'USD'].includes(s.priceCurrency)) s.priceCurrency = 'CNY';
   if (!Array.isArray(s.priceTable)) s.priceTable = [];
   if (!s.tokenUsage || typeof s.tokenUsage !== 'object') s.tokenUsage = { calls: 0, input: 0, output: 0, cached: 0, cacheWrite: 0, estimated: 0, cost: {} };
@@ -649,40 +668,68 @@ function seatDifficulty(player = G.current) {
  * Toy 版的三球 / 六球不在其中 —— 选 C++ 算法会显示「不兼容本模式」。 */
 const CPP_SUPPORTED_MODES = ['8ball', '9ball', '10ball', 'rotation', 'snooker', 'snooker6'];
 const WASM_BOTS = {
-  deepseek: { name: 'DeepSeek-C++ 2.7 high', factory: 'createDeepseekHighBot', modes: CPP_SUPPORTED_MODES },
-  'deepseek-low': { name: 'DeepSeek-C++ 2.7 low', factory: 'createDeepseekLowBot', modes: CPP_SUPPORTED_MODES },
-  minimax: { name: 'MiniMax-C++ 2.7 low', factory: 'createMinimaxBot', modes: CPP_SUPPORTED_MODES },
-  qwen: { name: 'Qwen-C++ 1.0', factory: 'createQwenBot', modes: CPP_SUPPORTED_MODES },
-  doubao: { name: 'Doubao-C++ 2.7', factory: 'createDoubaoBot', modes: CPP_SUPPORTED_MODES },
-  hy4: { name: 'HY4-C++ 2.7', factory: 'createHy4Bot', modes: CPP_SUPPORTED_MODES },
-  mimo: { name: 'MiMo-C++ 2.7 low', factory: 'createMimoBot', modes: CPP_SUPPORTED_MODES },
-  step5: { name: 'STEP5-C++ 2.7 low', factory: 'createStep5Bot', modes: CPP_SUPPORTED_MODES },
-  glm: { name: 'GLM-C++ 5.4 low', factory: 'createGlmBot', modes: CPP_SUPPORTED_MODES },
-  'gpt-astra': { name: 'GPT-6.3 Astra-C++ 2.7 low', factory: 'createGptAstraBot', modes: CPP_SUPPORTED_MODES },
-  'gpt-astra-new': { name: 'GPT-6.3 Astra-C++ 2.7 low 兜底', factory: 'createGptAstraNewBot', modes: CPP_SUPPORTED_MODES, hidden: true },
+  deepseek: { name: 'DeepSeek V4.1 Flash high cpp 2.7', factory: 'createDeepseekHighBot', modes: CPP_SUPPORTED_MODES },
+  'deepseek-low': { name: 'DeepSeek V4.1 Flash low cpp 2.7', factory: 'createDeepseekLowBot', modes: CPP_SUPPORTED_MODES },
+  minimax: { name: 'MiniMax M4 low cpp 2.7', factory: 'createMinimaxBot', modes: CPP_SUPPORTED_MODES },
+  qwen: { name: 'Qwen-C++ 1.0', factory: 'createQwenBot', modes: CPP_SUPPORTED_MODES, hidden: true },
+  doubao: { name: 'Doubao Seed 2.1 Turbo cpp 2.7', factory: 'createDoubaoBot', modes: CPP_SUPPORTED_MODES },
+  hy4: { name: 'HY4 Max cpp 2.7', factory: 'createHy4Bot', modes: CPP_SUPPORTED_MODES },
+  mimo: { name: 'MiMo V2.6 Flash low cpp 2.7', factory: 'createMimoBot', modes: CPP_SUPPORTED_MODES },
+  step5: { name: 'Step5 low cpp 2.7', factory: 'createStep5Bot', modes: CPP_SUPPORTED_MODES },
+  glm: { name: 'GLM 5.4 low cpp 2.7', factory: 'createGlmBot', modes: CPP_SUPPORTED_MODES },
+  'gpt-astra': { name: 'GPT6.3 Astra low cpp 2.7', factory: 'createGptAstraBot', modes: CPP_SUPPORTED_MODES },
+  'gpt-astra-new': { name: 'GPT6.3 Astra new low cpp 2.7', factory: 'createGptAstraNewBot', modes: CPP_SUPPORTED_MODES, hidden: true },
   'freeball-minimax': { name: 'MiniMax M3.1-C++ 自由球', factory: 'createFreeballMinimaxBot', modes: CPP_SUPPORTED_MODES, hidden: true },
-  'doubao-2.2': { name: 'Doubao 2.2 Turbo-C++ 2.7 high', factory: 'createDoubao22Bot', modes: CPP_SUPPORTED_MODES },
-  'doubao-code': { name: 'Doubao SeedCode-C++ 2.7 high', factory: 'createDoubaoCodeBot', modes: CPP_SUPPORTED_MODES },
-  'gpt6-luna': { name: 'GPT6 Luna-C++ 2.7 medium', factory: 'createGpt6LunaBot', modes: CPP_SUPPORTED_MODES },
-  'gemini4': { name: 'Gemini 4 Hydrogen-C++ 2.7 low', factory: 'createGemini4Bot', modes: CPP_SUPPORTED_MODES },
-  'kimi': { name: 'Kimi K3.2 Flash-C++ 2.7 high', factory: 'createKimiBot', modes: CPP_SUPPORTED_MODES },
-  'qwen4': { name: 'Qwen4 Max-C++ 2.7 low', factory: 'createQwen4Bot', modes: CPP_SUPPORTED_MODES },
-'claude55': { name: 'Claude Haiku 5.5-C++ 2.7', factory: 'createClaude55Bot', modes: CPP_SUPPORTED_MODES },
-'claude55-relay': { name: 'Claude Haiku 5.5 老版（中转站）-C++ 2.7', factory: 'createClaude55RelayBot', modes: CPP_SUPPORTED_MODES, hidden: true },
-'muse13': { name: 'Muse Spark 1.3-C++ 2.7', factory: 'createMuse13Bot', modes: CPP_SUPPORTED_MODES },
-'minimax27': { name: 'MiniMax M2.7-C++ 2.7', factory: 'createMinimax27Bot', modes: CPP_SUPPORTED_MODES },
-'doubao-code-new': { name: 'Doubao SeedCode 2.7 new-C++ 2.7 high', factory: 'createDoubaoCodeNewBot', modes: CPP_SUPPORTED_MODES },
-'ernie55': { name: 'Baidu Ernie 5.5 Flash Preview-C++ 2.7', factory: 'createErnie55Bot', modes: CPP_SUPPORTED_MODES },
-'gpt62sol': { name: 'GPT6.2 Sol-C++ 2.7 high', factory: 'createGpt62SolBot', modes: CPP_SUPPORTED_MODES },
-'gemini4-helium': { name: 'Gemini 4 Helium-C++ 2.7', factory: 'createGemini4HeliumBot', modes: CPP_SUPPORTED_MODES },
-'gemini4-neon': { name: 'Gemini 4 Neon-C++ 2.7', factory: 'createGemini4NeonBot', modes: CPP_SUPPORTED_MODES },
-'hy41': { name: 'HY4.1 High-C++ 2.7', factory: 'createHy41Bot', modes: CPP_SUPPORTED_MODES },
-'grok47': { name: 'Grok 4.7-C++ 2.7', factory: 'createGrok47Bot', modes: CPP_SUPPORTED_MODES },
-'qwen37': { name: 'Qwen3.7 Flash-C++ 2.7', factory: 'createQwen37Bot', modes: CPP_SUPPORTED_MODES },
-'qwen38': { name: 'Qwen3.8 Flash-C++ 2.7 high', factory: 'createQwen38Bot', modes: CPP_SUPPORTED_MODES },
-'workbuddy-fast': { name: 'WorkbuddyGlobal AutoFast-C++ 2.7', factory: 'createWorkbuddyFastBot', modes: CPP_SUPPORTED_MODES },
-'workbuddy-max': { name: 'WorkbuddyGlobal AutoMax-C++ 2.7（半成品）', factory: 'createWorkbuddyMaxBot', modes: CPP_SUPPORTED_MODES },
+    'doubao-2.2': { name: 'Doubao Seed 2.2 Turbo high cpp 2.7', factory: 'createDoubao22Bot', modes: CPP_SUPPORTED_MODES },
+  'doubao-code': { name: 'Doubao SeedCode high cpp 2.7', factory: 'createDoubaoCodeBot', modes: CPP_SUPPORTED_MODES, hidden: true },
+  'gpt6-luna': { name: 'GPT6 Luna medium cpp 2.7', factory: 'createGpt6LunaBot', modes: CPP_SUPPORTED_MODES },
+  'gemini4': { name: 'Gemini 4 Hydrogen low cpp 2.7', factory: 'createGemini4Bot', modes: CPP_SUPPORTED_MODES },
+  'kimi': { name: 'Kimi K3.2 Flash high cpp 2.7', factory: 'createKimiBot', modes: CPP_SUPPORTED_MODES },
+  'qwen4': { name: 'Qwen4 Max low cpp 2.7', factory: 'createQwen4Bot', modes: CPP_SUPPORTED_MODES },
+  'claude55': { name: 'Claude Haiku 5.5 cpp 2.7', factory: 'createClaude55Bot', modes: CPP_SUPPORTED_MODES },
+  'claude55-relay': { name: 'Claude Haiku 5.5 老版 cpp 2.7', factory: 'createClaude55RelayBot', modes: CPP_SUPPORTED_MODES, hidden: true },
+  'muse13': { name: 'Muse Spark 1.3 cpp 2.7', factory: 'createMuse13Bot', modes: CPP_SUPPORTED_MODES },
+  'minimax27': { name: 'MiniMax M2.7 cpp 2.7', factory: 'createMinimax27Bot', modes: CPP_SUPPORTED_MODES },
+  'seedcode': { name: 'seedcode', factory: 'createDoubaoCodeNewBot', modes: CPP_SUPPORTED_MODES },
+  'doubao-code-new': { name: 'seedcode', factory: 'createDoubaoCodeNewBot', modes: CPP_SUPPORTED_MODES, hidden: true },
+  'ernie55': { name: 'Baidu Ernie 5.5 Flash Preview cpp 2.7', factory: 'createErnie55Bot', modes: CPP_SUPPORTED_MODES },
+  'gpt62sol': { name: 'GPT6.2 Sol high cpp 2.7', factory: 'createGpt62SolBot', modes: CPP_SUPPORTED_MODES },
+  'gemini4-helium': { name: 'Gemini 4 Helium cpp 2.7', factory: 'createGemini4HeliumBot', modes: CPP_SUPPORTED_MODES },
+  'gemini4-neon': { name: 'Gemini 4 Neon cpp 2.7', factory: 'createGemini4NeonBot', modes: CPP_SUPPORTED_MODES },
+  'hy41': { name: 'HY4.1 High cpp 2.7', factory: 'createHy41Bot', modes: CPP_SUPPORTED_MODES },
+  'grok47': { name: 'Grok 4.7 cpp 2.7', factory: 'createGrok47Bot', modes: CPP_SUPPORTED_MODES },
+  'qwen37': { name: 'Qwen3.7 Flash cpp 2.7', factory: 'createQwen37Bot', modes: CPP_SUPPORTED_MODES },
+  'qwen38': { name: 'Qwen3.8 Flash high cpp 2.7', factory: 'createQwen38Bot', modes: CPP_SUPPORTED_MODES },
+  'workbuddy-fast': { name: 'WorkbuddyGlobal AutoFast cpp 2.7', factory: 'createWorkbuddyFastBot', modes: CPP_SUPPORTED_MODES },
+  'workbuddy-max': { name: 'WorkbuddyGlobal AutoMax cpp 2.7（半成品）', factory: 'createWorkbuddyMaxBot', modes: CPP_SUPPORTED_MODES },
+  'deepseek-v4pro': { name: 'DeepSeek V4 Pro cpp 2.7', factory: 'createDeepseekV4ProBot', modes: CPP_SUPPORTED_MODES },
+  'kimi-k2.5': { name: 'Kimi K2.5 cpp 2.7', factory: 'createKimiK25Bot', modes: CPP_SUPPORTED_MODES },
+  'qwen-long': { name: 'Qwen Long cpp 2.7', factory: 'createQwenLongBot', modes: CPP_SUPPORTED_MODES },
+  'qwen4-35b': { name: 'Qwen4 35B-a3b cpp 2.7', factory: 'createQwen435bBot', modes: CPP_SUPPORTED_MODES },
+  'qwen35flash': { name: 'Qwen3.5 Flash cpp 2.7', factory: 'createQwen35FlashBot', modes: CPP_SUPPORTED_MODES },
+  'qwen35-397b': { name: 'Qwen3.5 397B-a17b cpp 2.7', factory: 'createQwen35397bBot', modes: CPP_SUPPORTED_MODES },
 };
+const CPP_VENDORS = [
+  { id: 'builtin', name: '内置', sub: 'local', avatar: 'avatars/local.png' },
+  { id: 'deepseek', name: '深度求索', sub: 'deepseek', avatar: 'avatars/deepseek.png', bots: ['deepseek-v4pro', 'deepseek', 'deepseek-low'] },
+  { id: 'qwen', name: '阿里云', sub: 'qwen', avatar: 'avatars/qwen-large.png', bots: ['qwen4', 'qwen4-35b', 'qwen38', 'qwen37', 'qwen35flash', 'qwen35-397b', 'qwen-long'] },
+  { id: 'moonshot', name: '月之暗面', sub: 'kimi', avatar: 'avatars/kimi.png', bots: ['kimi', 'kimi-k2.5'] },
+  { id: 'minimax', name: '稀宇科技', sub: 'minimax', avatar: 'avatars/minimax.png', bots: ['minimax27', 'minimax'] },
+  { id: 'doubao', name: '字节跳动', sub: 'doubao', avatar: 'avatars/doubao.png', bots: ['seedcode', 'doubao-2.2', 'doubao', 'doubao-code'] },
+  { id: 'claude', name: 'Anthropic', sub: 'claude', avatar: 'avatars/claude-large.png', bots: ['claude55'] },
+  { id: 'gemini', name: 'Google', sub: 'gemini', avatar: 'avatars/gemini.png', bots: ['gemini4-helium', 'gemini4-neon', 'gemini4'] },
+  { id: 'gpt', name: 'OpenAI', sub: 'gpt', avatar: 'avatars/gpt.png', bots: ['gpt62sol', 'gpt6-luna', 'gpt-astra'] },
+  { id: 'glm', name: '智谱', sub: 'glm', avatar: 'avatars/glm.png', bots: ['glm'] },
+  { id: 'mimo', name: '小米', sub: 'mimo', avatar: 'avatars/mimo.png', bots: ['mimo'] },
+  { id: 'step', name: '阶跃星辰', sub: 'step', avatar: 'avatars/stepfun.png', bots: ['step5'] },
+  { id: 'ernie', name: '百度', sub: 'ernie', avatar: 'avatars/ernie.png', bots: ['ernie55'] },
+  { id: 'tencent', name: 'workbuddy', sub: '混元', avatar: 'avatars/hunyuan.png', bots: ['workbuddy-max', 'workbuddy-fast', 'hy41', 'hy4'] },
+  { id: 'xai', name: 'xAI', sub: 'grok', avatar: 'avatars/grok.png', bots: ['grok47'] },
+  { id: 'muse', name: 'Meta', sub: 'muse', avatar: 'avatars/muse.png', bots: ['muse13'] },
+];
+const CPP_VENDOR_BY_BOT = {};
+for (const v of CPP_VENDORS) for (const k of (v.bots || [])) CPP_VENDOR_BY_BOT[k] = v.id;
+
 const BOT_MODULES = {};
 
 const THINK_LEVELS = { none: 0, low: 1, high: 3, max: 5 };
@@ -1138,6 +1185,12 @@ function newGame(opts = {}) {
   else if (opts.opponent) seats = legacySeats(opts.opponent);
   else if (Array.isArray(S.seats)) seats = S.seats.map((x) => ({ ...x }));
   else seats = legacySeats(S.opponent);
+  for (const st of seats) {
+    if (st && String(st.type).startsWith('bot-') && cppCoinLocked(String(st.type).slice(4))) {
+      showToast('该 C++ 模型需投币解锁', true);
+      return false;
+    }
+  }
   const opponent = seatsOpponent(seats);
   const R = mode === 'snooker' ? 9.4 : 11.2;
   const balls = requestedMode === 'snooker6' ? rackSnooker(R, 6)
@@ -1865,6 +1918,7 @@ function shoot(force = false) {
   if (G.phase !== 'aim' && G.phase !== 'ai') return false;
   const cue = cueBall();
   if (!cue || !cue.active || G.ballInHand) return false;
+  if (isHumanTurn()) snapAimPocket();
   G.freeBallDrag = false;
   if (G && Array.isArray(G.playerSandboxShotUsed)) G.playerSandboxShotUsed[G.current] = 0;
 
@@ -3649,12 +3703,18 @@ const NATIVE_CPP_FREEFALL = {
   grok47: { kind: 'grok47', label: 'Grok 4.7' },
   qwen37: { kind: 'qwen37', label: 'Qwen3.7 Flash' },
   'workbuddy-max': { kind: 'workbuddy-max', label: 'WorkbuddyGlobal AutoMax' },
-  'doubao-code-new': { kind: 'doubao-code-new', label: 'Doubao SeedCode 2.7 new' },
+  seedcode: { kind: 'seedcode', label: 'seedcode' },
+  'doubao-code-new': { kind: 'doubao-code-new', label: 'seedcode' },
+  'deepseek-v4pro': { kind: 'deepseek-v4pro', label: 'DeepSeek V4 Pro' },
+  'kimi-k2.5': { kind: 'kimi-k2.5', label: 'Kimi K2.5' },
+  'qwen-long': { kind: 'qwen-long', label: 'Qwen Long' },
+  qwen35flash: { kind: 'qwen35flash', label: 'Qwen3.5 Flash' },
+  'qwen35-397b': { kind: 'qwen35-397b', label: 'Qwen3.5 397B-a17b' },
 };
 const CPP_FREEFALL_TIERS = [
   ['gpt6-luna', 'gpt61', 'qwen4', 'gpt62sol', 'minimax31', 'hy41'],
   ['gemini4', 'kimi', 'ernie55', 'workbuddy-max', 'minimax27'],
-  ['1214', 'qwen38', 'doubao-code-new'],
+  ['1214', 'qwen38', 'seedcode'],
   ['doubao-2.2', '1017', 'grok47', 'qwen37'],
 ];
 const CPP_FREEFALL_FINAL = ['gpt61', 'gpt6-luna'];
@@ -3683,7 +3743,13 @@ const NATIVE_CPP_FREEFALL_BY_SEAT = {
   grok47: 'grok47',
   qwen37: 'qwen37',
   'workbuddy-max': 'workbuddy-max',
+  seedcode: 'seedcode',
   'doubao-code-new': 'doubao-code-new',
+  'deepseek-v4pro': 'deepseek-v4pro',
+  'kimi-k2.5': 'kimi-k2.5',
+  'qwen-long': 'qwen-long',
+  qwen35flash: 'qwen35flash',
+  'qwen35-397b': 'qwen35-397b',
 };
 
 function cppNativeFreefallState(cands, feedback, sandbox) {
@@ -3888,7 +3954,7 @@ async function runCppShotTool(algo, cands, feedback, sandbox) {
 }
 
 // GPT6.3 旧版为主，旧版报错/非法时抓新版兜底一次
-const WASM_BOT_FALLBACK = { 'gpt-astra': 'gpt-astra-new', 'claude55': 'claude55-relay' };
+const WASM_BOT_FALLBACK = { 'gpt-astra': 'gpt-astra-new', 'claude55': 'claude55-relay', 'seedcode': 'doubao-code', 'doubao-code-new': 'doubao-code' };
 async function askWasmBotWithSandbox(cands, kind) {
   try {
     return await askWasmBotWithSandboxInner(cands, kind);
@@ -5974,7 +6040,7 @@ function wallDistance(x, y, dx, dy) {
   return { t: Math.min(tx, ty), axis: tx <= ty ? 'x' : 'y' };
 }
 
-function aimPreview(angle) {
+function aimPreviewStandard(angle) {
   const cue = cueBall();
   if (!cue || !cue.active) return null;
   const dx = Math.cos(angle), dy = Math.sin(angle);
@@ -6019,7 +6085,200 @@ function aimPreview(angle) {
   return { cue, dx, dy, ghost: null, hit: null, end: { x: ex, y: ey }, bounce: { dx: rdx, dy: rdy, end: end2 } };
 }
 
-function drawAim(now) {
+function aimPreview(angle, mode) {
+  const m = mode || currentAimMode();
+  if (m === 'short') return aimPreviewShort(angle);
+  if (m === 'long') return aimPreviewLong(angle);
+  return aimPreviewStandard(angle);
+}
+
+function aimPreviewLong(angle) {
+  const cue = cueBall();
+  if (!cue || !cue.active) return null;
+  const R = G.R;
+  const aimSpeed = 230 + G.power * 1270;
+  let x = cue.x, y = cue.y, dx = Math.cos(angle), dy = Math.sin(angle);
+  const segments = [];
+  let preBounces = 0;
+  while (true) {
+    let bestT = Infinity, hit = null;
+    for (const b of G.balls) {
+      if (!b.active || b.id === 0) continue;
+      const t = rayCircle(x, y, dx, dy, b.x, b.y, 2 * R);
+      if (t !== null && t > 0.01 && t < bestT) { bestT = t; hit = b; }
+    }
+    let pocket = null, pocketT = Infinity;
+    for (const p of POCKETS) {
+      const r = pocketCapture(p);
+      const t = rayCircle(x, y, dx, dy, p.x, p.y, r);
+      if (t === null || t <= 0.01) continue;
+      const rx = x - p.x, ry = y - p.y;
+      const proj = rx * dx + ry * dy;
+      const perp2 = Math.max(0, rx * rx + ry * ry - proj * proj);
+      const closest = Math.sqrt(perp2);
+      const half = Math.sqrt(Math.max(0, r * r - perp2));
+      if (closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
+      if (t < pocketT) { pocketT = t; pocket = p; }
+    }
+    const wall = wallDistance(x, y, dx, dy);
+    if (pocket && pocketT < bestT && pocketT < wall.t) {
+      const ex = x + dx * pocketT, ey = y + dy * pocketT;
+      segments.push({ x1: x, y1: y, x2: ex, y2: ey });
+      return { cue, dx, dy, segments, ghost: null, hit: null, pocket, end: { x: ex, y: ey }, bounce: null, preBounces };
+    }
+    if (hit && bestT < wall.t) {
+      const gx = x + dx * bestT, gy = y + dy * bestT;
+      const objDir = norm(hit.x - gx, hit.y - gy);
+      const dot = dx * objDir.x + dy * objDir.y;
+      const tx = dx - objDir.x * dot, ty = dy - objDir.y * dot;
+      const tl = Math.hypot(tx, ty);
+      const cueDeflect = tl > 0.045 ? { x: tx / tl, y: ty / tl } : null;
+      segments.push({ x1: x, y1: y, x2: gx, y2: gy });
+      return { cue, dx, dy, segments, ghost: { x: gx, y: gy }, hit, objDir, cueDeflect, end: { x: gx, y: gy }, bounce: null, preBounces };
+    }
+    const ex = x + dx * wall.t, ey = y + dy * wall.t;
+    segments.push({ x1: x, y1: y, x2: ex, y2: ey });
+    preBounces++;
+    const ndx = wall.axis === 'x' ? -dx : dx;
+    const ndy = wall.axis === 'y' ? -dy : dy;
+    if (preBounces >= 2) {
+      // Second bounce with no object ball: add the 1/8 table-width extension.
+      const tail = TABLE.w / 8;
+      segments.push({ x1: ex, y1: ey, x2: ex + ndx * tail, y2: ey + ndy * tail, preTailFlag: true });
+      return { cue, dx, dy, segments, ghost: null, hit: null, pocket: null, end: { x: ex, y: ey }, bounce: null, preBounces };
+    }
+    dx = ndx; dy = ndy;
+    x = ex; y = ey;
+  }
+}
+function aimPreviewShort(angle) {
+  const pv = aimPreviewStandard(angle);
+  if (!pv) return null;
+  const limit = TABLE.w / 8;
+  const dist = Math.hypot(pv.end.x - pv.cue.x, pv.end.y - pv.cue.y);
+  if (dist <= limit + 0.001) return pv;
+  return {
+    cue: pv.cue, dx: pv.dx, dy: pv.dy, ghost: null, hit: null, pocket: null, bounce: null,
+    end: { x: pv.cue.x + pv.dx * limit, y: pv.cue.y + pv.dy * limit },
+  };
+}
+
+function traceCueRoute(start, dir, maxBounces, skipId) {
+  if (!start || !dir) return null;
+  const R = G.R;
+  const aimSpeed = 230 + G.power * 1270;
+  let x = start.x, y = start.y, dx = dir.x, dy = dir.y;
+  const segments = [];
+  const hits = [];
+  let totalHits = 0;
+  const tail = TABLE.w / 8;
+  // Ball hits and rail hits share one bounce budget.
+  while (totalHits < maxBounces) {
+    let bestT = Infinity, hit = null;
+    for (const b of G.balls) {
+      if (!b.active || b.id === 0 || b.id === skipId) continue;
+      const t = rayCircle(x, y, dx, dy, b.x, b.y, 2 * R);
+      if (t !== null && t > 0.01 && t < bestT) { bestT = t; hit = b; }
+    }
+    let pocket = null, pocketT = Infinity;
+    for (const p of POCKETS) {
+      const r = pocketCapture(p);
+      const t = rayCircle(x, y, dx, dy, p.x, p.y, r);
+      if (t === null || t <= 0.01) continue;
+      const rx = x - p.x, ry = y - p.y;
+      const proj = rx * dx + ry * dy;
+      const perp2 = Math.max(0, rx * rx + ry * ry - proj * proj);
+      const closest = Math.sqrt(perp2);
+      const half = Math.sqrt(Math.max(0, r * r - perp2));
+      if (closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
+      if (t < pocketT) { pocketT = t; pocket = p; }
+    }
+    const wall = wallDistance(x, y, dx, dy);
+    if (pocket && pocketT < bestT && pocketT < wall.t) {
+      const ex = x + dx * pocketT, ey = y + dy * pocketT;
+      segments.push({ x1: x, y1: y, x2: ex, y2: ey });
+      return { segments, hits, pocket };
+    }
+    if (hit && bestT < wall.t) {
+      const ex = x + dx * bestT, ey = y + dy * bestT;
+      segments.push({ x1: x, y1: y, x2: ex, y2: ey });
+      const objDir = norm(hit.x - ex, hit.y - ey);
+      hits.push({ hit, hitPoint: { x: ex, y: ey } });
+      totalHits++;
+      const dot = dx * objDir.x + dy * objDir.y;
+      let tx = dx - objDir.x * dot, ty = dy - objDir.y * dot;
+      const tl = Math.hypot(tx, ty);
+      const ndx = tl > 0.045 ? tx / tl : dx;
+      const ndy = tl > 0.045 ? ty / tl : dy;
+      if (totalHits >= maxBounces) {
+        segments.push({ x1: ex, y1: ey, x2: ex + ndx * tail, y2: ey + ndy * tail, tailFlag: true });
+        return { segments, hits };
+      }
+      x = ex; y = ey; dx = ndx; dy = ndy;
+      continue;
+    }
+    const ex = x + dx * wall.t, ey = y + dy * wall.t;
+    segments.push({ x1: x, y1: y, x2: ex, y2: ey });
+    totalHits++;
+    const ndx = wall.axis === 'x' ? -dx : dx;
+    const ndy = wall.axis === 'y' ? -dy : dy;
+    if (totalHits >= maxBounces) {
+      segments.push({ x1: ex, y1: ey, x2: ex + ndx * tail, y2: ey + ndy * tail, tailFlag: true });
+      return { segments, hits };
+    }
+    x = ex; y = ey; dx = ndx; dy = ndy;
+  }
+  return { segments, hits };
+}
+function angleAbsDiff(a, b) {
+  const d = Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  return Math.abs(d);
+}
+
+function pocketAimPoint(p) {
+  if (!p) return null;
+  const off = pocketMouth(p) / 2;
+  const cx = TABLE.x + TABLE.w / 2;
+  const cy = TABLE.y + TABLE.h / 2;
+  if (p.corner) {
+    const sx = Math.sign(cx - p.x) || 1;
+    const sy = Math.sign(cy - p.y) || 1;
+    const d = off / Math.SQRT2;
+    return { x: p.x + sx * d, y: p.y + sy * d };
+  }
+  return { x: p.x, y: p.y + (Math.sign(cy - p.y) || 0) * off };
+}
+
+
+function targetPocketGuide(pv) {
+  if (!pv || !pv.hit) return null;
+  const target = pv.hit;
+  const objAng = Math.atan2(pv.objDir.y, pv.objDir.x);
+  let best = null;
+  for (const p of POCKETS) {
+    const aim = pocketAimPoint(p);
+    const ang = Math.atan2(aim.y - target.y, aim.x - target.x);
+    const diff = angleAbsDiff(ang, objAng);
+    if (!best || diff < best.diff) best = { pocket: p, aim, diff, ang };
+  }
+  if (!best) return null;
+  const ghost = { x: target.x - Math.cos(best.ang) * 2 * G.R, y: target.y - Math.sin(best.ang) * 2 * G.R };
+  best.ghost = ghost;
+  best.ideal = Math.atan2(ghost.y - pv.cue.y, ghost.x - pv.cue.x);
+  return best;
+}
+
+function snapAimPocket() {
+  if (!G || !S.aim || currentAimMode() !== 'pocket' || !isHumanTurn()) return false;
+  const pv = aimPreviewStandard(G.aimAngle);
+  const guide = targetPocketGuide(pv);
+  if (!guide || angleAbsDiff(G.aimAngle, guide.ideal) > 1.0 * Math.PI / 180) return false;
+  if (angleAbsDiff(G.aimAngle, guide.ideal) < 1e-10) return false;
+  G.aimAngle = guide.ideal;
+  return true;
+}
+
+function drawAimFull(now) {
   if (!G) return;
   const aiPlan = G.aiPlan && now < G.aiPlan.until;
   const humanAim = G.phase === 'aim' && isHumanTurn() && !G.ballInHand && !G.aiThinking;
@@ -6028,74 +6287,114 @@ function drawAim(now) {
   const cue = cueBall();
   if (!cue || !cue.active) return;
   const angle = aiPlan ? G.aimAngle : G.aimAngle;
-  const pv = aimPreview(angle);
+  const mode = currentAimMode();
+  const pv = aimPreview(angle, mode);
   if (!pv) return;
   const gold = aiPlan ? 'rgba(227,193,115,' : 'rgba(235,248,240,';
-  // 三连奖励：超长辅助线模式（1=白球延长至2次碰撞，2=碰撞后球延长至1次碰撞+3cm）
-  const rw = R();
-  const ultraMode = rw.triple ? (S.ultraAim || 0) : 0;
+  const yellowCue = 'rgba(227,193,115,';
+  const orangeCue = 'rgba(255,146,48,';
+  const redCue = 'rgba(255,78,78,';
   ctx.save();
   ctx.lineCap = 'round';
 
   // cue path
   ctx.setLineDash([9, 9]);
   ctx.lineDashOffset = -(now / 55) % 18;
-  ctx.strokeStyle = gold + '0.78)';
+  ctx.strokeStyle = (mode === 'long' ? yellowCue : gold) + (mode === 'long' ? '0.88)' : '0.78)');
   ctx.lineWidth = 2.1;
   ctx.beginPath();
-  const sx = cue.x + pv.dx * (G.R + 1), sy = cue.y + pv.dy * (G.R + 1);
-  ctx.moveTo(sx, sy);
-  // 未三连：辅助线只画到 1/3 处（三连后恢复完整长度）
-  const aimLenCut = rw.triple ? 1 : 1 / 3;
-  if (pv.hit) {
-    const tx = pv.ghost.x, ty = pv.ghost.y;
-    ctx.lineTo(sx + (tx - sx) * aimLenCut, sy + (ty - sy) * aimLenCut);
+  if (pv.segments) {
+    for (const seg of pv.segments) {
+      ctx.moveTo(seg.x1, seg.y1);
+      ctx.lineTo(seg.x2, seg.y2);
+    }
   } else {
-    const ex = pv.end.x, ey = pv.end.y;
-    ctx.lineTo(sx + (ex - sx) * aimLenCut, sy + (ey - sy) * aimLenCut);
-    if (pv.bounce && rw.triple) {
-      ctx.moveTo(pv.end.x, pv.end.y);
-      ctx.lineTo(pv.bounce.end.x, pv.bounce.end.y);
+    const sx = cue.x + pv.dx * (G.R + 1), sy = cue.y + pv.dy * (G.R + 1);
+    ctx.moveTo(sx, sy);
+    if (pv.hit) ctx.lineTo(pv.ghost.x, pv.ghost.y);
+    else {
+      ctx.lineTo(pv.end.x, pv.end.y);
+      if (pv.bounce) {
+        ctx.moveTo(pv.end.x, pv.end.y);
+        ctx.lineTo(pv.bounce.end.x, pv.bounce.end.y);
+      }
     }
   }
   ctx.stroke();
 
   if (pv.hit) {
-    // 未三连：只给 1/3 的线段，不画碰撞点、不画偏转标记、不画目标球箭头
-    const ghostX = sx + (pv.ghost.x - sx) * aimLenCut;
-    const ghostY = sy + (pv.ghost.y - sy) * aimLenCut;
-
-    if (rw.triple) {
-      // ghost cue ball（碰撞点）
-      ctx.setLineDash([4, 4]);
-      ctx.lineWidth = 1.6;
-      ctx.strokeStyle = gold + '0.8)';
-      ctx.beginPath(); ctx.arc(ghostX, ghostY, G.R, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,.035)';
-      ctx.fill();
-
-      // 目标球去向箭头
+    // ghost cue ball
+    ctx.setLineDash([4, 4]);
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = gold + '0.8)';
+    ctx.beginPath(); ctx.arc(pv.ghost.x, pv.ghost.y, G.R, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.035)';
+    ctx.fill();
+    // Normal / pocket mode object ball direction (kept under balls).
+    if (mode !== 'long') {
       const lenArrow = 88;
       const ax = pv.hit.x + pv.objDir.x * lenArrow, ay = pv.hit.y + pv.objDir.y * lenArrow;
       ctx.setLineDash([]);
-      ctx.strokeStyle = 'rgba(227,193,115,.55)';
+      ctx.strokeStyle = 'rgba(227,193,115,0.55)';
       ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.moveTo(pv.hit.x, pv.hit.y); ctx.lineTo(ax, ay); ctx.stroke();
-      drawArrow(ax, ay, Math.atan2(pv.objDir.y, pv.objDir.x), 7, 'rgba(227,193,115,.7)');
-      // contact line
-      ctx.strokeStyle = 'rgba(255,255,255,.20)';
-      ctx.beginPath(); ctx.moveTo(pv.ghost.x, pv.ghost.y); ctx.lineTo(pv.hit.x, pv.hit.y); ctx.stroke();
+      drawArrow(ax, ay, Math.atan2(pv.objDir.y, pv.objDir.x), 7, 'rgba(227,193,115,0.7)');
+    }
+    // contact line
+    ctx.setLineDash(mode === 'long' ? [3, 4] : []);
+    ctx.strokeStyle = 'rgba(255,255,255,.20)';
+    ctx.beginPath(); ctx.moveTo(pv.ghost.x, pv.ghost.y); ctx.lineTo(pv.hit.x, pv.hit.y); ctx.stroke();
+
+    if (mode === 'pocket') {
+      const guide = targetPocketGuide(pv);
+      if (guide) {
+        ctx.setLineDash([7, 5]);
+        ctx.strokeStyle = 'rgba(255,196,92,.91)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(pv.hit.x, pv.hit.y); ctx.lineTo(guide.aim.x, guide.aim.y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(255,214,128,.95)';
+        ctx.lineWidth = 1.7;
+        ctx.beginPath(); ctx.arc(guide.aim.x, guide.aim.y, 8, 0, Math.PI * 2); ctx.stroke();
+      }
     }
 
-    // cue-ball deflection（碰撞后偏转）：仅三连后显示
-    if (pv.cueDeflect && rw.triple) {
-      const fullGuide = Math.max((3 / 254) * TABLE.w, 20); // 3 cm on a 254 cm table (min for visibility)
-      // 未投币：延长线只伸出 3cm；投币后恢复原版的 92px 尾线
-      const guide = rw.extend ? 92 : fullGuide;
+    // cue-ball deflection: first 3 cm highlighted, faint tail shows direction
+    if (pv.cueDeflect) {
+      const guide = Math.max((3 / 254) * TABLE.w, 20); // 3 cm on a 254 cm table (min for visibility)
       const tail = 92;
       const gx = pv.ghost.x + pv.cueDeflect.x * guide;
       const gy = pv.ghost.y + pv.cueDeflect.y * guide;
-      if (rw.extend) {
+      if (mode === 'long') {
+        // First object hit counts as collision 1; pre-hit rails also consume the shared budget of 2.
+        const remaining = Math.max(0, 1 - (pv.preBounces || 0));
+        const route = remaining > 0 ? traceCueRoute(pv.ghost, pv.cueDeflect, remaining, pv.hit.id) : null;
+        if (remaining === 0) {
+          const tail = TABLE.w / 8;
+          ctx.setLineDash([3, 5]);
+          ctx.strokeStyle = redCue + '0.9)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(pv.ghost.x, pv.ghost.y);
+          ctx.lineTo(pv.ghost.x + pv.cueDeflect.x * tail, pv.ghost.y + pv.cueDeflect.y * tail);
+          ctx.stroke();
+        } else if (route && route.segments.length) {
+          ctx.setLineDash([3, 5]);
+          ctx.lineWidth = mode === 'long' ? 1.8 : 1.3;
+          for (const seg of route.segments) {
+            ctx.strokeStyle = (seg.tailFlag ? redCue : orangeCue) + (mode === 'long' ? '0.9)' : '0.55)');
+            ctx.beginPath(); ctx.moveTo(seg.x1, seg.y1); ctx.lineTo(seg.x2, seg.y2); ctx.stroke();
+          }
+        } else {
+          ctx.setLineDash([3, 5]);
+          ctx.strokeStyle = (mode === 'long' ? orangeCue : 'rgba(126,224,236,') + (mode === 'long' ? '0.8)' : '0.45)');
+          ctx.lineWidth = mode === 'long' ? 1.8 : 1.3;
+          ctx.beginPath();
+          ctx.moveTo(gx, gy);
+          ctx.lineTo(pv.ghost.x + pv.cueDeflect.x * tail, pv.ghost.y + pv.cueDeflect.y * tail);
+          ctx.stroke();
+        }
+      } else {
         ctx.setLineDash([3, 5]);
         ctx.strokeStyle = 'rgba(126,224,236,.45)';
         ctx.lineWidth = 1.3;
@@ -6104,136 +6403,66 @@ function drawAim(now) {
         ctx.lineTo(pv.ghost.x + pv.cueDeflect.x * tail, pv.ghost.y + pv.cueDeflect.y * tail);
         ctx.stroke();
       }
-      ctx.setLineDash([]);
-      ctx.strokeStyle = 'rgba(126,224,236,.98)';
-      ctx.lineWidth = 2.4;
-      ctx.shadowColor = 'rgba(104,210,226,.65)';
-      ctx.shadowBlur = 7;
+      ctx.setLineDash(mode === 'long' ? [5, 4] : []);
+      ctx.strokeStyle = mode === 'long' ? orangeCue + '.98)' : 'rgba(126,224,236,.98)';
+      ctx.lineWidth = mode === 'long' ? 2.0 : 2.4;
+      ctx.shadowColor = mode === 'long' ? 'rgba(255,146,48,.35)' : 'rgba(104,210,226,.65)';
+      ctx.shadowBlur = mode === 'long' ? 2 : 7;
       ctx.beginPath();
       ctx.moveTo(pv.ghost.x, pv.ghost.y);
       ctx.lineTo(gx, gy);
       ctx.stroke();
       ctx.shadowBlur = 0;
-      ctx.fillStyle = 'rgba(196,248,252,.98)';
+      ctx.fillStyle = mode === 'long' ? orangeCue + '.98)' : 'rgba(196,248,252,.98)';
       ctx.beginPath(); ctx.arc(gx, gy, 2.2, 0, Math.PI * 2); ctx.fill();
     }
-
-    // 超长辅助线：目标球延长至 1 次碰撞 + 3cm
-    if (ultraMode === 2) drawObjectBallExtension(pv);
-
-    // 引导线：三连解锁后绘制
-    // 从被撞球引一条虚线到「当前杆法下真正能进的最优袋口」
-    if (ultraMode === 2) drawPocketGuideLine(pv);
   }
-
   ctx.restore();
 }
-
-/* 模式二：目标球延长至 1 次碰撞 + 3cm */
-function drawObjectBallExtension(pv) {
-  const dir = pv.objDir;
-  const start = pv.hit;
-  let bestT = Infinity;
-  for (const b of G.balls) {
-    if (!b.active || b.id === 0 || b === pv.hit) continue;
-    const t = rayCircle(start.x, start.y, dir.x, dir.y, b.x, b.y, 2 * G.R);
-    if (t !== null && t > 0.01 && t < bestT) bestT = t;
-  }
-  const wall = wallDistance(start.x, start.y, dir.x, dir.y);
-  const stopT = Math.min(bestT, wall.t);
-  const extend = Math.max((3 / 254) * TABLE.w, 20);
-  const ex = start.x + dir.x * (stopT + extend), ey = start.y + dir.y * (stopT + extend);
-  ctx.setLineDash([5, 8]);
-  ctx.strokeStyle = 'rgba(240,215,154,.5)';
-  ctx.lineWidth = 1.7;
-  ctx.beginPath();
-  ctx.moveTo(start.x, start.y);
-  ctx.lineTo(ex, ey);
-  ctx.stroke();
+function drawAim(now) {
+  drawAimFull(now);
 }
 
-/* 引导线：从被撞球到最优袋口的虚线
- *
- * 关键：引导线必须就是目标球真实会走的那条线，否则会误导玩家。
- * 做法是「先选袋口，再验证几何」：
- *   1. 遍历袋口，算目标球到袋口的方向 u
- *   2. 真实进球要求：白球撞球瞬间，球心连线（ghost→ball）必须指向 u
- *      也就是说白球必须从 ball - u * 2R 的位置撞过来
- *   3. 用这个理论撞点反推白球路径，判断是否与当前瞄准一致
- *   4. 只有几何上真能进的袋口才画线
- *
- * 如果当前瞄准的 objDir 与某袋口的 u 足够接近（cos > 0.9），
- * 就直接沿 u 画线 —— 这条线与球的实际运动方向完全重合。
- */
-function drawPocketGuideLine(pv) {
-  const ball = pv.hit;
-  if (!ball || !pv.objDir) return;
-
-  const R = G.R;
-  const dir = pv.objDir;              // 目标球当前分离方向（由碰撞几何决定）
-
-  let best = null, bestScore = Infinity, bestCaptureR = 0;
-
-  for (const p of POCKETS) {
-    const dx = p.x - ball.x, dy = p.y - ball.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist < R) continue;
-    const ux = dx / dist, uy = dy / dist;
-    const captureR = Math.max(pocketCapture(p), R * 1.5);
-
-    // 1) 方向一致性：目标球运动方向必须基本对准袋口
-    //    阈值取 0.82（约 35°），再大就不是「能进」而是「碰巧朝那边」
-    const cosA = ux * dir.x + uy * dir.y;
-    if (cosA < 0.82) continue;
-
-    // 2) 路径遮挡：从球心到袋口，别的球挡在通道里就淘汰
-    let blocked = false;
-    for (const b of G.balls) {
-      if (!b.active || b === ball) continue;
-      const bx = b.x - ball.x, by = b.y - ball.y;
-      const proj = bx * ux + by * uy;
-      if (proj <= R * 0.5 || proj >= dist - captureR) continue;  // 起点附近/袋口附近不算
-      const perp = Math.abs(bx * uy - by * ux);
-      if (perp < 2 * R * 0.88) { blocked = true; break; }
-    }
-    if (blocked) continue;
-
-    // 3) 必须落在球台内（斜穿时可能穿出边界）
-    const endX = ball.x + ux * dist, endY = ball.y + uy * dist;
-    if (endX < TABLE.x - 4 || endX > TABLE.x + TABLE.w + 4 ||
-        endY < TABLE.y - 4 || endY > TABLE.y + TABLE.h + 4) continue;
-
-    // 4) 评分：方向越正、距离越近越好
-    const score = (1 - cosA) * 400 + dist / 30;
-    if (score < bestScore) { bestScore = score; best = p; bestCaptureR = captureR; }
-  }
-
-  if (!best) return;
-
-  // 从球心沿「真实运动方向」画到袋口 —— 与球的引线完全重合
-  const ux = (best.x - ball.x), uy = (best.y - ball.y);
-  const dl = Math.hypot(ux, uy) || 1;
-  const nx = ux / dl, ny = uy / dl;
-
+function drawAimOverlay(now) {
+  if (!G) return;
+  const aiPlan = G.aiPlan && now < G.aiPlan.until;
+  const humanAim = G.phase === 'aim' && isHumanTurn() && !G.ballInHand && !G.aiThinking;
+  if (!humanAim && !aiPlan) return;
+  if (!S.aim && !aiPlan) return;
+  const mode = currentAimMode();
+  if (mode !== 'long') return;
+  const cue = cueBall();
+  if (!cue || !cue.active) return;
+  const pv = aimPreview(G.aimAngle, mode);
+  if (!pv || !pv.hit) return;
+  const blue = 'rgba(86,160,255,';
+  const green = 'rgba(132,236,160,';
+  const lenArrow = 88;
   ctx.save();
-  ctx.setLineDash([3, 7]);
   ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(84,214,162,.62)';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.moveTo(ball.x + nx * (R * 0.9), ball.y + ny * (R * 0.9));
-  ctx.lineTo(best.x, best.y);
-  ctx.stroke();
-
-  // 袋口双环标记
+  // First object ball (e.g. ball 1) direction: blue, drawn above all balls.
+  const ax = pv.hit.x + pv.objDir.x * lenArrow, ay = pv.hit.y + pv.objDir.y * lenArrow;
   ctx.setLineDash([]);
-  const ringR = Math.min(bestCaptureR, R * 2.2);
-  ctx.strokeStyle = 'rgba(84,214,162,.8)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.arc(best.x, best.y, ringR, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = 'rgba(84,214,162,.32)';
-  ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.arc(best.x, best.y, ringR + 4, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = blue + '0.55)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(pv.hit.x, pv.hit.y); ctx.lineTo(ax, ay); ctx.stroke();
+  drawArrow(ax, ay, Math.atan2(pv.objDir.y, pv.objDir.x), 7, blue + '0.7)');
+  // Subsequent object balls: green, drawn above all balls.
+  if (pv.cueDeflect) {
+    const route = traceCueRoute(pv.ghost, pv.cueDeflect, 1, pv.hit.id);
+    for (const rh of (route && route.hits) || []) {
+      if (!rh || !rh.hit || !rh.hitPoint) continue;
+      const sx = rh.hit.x - rh.hitPoint.x, sy = rh.hit.y - rh.hitPoint.y;
+      const sl = Math.hypot(sx, sy) || 1;
+      const ox = sx / sl, oy = sy / sl;
+      const ex = rh.hit.x + ox * lenArrow, ey = rh.hit.y + oy * lenArrow;
+      ctx.setLineDash([]);
+      ctx.strokeStyle = green + '0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(rh.hit.x, rh.hit.y); ctx.lineTo(ex, ey); ctx.stroke();
+      drawArrow(ex, ey, Math.atan2(oy, ox), 7, green + '0.7)');
+    }
+  }
   ctx.restore();
 }
 
@@ -6480,6 +6709,7 @@ function render(now) {
     drawTargetMarkers(now);
     drawPocketAnims(now);
     drawBallInHand(now);
+    drawAimOverlay(now);
     ctx.restore();
   }
 
@@ -8219,7 +8449,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.12.3';
+const APP_VERSION = '2.15.13';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -9096,6 +9326,7 @@ function setAimFromPoint(p) {
   if (Math.hypot(dx, dy) < 2) return;
   G.aimAngle = Math.atan2(dy, dx);
   G.fineDelta = 0;
+  snapAimPocket();
   G._hintKey = null;
   G._hint = null;
   updateFineUI();
@@ -9401,8 +9632,19 @@ function showWelcome() {
   updateSandboxButton();
 }
 
+/* Toy 渠道：GPT6.3 / GPT6.2 / Qwen4 Max 的 C++ 修改/选用权限为投币解锁。
+   注意是 qwen4（Qwen4 Max），不是 qwen4-35b（Qwen4 35B-a3b）。
+   新手 1 小时体验不覆盖内置模型，仍按此规则锁定。 */
+const COIN_LOCKED_CPP = ['gpt-astra', 'gpt62sol', 'qwen4'];
+function cppCoinUnlocked() {
+  const r = R();
+  return !!(r.raw && r.raw.coined) || !!r.chargeAll || !!r.openAll;
+}
+function cppCoinLocked(kind) {
+  return COIN_LOCKED_CPP.indexOf(kind) >= 0 && !cppCoinUnlocked();
+}
 function seatTypeOptions(index) {
-  const opts = [['human', '玩家'], ['local', '本地算法'], ...Object.entries(WASM_BOTS).filter(([, v]) => !v.hidden).map(([k, v]) => ['bot-' + k, v.name])];
+  const opts = [['human', '玩家'], ['local', '本地算法'], ...Object.entries(WASM_BOTS).filter(([, v]) => !v.hidden).map(([k, v]) => ['bot-' + k, v.name + (cppCoinLocked(k) ? '（投币解锁）' : '')])];
   if (S.customAlgoLoaded) opts.push(['custom', '外部 C++ .so']);
   /* 官方模型必须出现在这里，否则 <select> 没有 ai:official 这个 option，
    * 赋值时浏览器回退到第一个选项（玩家），表现为「选官方 LLM 却变成玩家 2」。 */
@@ -9586,7 +9828,12 @@ function seatPickerGroups(index) {
 
   const builtins = [
     { value: 'local', name: '本地模型', sub: '内置本地算法' },
-    ...Object.entries(WASM_BOTS).filter(([, v]) => !v.hidden).map(([k, v]) => ({ value: 'bot-' + k, name: v.name, sub: 'C++ · WASM' })),
+    ...Object.entries(WASM_BOTS).filter(([, v]) => !v.hidden).map(([k, v]) => ({
+      value: 'bot-' + k, name: v.name, sub: 'C++ · WASM',
+      sealed: cppCoinLocked(k) ? 'gold' : '',
+      sealTip: cppCoinLocked(k) ? '投币解锁' : '',
+      sealHint: cppCoinLocked(k) ? '投币后可选' : '',
+    })),
     { value: '__more__', name: '敬请期待更多内置算法', sub: '', disabled: true },
     /* 编译 C++ .so 在 Toy 容器里不可用：需要原生动态库加载，
      * 网页沙箱没有这个能力，拉红条说明而不是简单置灰。 */
@@ -10158,6 +10405,7 @@ function fillSettingsForm() {
   $('#setOpponent').value = seatsOpponent(S.seats || legacySeats(S.opponent));
   $('#setDifficulty').value = S.difficulty;
   $('#setAim').checked = !!S.aim;
+  if ($('#setAimMode')) $('#setAimMode').value = currentAimMode();
   $('#setSound').checked = !!S.sound;
   $('#setFreeBallLocal').checked = S.freeBallLocal !== false;
   $('#setSandboxEnabled').value = S.sandboxEnabled === false ? '0' : '1';
@@ -10223,6 +10471,7 @@ async function saveSettingsAndStart() {
   S.mode = $('#setMode').value;
   S.difficulty = $('#setDifficulty').value;
   S.aim = $('#setAim').checked;
+  if ($('#setAimMode')) { const v = $('#setAimMode').value; S.aimMode = aimModeAllowed(v) ? v : currentAimMode(); }
   S.sound = $('#setSound').checked;
   S.freeBallLocal = $('#setFreeBallLocal').checked;
   S.sandboxEnabled = $('#setSandboxEnabled').value !== '0';
@@ -10331,6 +10580,8 @@ function bindTokenPricing() {
 
 function bindEvents() {
   bindCueDock();
+  const aimModeSel = $('#setAimMode');
+  if (aimModeSel) aimModeSel.addEventListener('change', () => { const v = aimModeSel.value; S.aimMode = aimModeAllowed(v) ? v : currentAimMode(); try { saveSettings(); } catch (e) {} });
   bindTerminal();
   bindReplay();
   canvas.addEventListener('pointerdown', onPointerDown, { passive: false });
@@ -10671,7 +10922,7 @@ if (document.readyState === 'complete' || document.readyState === 'interactive')
 window.__billiards = {
   get game() { return G; },
   newGame, shoot, buildCandidates, legalTargets, resolveShot, updatePhysics,
-  chooseAiCuePosition, chooseCppFreefallPosition, cppNativeFreefallState, runCppFreefallHandler, aiTakeShot, maybeAi, aimPreview, simulateStep, callLLM, askModel, parseModelChoice, modelAngleCandidate, isAI, isHumanTurn, simulateShotInSandbox, aiThinkRounds, aiSandboxPerShot, isLanGame, updateHUD, stateForModel, askModelWithSandbox,
+  chooseAiCuePosition, chooseCppFreefallPosition, cppNativeFreefallState, runCppFreefallHandler, WASM_BOTS, COIN_LOCKED_CPP, cppCoinLocked, cppCoinUnlocked, seatPickerGroups, aimPreview, snapAimPocket, aiTakeShot, maybeAi, simulateStep, callLLM, askModel, parseModelChoice, modelAngleCandidate, isAI, isHumanTurn, simulateShotInSandbox, aiThinkRounds, aiSandboxPerShot, isLanGame, updateHUD, stateForModel, askModelWithSandbox,
   runTerminalCommand, endShot, DEV, PHYS,
   get recorder() { return RECORDER; }, get replays() { return REPLAYS; }, get replayActive() { return REPLAY_ACTIVE; }, openReplay, closeReplay,
   get paused() { return paused; }, LAN, WEB_LAN,

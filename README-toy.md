@@ -105,7 +105,7 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 
 ## 上游同步
 
-本分支基于上游 **v2.7.0**，已同步到 **v2.12.3**：
+本分支基于上游 **v2.7.0**，已同步到 **v2.15.13**：
 
 - C++ 算法：`WASM_BOTS` 扩到 10 个（新增 GLM-C++ 5.4 low、GPT-6.3 Astra-C++ 2.7 low；DeepSeek 分 high / low）
 - 座位：切换玩法保留座位设置；选择器选中后立即写回 `S.seats`
@@ -124,7 +124,22 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 - 竖屏回放重排：球台按顶栏/右侧按钮条/底部面板实际尺寸等比缩放，说明胶囊与成本行改为正常流；模式/辅助线/关闭按钮竖排在球台右侧；回放摘要显示 C++ 真实模型名而非「本地 AI」
 - 同步 APK v2.12.3：新增 9 个原生自由球处理器（GPT6.2 Sol / MiniMax M2.7 / HY4.1 / Ernie 5.5 / Qwen3.8 / Grok 4.7 / Qwen3.7 / WorkbuddyGlobal AutoMax / Doubao SeedCode 2.7 new）与四档分档扩展，__billiards 导出自由球接口
 - 同步 APK v2.12.0：新增 15 个 C++ 模型（Claude Haiku 5.5 / 老版中转站隐藏兜底、Muse Spark 1.3、MiniMax M2.7、Doubao SeedCode 2.7 new、Baidu Ernie 5.5 Flash Preview、GPT6.2 Sol、Gemini 4 Helium/Neon、HY4.1 High、Grok 4.7、Qwen3.7/3.8 Flash、WorkbuddyGlobal AutoFast/AutoMax）、新头像映射与 `claude55 → claude55-relay` 兜底
-- `APP_VERSION` → `2.12.3`；Toy 渠道版 `TOY_VERSION` → `1.5.11.121`
+- 同步 APK v2.15.13：对标模式自动吸附容差由 0.2° 放宽到 1°
+- 辅助线系统改为完全采用上游 2.15 版本（`aimMode` 四模式 + `drawAimOverlay`），移除 Btoy 旧的自研超长辅助线（`ultraAim`、`drawObjectBallExtension`、`drawPocketGuideLine`、辅助线 1/3 截断等）
+- Toy 辅助线解锁条件：`short` 默认免费；`normal`（标准）点赞解锁；`long`（更长）充电 ≥6 元档解锁（charge6 / charge30 / charge88 / charge998）；`pocket`（对标）三连解锁；新手 1 小时体验全部解锁
+- 同步 APK v2.15.12：更长模式白球辅助线分段配色（撞球前黄 / 撞球后橙 / 二次碰撞后红），撤下撞球后多余蓝箭头；反弹计数改为全程合计（撞球前撞库也计入总 2 次）；对标模式目标点按袋口半径内移（角袋 45° 内移 r/2，边袋垂直内移 r/2）
+- 同步 APK v2.15.7：加长辅助线所有引导线段统一改为虚线（仅箭头头部实心）；修正反弹计数（第一颗被撞球计第 1 次，之后最多再 1 次撞球或撞库）；蓝/绿撞球方向箭头改回 v2.10 样式并绘制在球体最上层（`drawAimOverlay`）
+- 同步 APK v2.15.4：加长辅助线白球路径与后撞路线改回虚线
+- 同步 APK v2.15.3：清理自由球分档中只返回候选 ID 的副本（DeepSeek V4 Pro / Kimi K2.5 / Qwen Long 仍保留各自原生自由球处理，不再重复出现在 T3/T4 兜底档）
+- 同步 APK v2.15.2：新增 Qwen3.5 397B-a17b（自称对基准 12.8% 胜率的「全网最菜 C++」，支持原生自由球处理）
+- 同步 APK v2.15.1：SeedCode 2.7 new 内部键与显示名改为 `seedcode`，保留隐藏旧键 `doubao-code-new` 兼容旧存档；兜底 `seedcode → doubao-code`
+- 同步 APK v2.15.0：新增 Qwen3.5 Flash C++（原生自由球）；GPT6.3 名称去掉连字符
+- 同步 APK v2.14.9：辅助线四模式（更短 / 标准 / 更长 / 对标，对标偏差 0.2° 内自动吸附）；短、长辅助线独立实现与撞球/撞库合并计数；C++ 座位按厂商分组数据；新增 DeepSeek V4 Pro、Kimi K2.5、Qwen Long、Qwen4 35B-a3b（其中前三者支持原生自由球）；Qwen-C++ 1.0 转为隐藏旧模型
+- Toy 端保留自有座位选择器，未移植 Android 专用的 C++ 编译器下载弹窗（需原生 `downloadCompiler` / `openExternal`，Toy 容器不可用）
+- 新手体验（Toy 自实现）：首次进入起 1 小时内开放桌球系统除内置 C++ 模型外的全部功能 —— 玩家沙箱、白球完整延长线、超长辅助线（更长/对标）、`$shell` 与回放、挥杆力度 ×1.5、充电档配额与充电专属权益；1 小时后自动恢复真实三连/充电状态
+- Toy 端 C++ 模型投币门禁：`gpt-astra`（GPT6.3）、`gpt62sol`（GPT6.2）、`qwen4`（Qwen4 Max）的选用权限为投币解锁；`qwen4-35b`（Qwen4 35B-a3b）不在此列；新手体验不覆盖内置模型
+- 辅助线模式与上述投币门禁已接入 Toy 奖励/配额系统
+- `APP_VERSION` → `2.15.13`；Toy 渠道版 `TOY_VERSION` → `2.15.13.119`（累计修改次数）
 
 Toy 版额外有三球 / 六球玩法，但 C++ 算法按上游只支持 8ball / 9ball / 10ball / rotation / snooker / snooker6，三球 / 六球使用本地算法。
 
@@ -136,7 +151,7 @@ Toy 版额外有三球 / 六球玩法，但 C++ 算法按上游只支持 8ball /
 - `freeball/freeball-algorithm.test.cjs`：自由球分派 / 降级链 / 中央随机兜底单元测试（`node freeball/freeball-algorithm.test.cjs`）
 - `freeball/freeball-test.html`：自由球对战测试页
 
-C++ 座位自由球按难度分档：休闲 → 1017 档（Doubao 2.2 / 1017），标准 / 中档 → 1214 档（MiniMax / 1214），专家 / 极限 → Gemini 4 / Kimi 档，再逐档下降；极限在 Toy 里对应上游 extreme。
+C++ 座位自由球按难度分档沿用上游四档（休闲 → 1017 档，标准 / 中档 → 1214 档，专家 → 二档，极限 → 一档），并新增原生自由球处理器：GPT6.2 Sol / MiniMax M2.7 / HY4.1 / Ernie 5.5 / Qwen3.8 / Grok 4.7 / Qwen3.7 / WorkbuddyGlobal AutoMax / SeedCode 2.7 new / DeepSeek V4 Pro / Kimi K2.5 / Qwen Long / Qwen3.5 Flash / Qwen3.5 397B；Qwen4 35B-a3b 不处理自由球摆位，走现有兜底链。极限在 Toy 里对应上游 extreme。
 
 ## 内容安全（自由输入）
 

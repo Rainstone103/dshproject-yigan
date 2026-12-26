@@ -275,6 +275,8 @@
             <label class="switch"><input type="checkbox" id="setFreeBallLocal"><i></i><em>自由球本地</em></label>
           </div>
         </div>
+        <div class="field-row"><label class="field"><span>辅助线模式</span><select id="setAimMode"><option value="short">更短</option><option value="normal" selected>标准</option><option value="long">更长</option><option value="pocket">对标</option></select></label></div>
+
         <div class="field-row">
           <label class="field"><span>单机沙箱</span><select id="setSandboxEnabled"><option value="1">开启</option><option value="0">关闭</option></select></label>
           <label class="field"><span>固定额度</span><input value="每回合 5 / 每杆 3" disabled></label>
@@ -335,7 +337,7 @@
         <h3>关于</h3>
         <div class="about-row">
           <span>一杆清台</span>
-          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v2.12.3</button>
+          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v2.15.13</button>
           <span id="devState">开发者模式未开启</span>
         </div>
         <button type="button" id="devOpenTerm" class="ghost dev-open" hidden>打开 $shell</button>
@@ -371,7 +373,7 @@
       <h3>操作</h3>
       <p>在桌面上拖动瞄准。右侧竖杆：向下滑动蓄力，松手击球，滑动越长力度越大。杆上方的旋钮上下滑动可微调角度，↺ 归零。力度完全由下滑距离决定，不显示数字；AI 回合、球滚动或自由球未摆放时球杆区会禁用。犯规后获得自由球，拖动白球到合法位置即可。</p>
       <div class="toy-rule-locked" id="toyRuleAim" data-seal="点赞解锁" data-seal-tip="给本 Toy 点赞即可">
-        <p>开启辅助线会显示假想球、目标球去向、白球撞击后约 3cm 的青色偏转参考线，以及库边反射。斯诺克中当前可打的球会有金色标记。</p>
+        <p>开启辅助线会显示假想球、目标球去向、白球撞击后约 3cm 的青色偏转参考线，以及库边反射。辅助线模式可选更短（球台宽度 1/8）、标准、更长（两次库边反射 + 后续球方向）与对标（目标球指向最近袋口，0.2° 内自动吸附）。斯诺克中当前可打的球会有金色标记。</p>
       </div>
       <div class="toy-rule-locked" id="toyRuleLan" data-seal="网页版无法局域网联机" data-seal-tip="用「跨端联机」代替">
         <h3>局域网联机</h3>
@@ -670,6 +672,7 @@
 <div class="toast" id="toast"></div>
 <script src="bots/deepseek.js"></script>
 <script src="bots/deepseek-low.js"></script>
+<script src="bots/deepseek-v4pro.js"></script>
 <script src="bots/minimax.js"></script>
 <script src="bots/qwen.js"></script>
 <script src="bots/qwen4.js"></script>
@@ -682,12 +685,17 @@
 <script src="bots/glm.js"></script>
 <script src="bots/gemini4.js"></script>
 <script src="bots/kimi.js"></script>
+<script src="bots/kimi-k2.5.js"></script>
 <script src="bots/gpt-astra.js"></script>
 <script src="bots/gpt6-luna.js"></script>
 <script src="bots/gpt-astra-new.js"></script>
 <script src="bots/minimax27.js"></script>
 <script src="bots/qwen37.js"></script>
 <script src="bots/qwen38.js"></script>
+<script src="bots/qwen35flash.js"></script>
+<script src="bots/qwen35-397b.js"></script>
+<script src="bots/qwen-long.js"></script>
+<script src="bots/qwen4-35b.js"></script>
 <script src="bots/doubao-code-new.js"></script>
 <script src="bots/hy41.js"></script>
 <script src="bots/workbuddy-fast.js"></script>
@@ -707,6 +715,7 @@
 <script src="toy-orient.js"></script>
 <script src="toy-owner.js"></script>
 <script src="toy-container.js"></script><script src="toy-llm.js"></script><script src="toy-quota.js"></script><script src="toy-points.js"></script><script src="toy-netsync.js"></script><script src="toy-bridge.js"></script>
+<script src="toy-newbie.js"></script>
 <!-- 内置选择器：把原生 <select> 换成触屏友好的弹窗列表。
      必须在 game.js 之前加载 —— 它只增强「加载时已存在」的 select，
      game.js 之后动态生成的由 refreshSelectLabels() 补。 -->
