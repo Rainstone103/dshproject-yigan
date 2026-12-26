@@ -2,7 +2,7 @@
 
 一个基于 Android WebView + HTML5 Canvas 的 2D 物理游戏合集。  
 应用包名：`com.dsh.billiards`  
-当前版本：**2.15.1**（versionCode 192）  
+当前版本：**2.15.2**（versionCode 193）  
 Android：minSdk 24 / targetSdk 34
 
 ## 游戏
@@ -107,7 +107,7 @@ tools/
 产物：
 
 ```text
-dist/一杆清台-v2.15.1.apk
+dist/一杆清台-v2.15.2.apk
 ```
 
 脚本默认使用：
@@ -202,3 +202,5 @@ adb install -r -d <新版本.apk>
 - GPT6.3 C++ 名称去掉连字符。
 
 - SeedCode 2.7 new high v2.7 的内部键与显示名改为 `seedcode`；保留隐藏旧键 `doubao-code-new` 用于兼容旧存档。
+
+- 新增 Qwen3.5 397B-a17b（自称对内置基准仅 12.8% 胜率的“全网最菜 C++”），归入阿里云，使用原生自由球处理。
