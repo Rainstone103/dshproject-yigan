@@ -2,7 +2,7 @@
 
 一个基于 Android WebView + HTML5 Canvas 的 2D 物理游戏合集。  
 应用包名：`com.dsh.billiards`  
-当前版本：**2.14.0**（versionCode 181）  
+当前版本：**2.14.1**（versionCode 182）  
 Android：minSdk 24 / targetSdk 34
 
 ## 游戏
@@ -107,7 +107,7 @@ tools/
 产物：
 
 ```text
-dist/一杆清台-v2.14.0.apk
+dist/一杆清台-v2.14.1.apk
 ```
 
 脚本默认使用：
