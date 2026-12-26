@@ -5438,8 +5438,6 @@ function drawAim(now) {
   if (!cue || !cue.active) return;
   const angle = aiPlan ? G.aimAngle : G.aimAngle;
   const mode = S.aimMode || 'normal';
-  const objectLine = mode === 'long' ? 'rgba(86,160,255,' : 'rgba(227,193,115,';
-  const secondObjectLine = 'rgba(132,236,160,';
   const cueRouteLine = mode === 'long' ? 'rgba(247,251,247,' : 'rgba(126,224,236,';
   const pv = aimPreview(angle, mode);
   if (!pv) return;
@@ -5480,15 +5478,18 @@ function drawAim(now) {
     ctx.beginPath(); ctx.arc(pv.ghost.x, pv.ghost.y, G.R, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,.035)';
     ctx.fill();
-    // object ball direction
-    const lenArrow = 88;
-    const ax = pv.hit.x + pv.objDir.x * lenArrow, ay = pv.hit.y + pv.objDir.y * lenArrow;
-    ctx.setLineDash([]);
-    ctx.strokeStyle = objectLine + (mode === 'long' ? '0.95)' : '0.55)');
-    ctx.lineWidth = mode === 'long' ? 2.2 : 1.4;
-    ctx.beginPath(); ctx.moveTo(pv.hit.x, pv.hit.y); ctx.lineTo(ax, ay); ctx.stroke();
-    drawArrow(ax, ay, Math.atan2(pv.objDir.y, pv.objDir.x), mode === 'long' ? 8 : 7, objectLine + (mode === 'long' ? '0.95)' : '0.7)'));
+    // Normal / pocket mode object ball direction (kept under balls).
+    if (mode !== 'long') {
+      const lenArrow = 88;
+      const ax = pv.hit.x + pv.objDir.x * lenArrow, ay = pv.hit.y + pv.objDir.y * lenArrow;
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(227,193,115,0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(pv.hit.x, pv.hit.y); ctx.lineTo(ax, ay); ctx.stroke();
+      drawArrow(ax, ay, Math.atan2(pv.objDir.y, pv.objDir.x), 7, 'rgba(227,193,115,0.7)');
+    }
     // contact line
+    ctx.setLineDash(mode === 'long' ? [3, 4] : []);
     ctx.strokeStyle = 'rgba(255,255,255,.20)';
     ctx.beginPath(); ctx.moveTo(pv.ghost.x, pv.ghost.y); ctx.lineTo(pv.hit.x, pv.hit.y); ctx.stroke();
 
@@ -5513,7 +5514,8 @@ function drawAim(now) {
       const gx = pv.ghost.x + pv.cueDeflect.x * guide;
       const gy = pv.ghost.y + pv.cueDeflect.y * guide;
       if (mode === 'long') {
-        const route = traceCueRoute(pv.ghost, pv.cueDeflect, 2, pv.hit.id);
+        // The first object-ball hit already counts as bounce 1; allow one more collision.
+        const route = traceCueRoute(pv.ghost, pv.cueDeflect, 1, pv.hit.id);
         if (route && route.segments.length) {
           ctx.setLineDash([3, 5]);
           ctx.strokeStyle = cueRouteLine + (mode === 'long' ? '0.9)' : '0.55)');
@@ -5521,19 +5523,6 @@ function drawAim(now) {
           ctx.beginPath();
           for (const seg of route.segments) { ctx.moveTo(seg.x1, seg.y1); ctx.lineTo(seg.x2, seg.y2); }
           ctx.stroke();
-          const routeHits = route.hits || [];
-          for (const rh of routeHits) {
-            if (!rh || !rh.hit || !rh.hitPoint) continue;
-            const sx2 = rh.hit.x - rh.hitPoint.x, sy2 = rh.hit.y - rh.hitPoint.y;
-            const sl2 = Math.hypot(sx2, sy2) || 1;
-            const odx = sx2 / sl2, ody = sy2 / sl2;
-            const ex2 = rh.hit.x + odx * 88, ey2 = rh.hit.y + ody * 88;
-            ctx.setLineDash([]);
-            ctx.strokeStyle = secondObjectLine + '0.92)';
-            ctx.lineWidth = 2.0;
-            ctx.beginPath(); ctx.moveTo(rh.hit.x, rh.hit.y); ctx.lineTo(ex2, ey2); ctx.stroke();
-            drawArrow(ex2, ey2, Math.atan2(ody, odx), 8, secondObjectLine + '0.95)');
-          }
         } else {
           ctx.setLineDash([3, 5]);
           ctx.strokeStyle = cueRouteLine + (mode === 'long' ? '0.8)' : '0.45)');
@@ -5554,9 +5543,9 @@ function drawAim(now) {
       }
       ctx.setLineDash(mode === 'long' ? [5, 4] : []);
       ctx.strokeStyle = mode === 'long' ? 'rgba(247,251,247,.98)' : 'rgba(126,224,236,.98)';
-      ctx.lineWidth = mode === 'long' ? 2.4 : 2.4;
-      ctx.shadowColor = mode === 'long' ? 'rgba(247,251,247,.55)' : 'rgba(104,210,226,.65)';
-      ctx.shadowBlur = 7;
+      ctx.lineWidth = mode === 'long' ? 2.0 : 2.4;
+      ctx.shadowColor = mode === 'long' ? 'rgba(247,251,247,.35)' : 'rgba(104,210,226,.65)';
+      ctx.shadowBlur = mode === 'long' ? 2 : 7;
       ctx.beginPath();
       ctx.moveTo(pv.ghost.x, pv.ghost.y);
       ctx.lineTo(gx, gy);
@@ -5567,6 +5556,49 @@ function drawAim(now) {
     }
   }
 
+  ctx.restore();
+}
+
+function drawAimOverlay(now) {
+  if (!G) return;
+  const aiPlan = G.aiPlan && now < G.aiPlan.until;
+  const humanAim = G.phase === 'aim' && isHumanTurn() && !G.ballInHand && !G.aiThinking;
+  if (!humanAim && !aiPlan) return;
+  if (!S.aim && !aiPlan) return;
+  const mode = S.aimMode || 'normal';
+  if (mode !== 'long') return;
+  const cue = cueBall();
+  if (!cue || !cue.active) return;
+  const pv = aimPreview(G.aimAngle, mode);
+  if (!pv || !pv.hit) return;
+  const blue = 'rgba(86,160,255,';
+  const green = 'rgba(132,236,160,';
+  const lenArrow = 88;
+  ctx.save();
+  ctx.lineCap = 'round';
+  // First object ball direction: blue, drawn above all balls.
+  const ax = pv.hit.x + pv.objDir.x * lenArrow, ay = pv.hit.y + pv.objDir.y * lenArrow;
+  ctx.setLineDash([]);
+  ctx.strokeStyle = blue + '0.55)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(pv.hit.x, pv.hit.y); ctx.lineTo(ax, ay); ctx.stroke();
+  drawArrow(ax, ay, Math.atan2(pv.objDir.y, pv.objDir.x), 7, blue + '0.7)');
+  // Subsequent object balls: green, also above all balls.
+  if (pv.cueDeflect) {
+    const route = traceCueRoute(pv.ghost, pv.cueDeflect, 1, pv.hit.id);
+    for (const rh of (route && route.hits) || []) {
+      if (!rh || !rh.hit || !rh.hitPoint) continue;
+      const sx = rh.hit.x - rh.hitPoint.x, sy = rh.hit.y - rh.hitPoint.y;
+      const sl = Math.hypot(sx, sy) || 1;
+      const ox = sx / sl, oy = sy / sl;
+      const ex = rh.hit.x + ox * lenArrow, ey = rh.hit.y + oy * lenArrow;
+      ctx.setLineDash([]);
+      ctx.strokeStyle = green + '0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(rh.hit.x, rh.hit.y); ctx.lineTo(ex, ey); ctx.stroke();
+      drawArrow(ex, ey, Math.atan2(oy, ox), 7, green + '0.7)');
+    }
+  }
   ctx.restore();
 }
 
@@ -5802,6 +5834,7 @@ function render(now) {
     drawTargetMarkers(now);
     drawPocketAnims(now);
     drawBallInHand(now);
+    drawAimOverlay(now);
     ctx.restore();
   }
 
@@ -8392,7 +8425,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.15.4';
+const APP_VERSION = '2.15.7';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
