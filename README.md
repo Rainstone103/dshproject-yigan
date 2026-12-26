@@ -2,7 +2,7 @@
 
 一个基于 Android WebView + HTML5 Canvas 的 2D 物理游戏合集。  
 应用包名：`com.dsh.billiards`  
-当前版本：**2.13.6**（versionCode 178）  
+当前版本：**2.13.7**（versionCode 179）  
 Android：minSdk 24 / targetSdk 34
 
 ## 游戏
@@ -107,7 +107,7 @@ tools/
 产物：
 
 ```text
-dist/一杆清台-v2.13.6.apk
+dist/一杆清台-v2.13.7.apk
 ```
 
 脚本默认使用：
@@ -177,3 +177,5 @@ adb install -r -d <新版本.apk>
 - Qwen-C++ 1.0 已从可选 C++ 模型中撤下。
 
 - 导入 cpp 时会提示下载 C++ 编译器：CppPlaygroundSelfHosted（Clang 23.1.1，支持 C++17 / C++23 / C++26），预估 47MB；提供 GitHub、镜像站和暂不下载。清华镜像暂未收录，镜像按钮使用 ghproxy。
+
+- C++ 编译器下载改为原生下载到 Android/data/com.dsh.billiards/files/compiler，并解压到 cpp-playground；三个导入按钮改为一行。
