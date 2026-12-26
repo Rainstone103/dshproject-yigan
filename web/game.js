@@ -8342,7 +8342,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.13.6';
+const APP_VERSION = '2.13.7';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -9982,9 +9982,28 @@ function showCppCompilerPrompt() {
 function bindCppCompilerModal() {
   const gh = $('#cppDownloadGithub');
   const mirror = $('#cppDownloadMirror');
-  if (gh) gh.addEventListener('click', () => openExternalLink(CPP_COMPILER.github));
-  if (mirror) mirror.addEventListener('click', () => openExternalLink(CPP_COMPILER.mirror));
+  if (gh) gh.addEventListener('click', () => startCompilerDownload(CPP_COMPILER.github));
+  if (mirror) mirror.addEventListener('click', () => startCompilerDownload(CPP_COMPILER.mirror));
 }
+
+function startCompilerDownload(url) {
+  if (window.Android && typeof window.Android.downloadCompiler === 'function') {
+    showToast('开始下载编译器到 Android/data/.../files/compiler');
+    window.Android.downloadCompiler(url);
+    return;
+  }
+  openExternalLink(url);
+}
+
+window.__nativeCompilerResult = function (ok, path, extract, error) {
+  if (!ok) { showToast('编译器下载失败：' + (error || '未知错误'), true); return; }
+  S.compilerPath = path || '';
+  S.compilerDir = extract || '';
+  saveSettings();
+  const info = $('#cppCompilerInfo');
+  if (info) info.textContent = '编译器已下载：' + (path || 'Android/data');
+  showToast('编译器已下载并解压到 Android/data');
+};
 
 async function importCustomAlgorithm(format) {
   if (!window.Android) { showToast('自定义算法仅在 APK 内可用', true); return; }
