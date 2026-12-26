@@ -5338,7 +5338,7 @@ function traceCueRoute(start, dir, maxBounces, skipId) {
     if (hit && bestT < wall.t) {
       const ex = x + dx * bestT, ey = y + dy * bestT;
       segments.push({ x1: x, y1: y, x2: ex, y2: ey });
-      return { segments, hit };
+      return { segments, hit, hitPoint: { x: ex, y: ey } };
     }
     const ex = x + dx * wall.t, ey = y + dy * wall.t;
     segments.push({ x1: x, y1: y, x2: ex, y2: ey });
@@ -5391,6 +5391,7 @@ function drawAim(now) {
   if (!cue || !cue.active) return;
   const angle = aiPlan ? G.aimAngle : G.aimAngle;
   const mode = S.aimMode || 'normal';
+  const objectLine = mode === 'long' ? 'rgba(132,236,160,' : 'rgba(227,193,115,';
   const pv = aimPreview(angle, mode);
   if (!pv) return;
   const gold = aiPlan ? 'rgba(227,193,115,' : 'rgba(235,248,240,';
@@ -5434,10 +5435,10 @@ function drawAim(now) {
     const lenArrow = 88;
     const ax = pv.hit.x + pv.objDir.x * lenArrow, ay = pv.hit.y + pv.objDir.y * lenArrow;
     ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(227,193,115,.55)';
+    ctx.strokeStyle = objectLine + '0.55)';
     ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(pv.hit.x, pv.hit.y); ctx.lineTo(ax, ay); ctx.stroke();
-    drawArrow(ax, ay, Math.atan2(pv.objDir.y, pv.objDir.x), 7, 'rgba(227,193,115,.7)');
+    drawArrow(ax, ay, Math.atan2(pv.objDir.y, pv.objDir.x), 7, objectLine + '0.7)');
     // contact line
     ctx.strokeStyle = 'rgba(255,255,255,.20)';
     ctx.beginPath(); ctx.moveTo(pv.ghost.x, pv.ghost.y); ctx.lineTo(pv.hit.x, pv.hit.y); ctx.stroke();
@@ -5471,6 +5472,17 @@ function drawAim(now) {
           ctx.beginPath();
           for (const seg of route.segments) { ctx.moveTo(seg.x1, seg.y1); ctx.lineTo(seg.x2, seg.y2); }
           ctx.stroke();
+          if (route.hit && route.hitPoint) {
+            const sx2 = route.hit.x - route.hitPoint.x, sy2 = route.hit.y - route.hitPoint.y;
+            const sl2 = Math.hypot(sx2, sy2) || 1;
+            const odx = sx2 / sl2, ody = sy2 / sl2;
+            const ex2 = route.hit.x + odx * 88, ey2 = route.hit.y + ody * 88;
+            ctx.setLineDash([]);
+            ctx.strokeStyle = objectLine + '0.92)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(route.hit.x, route.hit.y); ctx.lineTo(ex2, ey2); ctx.stroke();
+            drawArrow(ex2, ey2, Math.atan2(ody, odx), 7, objectLine + '0.95)');
+          }
         } else {
           ctx.setLineDash([3, 5]);
           ctx.strokeStyle = 'rgba(126,224,236,.45)';
