@@ -3208,7 +3208,8 @@ const NATIVE_CPP_FREEFALL = {
   'gpt6-luna': { kind: 'gpt6-luna', label: 'GPT6 Luna' },
   'doubao-2.2': { kind: 'doubao-2.2', label: 'Doubao 2.2 Turbo' },
   // 新增原生自由球处理器；按 --vs high 胜率自动分档：
-  // T1 >=75%，T2 55–75%，T3 20–55%，T4 <20%；Workbuddy AutoMax 由用户指定为 T2。
+  // T1 >=75%，T2 55–75%，T3 20–55%，T4 <20%；Workbuddy AutoMax 手动 T2。
+  // MiniMax M3.1 是比 M2.7 更新、综合能力更强的一代，M3.1 放 T1，M2.7 下调到 T2。
   gpt62sol: { kind: 'gpt62sol', label: 'GPT6.2 Sol' },
   minimax27: { kind: 'minimax27', label: 'MiniMax M2.7' },
   hy41: { kind: 'hy41', label: 'HY4.1' },
@@ -3217,11 +3218,12 @@ const NATIVE_CPP_FREEFALL = {
   grok47: { kind: 'grok47', label: 'Grok 4.7' },
   qwen37: { kind: 'qwen37', label: 'Qwen3.7 Flash' },
   'workbuddy-max': { kind: 'workbuddy-max', label: 'WorkbuddyGlobal AutoMax' },
+  'doubao-code-new': { kind: 'doubao-code-new', label: 'Doubao SeedCode 2.7 new' },
 };
 const CPP_FREEFALL_TIERS = [
-  ['gpt6-luna', 'gpt61', 'qwen4', 'gpt62sol', 'minimax27', 'hy41'],
-  ['gemini4', 'kimi', 'ernie55', 'workbuddy-max'],
-  ['minimax31', '1214', 'qwen38'],
+  ['gpt6-luna', 'gpt61', 'qwen4', 'gpt62sol', 'minimax31', 'hy41'],
+  ['gemini4', 'kimi', 'ernie55', 'workbuddy-max', 'minimax27'],
+  ['1214', 'qwen38', 'doubao-code-new'],
   ['doubao-2.2', '1017', 'grok47', 'qwen37'],
 ];
 const CPP_FREEFALL_FINAL = ['gpt61', 'gpt6-luna'];
@@ -3248,6 +3250,7 @@ const NATIVE_CPP_FREEFALL_BY_SEAT = {
   grok47: 'grok47',
   qwen37: 'qwen37',
   'workbuddy-max': 'workbuddy-max',
+  'doubao-code-new': 'doubao-code-new',
 };
 
 function cppNativeFreefallState(cands, feedback, sandbox) {
