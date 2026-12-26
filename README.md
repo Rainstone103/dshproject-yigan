@@ -2,7 +2,7 @@
 
 一个基于 Android WebView + HTML5 Canvas 的 2D 物理游戏合集。  
 应用包名：`com.dsh.billiards`  
-当前版本：**2.15.11**（versionCode 202）  
+当前版本：**2.15.12**（versionCode 203）  
 Android：minSdk 24 / targetSdk 34
 
 ## 游戏
@@ -107,7 +107,7 @@ tools/
 产物：
 
 ```text
-dist/一杆清台-v2.15.11.apk
+dist/一杆清台-v2.15.12.apk
 ```
 
 脚本默认使用：
@@ -220,3 +220,5 @@ adb install -r -d <新版本.apk>
 - 恢复 1 号球等第一颗被撞球的蓝色方向箭线。
 
 - 反弹计数改为全程合计：撞球前撞库也计入总 2 次；第一颗球计入 1 次，剩余次数由后撞路径使用，避免累计 3 次。
+
+- 对标模式目标点内移：r 取洞口半径；角袋沿 45° 向中心内移 r/2，边袋垂直向中心内移 r/2。
