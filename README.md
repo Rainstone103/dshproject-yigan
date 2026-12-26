@@ -2,7 +2,7 @@
 
 一个基于 Android WebView + HTML5 Canvas 的 2D 物理游戏合集。  
 应用包名：`com.dsh.billiards`  
-当前版本：**2.15.2**（versionCode 193）  
+当前版本：**2.15.3**（versionCode 194）  
 Android：minSdk 24 / targetSdk 34
 
 ## 游戏
@@ -107,7 +107,7 @@ tools/
 产物：
 
 ```text
-dist/一杆清台-v2.15.2.apk
+dist/一杆清台-v2.15.3.apk
 ```
 
 脚本默认使用：
@@ -184,9 +184,9 @@ adb install -r -d <新版本.apk>
 
 - 新增模型的自由球检测：DeepSeek V4 Pro、Kimi K2.5、Qwen Long 可原生处理自由球；Qwen4 35B-a3b 不处理自由球摆位，使用现有自由球兜底链。
 
-- 自由球分档调整：DeepSeek V4 Pro 的 C++ 自由球处理放入 T3；Kimi K2.5、Qwen Long 放入 T4；三者不再作为座位专属原生自由球入口。
+- 自由球分档清理：已删除只返回候选 ID 的自由球处理副本；DeepSeek V4 Pro、Kimi K2.5、Qwen Long 仍保留各自的原生自由球处理。
 
-- 所有有原生自由球处理的模型优先使用自身原生处理；DeepSeek V4 Pro / Kimi K2.5 / Qwen Long 同时在 T3/T4 保留一份复制，作为其他座位的兜底。
+- 所有有原生自由球处理的模型优先使用自身原生处理；只返回候选 ID 的副本已从自由球分档库移除。
 
 - 加长辅助线按截图调整：白球路径改为白色实线，第一目标球方向绿色，第二目标球方向蓝色，白球后撞路径最多两次库边反射。
 
