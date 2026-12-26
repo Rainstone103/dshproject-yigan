@@ -315,6 +315,7 @@ const DEFAULT_SETTINGS = {
   model: PROVIDERS.deepseek.models[0],
   apiKey: '',
   aim: true,
+  aimMode: 'normal',
   sound: true,
   freeBallLocal: false,
   sandboxEnabled: true,
@@ -352,6 +353,7 @@ function loadSettings() {
   if (!['8ball', '9ball', '10ball', 'rotation', 'snooker', 'snooker6', '3ball', '6ball'].includes(s.mode)) s.mode = '8ball';
   if (!['local', 'api', 'human', 'lan'].includes(s.opponent)) s.opponent = 'local';
   if (!['easy', 'normal', 'middle', 'master', 'extreme', 'break', 'ultimate'].includes(s.difficulty)) s.difficulty = 'normal';
+  if (!['short', 'normal', 'long', 'pocket'].includes(s.aimMode)) s.aimMode = 'normal';
   if (!['CNY', 'USD'].includes(s.priceCurrency)) s.priceCurrency = 'CNY';
   if (!Array.isArray(s.priceTable)) s.priceTable = [];
   if (!s.tokenUsage || typeof s.tokenUsage !== 'object') s.tokenUsage = { calls: 0, input: 0, output: 0, cached: 0, cacheWrite: 0, estimated: 0, cost: {} };
@@ -496,40 +498,60 @@ function seatDifficulty(player = G.current) {
 
 const CPP_SUPPORTED_MODES = ['8ball', '9ball', '10ball', 'rotation', 'snooker', 'snooker6'];
 const WASM_BOTS = {
-  deepseek: { name: 'DeepSeek-C++ 2.7 high', factory: 'createDeepseekHighBot', modes: CPP_SUPPORTED_MODES },
-  'deepseek-low': { name: 'DeepSeek-C++ 2.7 low', factory: 'createDeepseekLowBot', modes: CPP_SUPPORTED_MODES },
-  minimax: { name: 'MiniMax-C++ 2.7 low', factory: 'createMinimaxBot', modes: CPP_SUPPORTED_MODES },
+  deepseek: { name: 'DeepSeek V4.1 Flash high cpp 2.7', factory: 'createDeepseekHighBot', modes: CPP_SUPPORTED_MODES },
+  'deepseek-low': { name: 'DeepSeek V4.1 Flash low cpp 2.7', factory: 'createDeepseekLowBot', modes: CPP_SUPPORTED_MODES },
+  minimax: { name: 'MiniMax M4 low cpp 2.7', factory: 'createMinimaxBot', modes: CPP_SUPPORTED_MODES },
   qwen: { name: 'Qwen-C++ 1.0', factory: 'createQwenBot', modes: CPP_SUPPORTED_MODES },
-  doubao: { name: 'Doubao-C++ 2.7', factory: 'createDoubaoBot', modes: CPP_SUPPORTED_MODES },
-  hy4: { name: 'HY4-C++ 2.7', factory: 'createHy4Bot', modes: CPP_SUPPORTED_MODES },
-  mimo: { name: 'MiMo-C++ 2.7 low', factory: 'createMimoBot', modes: CPP_SUPPORTED_MODES },
-  step5: { name: 'STEP5-C++ 2.7 low', factory: 'createStep5Bot', modes: CPP_SUPPORTED_MODES },
-  glm: { name: 'GLM-C++ 5.4 low', factory: 'createGlmBot', modes: CPP_SUPPORTED_MODES },
-  'gpt-astra': { name: 'GPT-6.3 Astra-C++ 2.7 low', factory: 'createGptAstraBot', modes: CPP_SUPPORTED_MODES },
-  'gpt-astra-new': { name: 'GPT-6.3 Astra-C++ 2.7 low 兜底', factory: 'createGptAstraNewBot', modes: CPP_SUPPORTED_MODES, hidden: true },
+  doubao: { name: 'Doubao Seed 2.1 Turbo cpp 2.7', factory: 'createDoubaoBot', modes: CPP_SUPPORTED_MODES },
+  hy4: { name: 'HY4 Max cpp 2.7', factory: 'createHy4Bot', modes: CPP_SUPPORTED_MODES },
+  mimo: { name: 'MiMo V2.6 Flash low cpp 2.7', factory: 'createMimoBot', modes: CPP_SUPPORTED_MODES },
+  step5: { name: 'Step5 low cpp 2.7', factory: 'createStep5Bot', modes: CPP_SUPPORTED_MODES },
+  glm: { name: 'GLM 5.4 low cpp 2.7', factory: 'createGlmBot', modes: CPP_SUPPORTED_MODES },
+  'gpt-astra': { name: 'GPT-6.3 Astra low cpp 2.7', factory: 'createGptAstraBot', modes: CPP_SUPPORTED_MODES },
+  'gpt-astra-new': { name: 'GPT-6.3 Astra new low cpp 2.7', factory: 'createGptAstraNewBot', modes: CPP_SUPPORTED_MODES, hidden: true },
   'freeball-minimax': { name: 'MiniMax M3.1-C++ 自由球', factory: 'createFreeballMinimaxBot', modes: CPP_SUPPORTED_MODES, hidden: true },
-  'doubao-2.2': { name: 'Doubao 2.2 Turbo-C++ 2.7 high', factory: 'createDoubao22Bot', modes: CPP_SUPPORTED_MODES },
-  'doubao-code': { name: 'Doubao SeedCode-C++ 2.7 high', factory: 'createDoubaoCodeBot', modes: CPP_SUPPORTED_MODES },
-  'gpt6-luna': { name: 'GPT6 Luna-C++ 2.7 medium', factory: 'createGpt6LunaBot', modes: CPP_SUPPORTED_MODES },
-  'gemini4': { name: 'Gemini 4 Hydrogen-C++ 2.7 low', factory: 'createGemini4Bot', modes: CPP_SUPPORTED_MODES },
-  'kimi': { name: 'Kimi K3.2 Flash-C++ 2.7 high', factory: 'createKimiBot', modes: CPP_SUPPORTED_MODES },
-  'qwen4': { name: 'Qwen4 Max-C++ 2.7 low', factory: 'createQwen4Bot', modes: CPP_SUPPORTED_MODES },
-  'claude55': { name: 'Claude Haiku 5.5-C++ 2.7', factory: 'createClaude55Bot', modes: CPP_SUPPORTED_MODES },
-  'claude55-relay': { name: 'Claude Haiku 5.5 老版（中转站）-C++ 2.7', factory: 'createClaude55RelayBot', modes: CPP_SUPPORTED_MODES, hidden: true },
-  'muse13': { name: 'Muse Spark 1.3-C++ 2.7', factory: 'createMuse13Bot', modes: CPP_SUPPORTED_MODES },
-  'minimax27': { name: 'MiniMax M2.7-C++ 2.7', factory: 'createMinimax27Bot', modes: CPP_SUPPORTED_MODES },
-  'doubao-code-new': { name: 'Doubao SeedCode 2.7 new-C++ 2.7 high', factory: 'createDoubaoCodeNewBot', modes: CPP_SUPPORTED_MODES },
-  'ernie55': { name: 'Baidu Ernie 5.5 Flash Preview-C++ 2.7', factory: 'createErnie55Bot', modes: CPP_SUPPORTED_MODES },
-  'gpt62sol': { name: 'GPT6.2 Sol-C++ 2.7 high', factory: 'createGpt62SolBot', modes: CPP_SUPPORTED_MODES },
-  'gemini4-helium': { name: 'Gemini 4 Helium-C++ 2.7', factory: 'createGemini4HeliumBot', modes: CPP_SUPPORTED_MODES },
-  'gemini4-neon': { name: 'Gemini 4 Neon-C++ 2.7', factory: 'createGemini4NeonBot', modes: CPP_SUPPORTED_MODES },
-  'hy41': { name: 'HY4.1 High-C++ 2.7', factory: 'createHy41Bot', modes: CPP_SUPPORTED_MODES },
-  'grok47': { name: 'Grok 4.7-C++ 2.7', factory: 'createGrok47Bot', modes: CPP_SUPPORTED_MODES },
-  'qwen37': { name: 'Qwen3.7 Flash-C++ 2.7', factory: 'createQwen37Bot', modes: CPP_SUPPORTED_MODES },
-  'qwen38': { name: 'Qwen3.8 Flash-C++ 2.7 high', factory: 'createQwen38Bot', modes: CPP_SUPPORTED_MODES },
-  'workbuddy-fast': { name: 'WorkbuddyGlobal AutoFast-C++ 2.7', factory: 'createWorkbuddyFastBot', modes: CPP_SUPPORTED_MODES },
-  'workbuddy-max': { name: 'WorkbuddyGlobal AutoMax-C++ 2.7（半成品）', factory: 'createWorkbuddyMaxBot', modes: CPP_SUPPORTED_MODES },
+  'doubao-2.2': { name: 'Doubao Seed 2.2 Turbo high cpp 2.7', factory: 'createDoubao22Bot', modes: CPP_SUPPORTED_MODES },
+  'doubao-code': { name: 'Doubao SeedCode high cpp 2.7', factory: 'createDoubaoCodeBot', modes: CPP_SUPPORTED_MODES },
+  'gpt6-luna': { name: 'GPT6 Luna medium cpp 2.7', factory: 'createGpt6LunaBot', modes: CPP_SUPPORTED_MODES },
+  'gemini4': { name: 'Gemini 4 Hydrogen low cpp 2.7', factory: 'createGemini4Bot', modes: CPP_SUPPORTED_MODES },
+  'kimi': { name: 'Kimi K3.2 Flash high cpp 2.7', factory: 'createKimiBot', modes: CPP_SUPPORTED_MODES },
+  'qwen4': { name: 'Qwen4 Max low cpp 2.7', factory: 'createQwen4Bot', modes: CPP_SUPPORTED_MODES },
+  'claude55': { name: 'Claude Haiku 5.5 cpp 2.7', factory: 'createClaude55Bot', modes: CPP_SUPPORTED_MODES },
+  'claude55-relay': { name: 'Claude Haiku 5.5 老版 cpp 2.7', factory: 'createClaude55RelayBot', modes: CPP_SUPPORTED_MODES, hidden: true },
+  'muse13': { name: 'Muse Spark 1.3 cpp 2.7', factory: 'createMuse13Bot', modes: CPP_SUPPORTED_MODES },
+  'minimax27': { name: 'MiniMax M2.7 cpp 2.7', factory: 'createMinimax27Bot', modes: CPP_SUPPORTED_MODES },
+  'doubao-code-new': { name: 'Doubao SeedCode 2.7 new high cpp 2.7', factory: 'createDoubaoCodeNewBot', modes: CPP_SUPPORTED_MODES },
+  'ernie55': { name: 'Baidu Ernie 5.5 Flash Preview cpp 2.7', factory: 'createErnie55Bot', modes: CPP_SUPPORTED_MODES },
+  'gpt62sol': { name: 'GPT6.2 Sol high cpp 2.7', factory: 'createGpt62SolBot', modes: CPP_SUPPORTED_MODES },
+  'gemini4-helium': { name: 'Gemini 4 Helium cpp 2.7', factory: 'createGemini4HeliumBot', modes: CPP_SUPPORTED_MODES },
+  'gemini4-neon': { name: 'Gemini 4 Neon cpp 2.7', factory: 'createGemini4NeonBot', modes: CPP_SUPPORTED_MODES },
+  'hy41': { name: 'HY4.1 High cpp 2.7', factory: 'createHy41Bot', modes: CPP_SUPPORTED_MODES },
+  'grok47': { name: 'Grok 4.7 cpp 2.7', factory: 'createGrok47Bot', modes: CPP_SUPPORTED_MODES },
+  'qwen37': { name: 'Qwen3.7 Flash cpp 2.7', factory: 'createQwen37Bot', modes: CPP_SUPPORTED_MODES },
+  'qwen38': { name: 'Qwen3.8 Flash high cpp 2.7', factory: 'createQwen38Bot', modes: CPP_SUPPORTED_MODES },
+  'workbuddy-fast': { name: 'WorkbuddyGlobal AutoFast cpp 2.7', factory: 'createWorkbuddyFastBot', modes: CPP_SUPPORTED_MODES },
+  'workbuddy-max': { name: 'WorkbuddyGlobal AutoMax cpp 2.7（半成品）', factory: 'createWorkbuddyMaxBot', modes: CPP_SUPPORTED_MODES },
 };
+const CPP_VENDORS = [
+  { id: 'deepseek', name: '深度求索', sub: 'deepseek', avatar: 'avatars/deepseek.png', bots: ['deepseek', 'deepseek-low'] },
+  { id: 'qwen', name: '阿里云', sub: 'qwen', avatar: 'avatars/qwen-large.png', bots: ['qwen4', 'qwen38', 'qwen37', 'qwen'] },
+  { id: 'moonshot', name: '月之暗面', sub: 'kimi', avatar: 'avatars/kimi.png', bots: ['kimi'] },
+  { id: 'minimax', name: '稀宇科技', sub: 'minimax', avatar: 'avatars/minimax.png', bots: ['minimax27', 'minimax'] },
+  { id: 'doubao', name: '字节跳动', sub: 'doubao', avatar: 'avatars/doubao.png', bots: ['doubao-code-new', 'doubao-2.2', 'doubao', 'doubao-code'] },
+  { id: 'claude', name: 'Anthropic', sub: 'claude', avatar: 'avatars/claude-large.png', bots: ['claude55'] },
+  { id: 'gemini', name: 'Google', sub: 'gemini', avatar: 'avatars/gemini.png', bots: ['gemini4-helium', 'gemini4-neon', 'gemini4'] },
+  { id: 'gpt', name: 'OpenAI', sub: 'gpt', avatar: 'avatars/gpt.png', bots: ['gpt62sol', 'gpt6-luna', 'gpt-astra'] },
+  { id: 'glm', name: '智谱', sub: 'glm', avatar: 'avatars/glm.png', bots: ['glm'] },
+  { id: 'mimo', name: '小米', sub: 'mimo', avatar: 'avatars/mimo.png', bots: ['mimo'] },
+  { id: 'step', name: '阶跃星辰', sub: 'step', avatar: 'avatars/stepfun.png', bots: ['step5'] },
+  { id: 'ernie', name: '百度', sub: 'ernie', avatar: 'avatars/ernie.png', bots: ['ernie55'] },
+  { id: 'tencent', name: 'workbuddy', sub: '混元', avatar: 'avatars/hunyuan.png', bots: ['workbuddy-max', 'workbuddy-fast', 'hy41', 'hy4'] },
+  { id: 'xai', name: 'xAI', sub: 'grok', avatar: 'avatars/grok.png', bots: ['grok47'] },
+  { id: 'muse', name: 'Meta', sub: 'muse', avatar: 'avatars/muse.png', bots: ['muse13'] },
+];
+const CPP_VENDOR_BY_BOT = {};
+for (const v of CPP_VENDORS) for (const k of v.bots) CPP_VENDOR_BY_BOT[k] = v.id;
+
 const BOT_MODULES = {};
 
 const THINK_LEVELS = { none: 0, low: 1, high: 3, max: 5 };
@@ -1472,6 +1494,7 @@ function shoot(force = false) {
   if (G.phase !== 'aim' && G.phase !== 'ai') return false;
   const cue = cueBall();
   if (!cue || !cue.active || G.ballInHand) return false;
+  if (isHumanTurn()) snapAimPocket();
   G.freeBallDrag = false;
   if (G && Array.isArray(G.playerSandboxShotUsed)) G.playerSandboxShotUsed[G.current] = 0;
 
@@ -5162,7 +5185,7 @@ function wallDistance(x, y, dx, dy) {
   return { t: Math.min(tx, ty), axis: tx <= ty ? 'x' : 'y' };
 }
 
-function aimPreview(angle) {
+function aimPreviewStandard(angle) {
   const cue = cueBall();
   if (!cue || !cue.active) return null;
   const dx = Math.cos(angle), dy = Math.sin(angle);
@@ -5207,6 +5230,111 @@ function aimPreview(angle) {
   return { cue, dx, dy, ghost: null, hit: null, end: { x: ex, y: ey }, bounce: { dx: rdx, dy: rdy, end: end2 } };
 }
 
+function aimPreview(angle, mode) {
+  const m = mode || S.aimMode || 'normal';
+  if (m === 'short') return aimPreviewShort(angle);
+  if (m === 'long') return aimPreviewLong(angle);
+  return aimPreviewStandard(angle);
+}
+
+function aimPreviewLong(angle) {
+  const cue = cueBall();
+  if (!cue || !cue.active) return null;
+  const R = G.R;
+  const aimSpeed = 230 + G.power * 1270;
+  let x = cue.x, y = cue.y, dx = Math.cos(angle), dy = Math.sin(angle);
+  const segments = [];
+  for (let bounce = 0; bounce <= 2; bounce++) {
+    let bestT = Infinity, hit = null;
+    for (const b of G.balls) {
+      if (!b.active || b.id === 0) continue;
+      const t = rayCircle(x, y, dx, dy, b.x, b.y, 2 * R);
+      if (t !== null && t > 0.01 && t < bestT) { bestT = t; hit = b; }
+    }
+    let pocket = null, pocketT = Infinity;
+    for (const p of POCKETS) {
+      const r = pocketCapture(p);
+      const t = rayCircle(x, y, dx, dy, p.x, p.y, r);
+      if (t === null || t <= 0.01) continue;
+      const rx = x - p.x, ry = y - p.y;
+      const proj = rx * dx + ry * dy;
+      const perp2 = Math.max(0, rx * rx + ry * ry - proj * proj);
+      const closest = Math.sqrt(perp2);
+      const half = Math.sqrt(Math.max(0, r * r - perp2));
+      if (closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
+      if (t < pocketT) { pocketT = t; pocket = p; }
+    }
+    const wall = wallDistance(x, y, dx, dy);
+    if (pocket && pocketT < bestT && pocketT < wall.t) {
+      const ex = x + dx * pocketT, ey = y + dy * pocketT;
+      segments.push({ x1: x, y1: y, x2: ex, y2: ey });
+      return { cue, dx, dy, segments, ghost: null, hit: null, pocket, end: { x: ex, y: ey }, bounce: null };
+    }
+    if (hit && bestT < wall.t) {
+      const gx = x + dx * bestT, gy = y + dy * bestT;
+      const objDir = norm(hit.x - gx, hit.y - gy);
+      const dot = dx * objDir.x + dy * objDir.y;
+      const tx = dx - objDir.x * dot, ty = dy - objDir.y * dot;
+      const tl = Math.hypot(tx, ty);
+      const cueDeflect = tl > 0.045 ? { x: tx / tl, y: ty / tl } : null;
+      segments.push({ x1: x, y1: y, x2: gx, y2: gy });
+      return { cue, dx, dy, segments, ghost: { x: gx, y: gy }, hit, objDir, cueDeflect, end: { x: gx, y: gy }, bounce: null };
+    }
+    const ex = x + dx * wall.t, ey = y + dy * wall.t;
+    segments.push({ x1: x, y1: y, x2: ex, y2: ey });
+    if (bounce >= 2) {
+      return { cue, dx, dy, segments, ghost: null, hit: null, pocket: null, end: { x: ex, y: ey }, bounce: null };
+    }
+    if (wall.axis === 'x') dx = -dx; else dy = -dy;
+    x = ex; y = ey;
+  }
+  return null;
+}
+
+function aimPreviewShort(angle) {
+  const pv = aimPreviewStandard(angle);
+  if (!pv) return null;
+  const limit = TABLE.w / 8;
+  const dist = Math.hypot(pv.end.x - pv.cue.x, pv.end.y - pv.cue.y);
+  if (dist <= limit + 0.001) return pv;
+  return {
+    cue: pv.cue, dx: pv.dx, dy: pv.dy, ghost: null, hit: null, pocket: null, bounce: null,
+    end: { x: pv.cue.x + pv.dx * limit, y: pv.cue.y + pv.dy * limit },
+  };
+}
+
+function angleAbsDiff(a, b) {
+  const d = Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  return Math.abs(d);
+}
+
+function targetPocketGuide(pv) {
+  if (!pv || !pv.hit) return null;
+  const target = pv.hit;
+  const objAng = Math.atan2(pv.objDir.y, pv.objDir.x);
+  let best = null;
+  for (const p of POCKETS) {
+    const ang = Math.atan2(p.y - target.y, p.x - target.x);
+    const diff = angleAbsDiff(ang, objAng);
+    if (!best || diff < best.diff) best = { pocket: p, diff, ang };
+  }
+  if (!best) return null;
+  const ghost = { x: target.x - Math.cos(best.ang) * 2 * G.R, y: target.y - Math.sin(best.ang) * 2 * G.R };
+  best.ghost = ghost;
+  best.ideal = Math.atan2(ghost.y - pv.cue.y, ghost.x - pv.cue.x);
+  return best;
+}
+
+function snapAimPocket() {
+  if (!G || !S.aim || S.aimMode !== 'pocket' || !isHumanTurn()) return false;
+  const pv = aimPreviewStandard(G.aimAngle);
+  const guide = targetPocketGuide(pv);
+  if (!guide || angleAbsDiff(G.aimAngle, guide.ideal) > 0.2 * Math.PI / 180) return false;
+  if (angleAbsDiff(G.aimAngle, guide.ideal) < 1e-10) return false;
+  G.aimAngle = guide.ideal;
+  return true;
+}
+
 function drawAim(now) {
   if (!G) return;
   const aiPlan = G.aiPlan && now < G.aiPlan.until;
@@ -5216,7 +5344,8 @@ function drawAim(now) {
   const cue = cueBall();
   if (!cue || !cue.active) return;
   const angle = aiPlan ? G.aimAngle : G.aimAngle;
-  const pv = aimPreview(angle);
+  const mode = S.aimMode || 'normal';
+  const pv = aimPreview(angle, mode);
   if (!pv) return;
   const gold = aiPlan ? 'rgba(227,193,115,' : 'rgba(235,248,240,';
   ctx.save();
@@ -5228,14 +5357,21 @@ function drawAim(now) {
   ctx.strokeStyle = gold + '0.78)';
   ctx.lineWidth = 2.1;
   ctx.beginPath();
-  const sx = cue.x + pv.dx * (G.R + 1), sy = cue.y + pv.dy * (G.R + 1);
-  ctx.moveTo(sx, sy);
-  if (pv.hit) ctx.lineTo(pv.ghost.x, pv.ghost.y);
-  else {
-    ctx.lineTo(pv.end.x, pv.end.y);
-    if (pv.bounce) {
-      ctx.moveTo(pv.end.x, pv.end.y);
-      ctx.lineTo(pv.bounce.end.x, pv.bounce.end.y);
+  if (pv.segments) {
+    for (const seg of pv.segments) {
+      ctx.moveTo(seg.x1, seg.y1);
+      ctx.lineTo(seg.x2, seg.y2);
+    }
+  } else {
+    const sx = cue.x + pv.dx * (G.R + 1), sy = cue.y + pv.dy * (G.R + 1);
+    ctx.moveTo(sx, sy);
+    if (pv.hit) ctx.lineTo(pv.ghost.x, pv.ghost.y);
+    else {
+      ctx.lineTo(pv.end.x, pv.end.y);
+      if (pv.bounce) {
+        ctx.moveTo(pv.end.x, pv.end.y);
+        ctx.lineTo(pv.bounce.end.x, pv.bounce.end.y);
+      }
     }
   }
   ctx.stroke();
@@ -5259,6 +5395,20 @@ function drawAim(now) {
     // contact line
     ctx.strokeStyle = 'rgba(255,255,255,.20)';
     ctx.beginPath(); ctx.moveTo(pv.ghost.x, pv.ghost.y); ctx.lineTo(pv.hit.x, pv.hit.y); ctx.stroke();
+
+    if (mode === 'pocket') {
+      const guide = targetPocketGuide(pv);
+      if (guide) {
+        ctx.setLineDash([7, 5]);
+        ctx.strokeStyle = 'rgba(255,196,92,.91)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(pv.hit.x, pv.hit.y); ctx.lineTo(guide.pocket.x, guide.pocket.y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(255,214,128,.95)';
+        ctx.lineWidth = 1.7;
+        ctx.beginPath(); ctx.arc(guide.pocket.x, guide.pocket.y, 8, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
 
     // cue-ball deflection: first 3 cm highlighted, faint tail shows direction
     if (pv.cueDeflect) {
@@ -8886,6 +9036,7 @@ function setAimFromPoint(p) {
   if (Math.hypot(dx, dy) < 2) return;
   G.aimAngle = Math.atan2(dy, dx);
   G.fineDelta = 0;
+  snapAimPocket();
   G._hintKey = null;
   G._hint = null;
   updateFineUI();
@@ -8963,12 +9114,15 @@ function moveCueTo(p) {
   if (G.handValid) G.lastValidCue = { x, y };
 }
 
+const FINE_LIMIT = 10800 * Math.PI / 180;
 function adjustAim(delta) {
   if (!G || G.phase !== 'aim' || !isHumanTurn() || G.aiThinking || G.ballInHand) return;
   const prev = G.fineDelta || 0;
-  const next = clamp(prev + delta, -0.35, 0.35);
+  const next = clamp(prev + delta, -FINE_LIMIT, FINE_LIMIT);
   G.aimAngle += next - prev;
   G.fineDelta = next;
+  const beforeSnap = G.aimAngle;
+  if (snapAimPocket()) G.fineDelta += G.aimAngle - beforeSnap;
   G._hintKey = null;
   G._hint = null;
   updateFineUI();
@@ -9097,9 +9251,11 @@ function bindCueDock() {
   knob.addEventListener('pointermove', (e) => {
     if (!fineDrag || e.pointerId !== fineDrag.id) return;
     e.preventDefault();
-    const next = clamp(fineDrag.startFine + (e.clientY - fineDrag.startY) * 0.0016, -0.35, 0.35);
+    const next = clamp(fineDrag.startFine + (e.clientY - fineDrag.startY) * 0.0016, -FINE_LIMIT, FINE_LIMIT);
     G.aimAngle = fineDrag.startAim + (next - fineDrag.startFine);
     G.fineDelta = next;
+    const beforeSnap = G.aimAngle;
+    if (snapAimPocket()) G.fineDelta += G.aimAngle - beforeSnap;
     G._hintKey = null;
     G._hint = null;
     updateFineUI();
@@ -9197,6 +9353,7 @@ function seatThinkOptions() {
 }
 
 let SEAT_TYPE_PICK_INDEX = 0;
+let SEAT_VENDOR_ACTIVE = 'deepseek';
 
 function updateSeatTypeButton(index) {
   const sel = $('#seat' + index + 'Type');
@@ -9204,6 +9361,32 @@ function updateSeatTypeButton(index) {
   if (!sel || !btn) return;
   const opt = sel.selectedOptions && sel.selectedOptions[0];
   btn.textContent = opt ? opt.textContent : '玩家';
+}
+
+function seatPickerItemHtml(it, cur) {
+  const av = avatarForValue(it.value);
+  return `<button type="button" class="seat-type-item${it.value === cur ? ' active' : ''}${it.disabled ? ' disabled' : ''}" ${it.disabled ? 'disabled' : `data-seat-value="${esc(it.value)}"`}>${av ? `<img class="seat-avatar" src="${av}" alt="">` : `<span class="seat-avatar text">${esc(avatarTextForSeat({ type: it.value.startsWith('ai:') ? 'ai' : it.value, aiId: it.value.startsWith('ai:') ? it.value.slice(3) : '' }))}</span>`}<span>${esc(it.name)}</span><small>${esc(it.sub || '')}</small></button>`;
+}
+
+function seatPickerGroupHtml(group, cur) {
+  return `<div class="seat-type-group">
+    <div class="seat-type-head">${esc(group.title)}</div>
+    ${group.items.map((it) => seatPickerItemHtml(it, cur)).join('')}
+  </div>`;
+}
+
+function cppVendorSectionHtml(cur) {
+  let vendor = CPP_VENDORS.find((v) => v.id === SEAT_VENDOR_ACTIVE) || CPP_VENDORS[0];
+  const tabs = CPP_VENDORS.map((v) => `<button type="button" class="vendor-tab${v.id === vendor.id ? ' active' : ''}" data-vendor="${esc(v.id)}" role="tab" aria-selected="${v.id === vendor.id}"><img class="vendor-avatar" src="${esc(v.avatar)}" alt=""><span class="vendor-name">${esc(v.name)}</span><span class="vendor-sub">${esc(v.sub)}</span></button>`).join('');
+  const items = vendor.bots
+    .filter((k) => WASM_BOTS[k] && !WASM_BOTS[k].hidden)
+    .map((k) => ({ value: 'bot-' + k, name: WASM_BOTS[k].name, sub: '' }))
+    .map((it) => seatPickerItemHtml(it, cur)).join('');
+  return `<div class="seat-type-group cpp-vendor-group">
+    <div class="seat-type-head">C++ 模型</div>
+    <div class="vendor-tabs" role="tablist" aria-label="C++ 厂商">${tabs}</div>
+    <div class="vendor-models">${items}</div>
+  </div>`;
 }
 
 function seatPickerGroups(index) {
@@ -9219,64 +9402,77 @@ function seatPickerGroups(index) {
   }
   groups.push({ title: '玩家', items: players.map(([v, n]) => ({ value: v, name: n, sub: v === 'human' ? '人类玩家' : '' })) });
 
-  const builtins = [
+  const tools = [
     { value: 'local', name: '本地模型', sub: '内置本地算法' },
-    ...Object.entries(WASM_BOTS).filter(([, v]) => !v.hidden).map(([k, v]) => ({ value: 'bot-' + k, name: v.name, sub: 'C++ · WASM' })),
     { value: '__more__', name: '敬请期待更多内置算法', sub: '', disabled: true },
     { value: '__compile__', name: '编译 C++ >>>', sub: '载入 .so' },
   ];
-  const moreIndex = builtins.findIndex((x) => x.value === '__more__');
-  if (S.customAlgoLoaded) builtins.splice(moreIndex < 0 ? builtins.length : moreIndex, 0, { value: 'custom', name: '外部 C++ .so', sub: S.customAlgoName || '已载入' });
-  groups.push({ title: '内置算法', items: builtins });
+  const moreIndex = tools.findIndex((x) => x.value === '__more__');
+  if (S.customAlgoLoaded) tools.splice(moreIndex < 0 ? tools.length : moreIndex, 0, { value: 'custom', name: '外部 C++ .so', sub: S.customAlgoName || '已载入' });
+  groups.push({ title: '本地 / 工具', items: tools });
 
   const llms = (S.aiProfiles || []).map((p) => ({ value: 'ai:' + p.id, name: p.name || p.id, sub: 'LLM 模型' }));
   groups.push({ title: 'LLM 模型', items: llms });
   return groups;
 }
 
+function renderSeatTypeList(index) {
+  const list = $('#seatTypeList');
+  if (!list) return;
+  const cur = $('#seat' + index + 'Type').value;
+  const groups = seatPickerGroups(index);
+  list.innerHTML = seatPickerGroupHtml(groups[0], cur)
+    + seatPickerGroupHtml(groups[1], cur)
+    + cppVendorSectionHtml(cur)
+    + groups.slice(2).map((group) => seatPickerGroupHtml(group, cur)).join('');
+  list.onclick = (ev) => {
+    const tab = ev.target.closest('[data-vendor]');
+    if (tab) {
+      SEAT_VENDOR_ACTIVE = tab.dataset.vendor;
+      renderSeatTypeList(index);
+      return;
+    }
+    const b = ev.target.closest('[data-seat-value]');
+    if (!b) return;
+    const v = b.dataset.seatValue;
+    if (v === '__compile__') { closeModal('seatTypeModal'); pickCustomAlgo(); return; }
+    const idx = index;
+    const prevSeats = readSeatsFromUI();
+    const prevType = prevSeats[idx] ? prevSeats[idx].type : null;
+    $('#seat' + idx + 'Type').value = v;
+    S.seats = readSeatsFromUI();
+    if (S.seats[idx] && S.seats[idx].type === 'ai' && prevType !== 'ai') {
+      S.seats[idx].thinkLevel = 'low';
+      const thinkEl = $('#seat' + idx + 'Think');
+      if (thinkEl) thinkEl.value = 'low';
+    } else if (S.seats[idx] && S.seats[idx].type !== 'ai') {
+      S.seats[idx].thinkLevel = 'none';
+      const thinkEl = $('#seat' + idx + 'Think');
+      if (thinkEl) thinkEl.value = 'none';
+    }
+    S.opponent = seatsOpponent(S.seats);
+    S.difficulty = S.seats[1].difficulty || S.difficulty;
+    syncSeatControls();
+    updateSeatTypeButton(idx);
+    updateSeatNote();
+    updateStartButtons();
+    saveSettings();
+    closeModal('seatTypeModal');
+  };
+}
+
 function openSeatTypePicker(index) {
   SEAT_TYPE_PICK_INDEX = index;
   const title = $('#seatTypeTitle');
   if (title) title.textContent = index === 0 ? '选择 P1' : '选择 P2';
-  const list = $('#seatTypeList');
-  if (!list) return;
   const cur = $('#seat' + index + 'Type').value;
-  list.innerHTML = seatPickerGroups(index).map((group) => `
-    <div class="seat-type-group">
-      <div class="seat-type-head">${esc(group.title)}</div>
-      ${group.items.map((it) => { const av = avatarForValue(it.value); return `<button type="button" class="seat-type-item${it.value === cur ? ' active' : ''}${it.disabled ? ' disabled' : ''}" ${it.disabled ? 'disabled' : `data-seat-value="${esc(it.value)}"`}>${av ? `<img class="seat-avatar" src="${av}" alt="">` : `<span class="seat-avatar text">${esc(avatarTextForSeat({ type: it.value.startsWith('ai:') ? 'ai' : it.value, aiId: it.value.startsWith('ai:') ? it.value.slice(3) : '' }))}</span>`}<span>${esc(it.name)}</span><small>${esc(it.sub || '')}</small></button>`; }).join('')}
-    </div>`).join('');
-  list.querySelectorAll('[data-seat-value]').forEach((b) => {
-    b.addEventListener('click', () => {
-      const v = b.dataset.seatValue;
-      if (v === '__compile__') { closeModal('seatTypeModal'); pickCustomAlgo(); return; }
-      const idx = SEAT_TYPE_PICK_INDEX;
-      const prevSeats = readSeatsFromUI();
-      const prevType = prevSeats[idx] ? prevSeats[idx].type : null;
-      $('#seat' + idx + 'Type').value = v;
-      S.seats = readSeatsFromUI();
-      if (S.seats[idx] && S.seats[idx].type === 'ai' && prevType !== 'ai') {
-        S.seats[idx].thinkLevel = 'low';
-        const thinkEl = $('#seat' + idx + 'Think');
-        if (thinkEl) thinkEl.value = 'low';
-      } else if (S.seats[idx] && S.seats[idx].type !== 'ai') {
-        S.seats[idx].thinkLevel = 'none';
-        const thinkEl = $('#seat' + idx + 'Think');
-        if (thinkEl) thinkEl.value = 'none';
-      }
-      S.opponent = seatsOpponent(S.seats);
-      S.difficulty = S.seats[1].difficulty || S.difficulty;
-      syncSeatControls();
-      updateSeatTypeButton(idx);
-      updateSeatNote();
-      updateStartButtons();
-      saveSettings();
-      closeModal('seatTypeModal');
-    });
-  });
+  if (String(cur).startsWith('bot-')) {
+    const vid = CPP_VENDOR_BY_BOT[String(cur).slice(4)];
+    if (vid) SEAT_VENDOR_ACTIVE = vid;
+  }
+  renderSeatTypeList(index);
   openModal('seatTypeModal');
 }
-
 
 function renderSeatSelectors() {
   if (!S.seats) return;
@@ -9671,6 +9867,7 @@ async function pickCustomAlgo() {
 function fillSettingsForm() {
   $('#setDifficulty').value = S.difficulty;
   $('#setAim').checked = !!S.aim;
+  $('#setAimMode').value = ['short', 'normal', 'long', 'pocket'].includes(S.aimMode) ? S.aimMode : 'normal';
   $('#setSound').checked = !!S.sound;
   $('#setFreeBallLocal').checked = S.freeBallLocal !== false;
   $('#setSandboxEnabled').value = S.sandboxEnabled === false ? '0' : '1';
@@ -9727,6 +9924,7 @@ async function saveSettingsAndReturn() {
   S.seats = readSeatsFromUI();
   S.difficulty = $('#setDifficulty').value;
   S.aim = $('#setAim').checked;
+  S.aimMode = ['short', 'normal', 'long', 'pocket'].includes($('#setAimMode').value) ? $('#setAimMode').value : 'normal';
   S.sound = $('#setSound').checked;
   S.freeBallLocal = $('#setFreeBallLocal').checked;
   S.sandboxEnabled = $('#setSandboxEnabled').value !== '0';
@@ -9740,6 +9938,7 @@ async function saveSettingsAndReturn() {
   S.seats = S.seats.map((seat) => seat.type === 'lan' ? { ...seat, type: 'human' } : seat);
   S.opponent = seatsOpponent(S.seats);
   S.difficulty = S.seats[1].difficulty || S.difficulty;
+  if (G && G.phase === 'aim') snapAimPocket();
   saveSettings();
   updateWelcome();
   closeModal('settingsModal');
@@ -10084,8 +10283,9 @@ if (document.readyState === 'complete' || document.readyState === 'interactive')
 // debug / test hooks
 window.__billiards = {
   get game() { return G; },
+  get settings() { return S; },
   newGame, shoot, buildCandidates, legalTargets, resolveShot, updatePhysics,
-  chooseAiCuePosition, chooseCppFreefallPosition, cppNativeFreefallState, runCppFreefallHandler, aiTakeShot, maybeAi, aimPreview, simulateStep, callLLM, askModel, parseModelChoice, modelAngleCandidate, isAI, isHumanTurn, simulateShotInSandbox, aiThinkRounds, aiSandboxPerShot, isLanGame, updateHUD, stateForModel, askModelWithSandbox,
+  chooseAiCuePosition, chooseCppFreefallPosition, cppNativeFreefallState, runCppFreefallHandler, snapAimPocket, targetPocketGuide, aiTakeShot, maybeAi, aimPreview, simulateStep, callLLM, askModel, parseModelChoice, modelAngleCandidate, isAI, isHumanTurn, simulateShotInSandbox, aiThinkRounds, aiSandboxPerShot, isLanGame, updateHUD, stateForModel, askModelWithSandbox,
   runTerminalCommand, endShot, DEV, PHYS,
   get recorder() { return RECORDER; }, get replays() { return REPLAYS; }, get replayActive() { return REPLAY_ACTIVE; }, openReplay, closeReplay,
   get paused() { return paused; }, LAN, WEB_LAN,
