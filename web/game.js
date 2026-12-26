@@ -5448,10 +5448,10 @@ function drawAim(now) {
   ctx.lineCap = 'round';
 
   // cue path
-  ctx.setLineDash(mode === 'long' ? [] : [9, 9]);
-  ctx.lineDashOffset = mode === 'long' ? 0 : -(now / 55) % 18;
+  ctx.setLineDash([9, 9]);
+  ctx.lineDashOffset = -(now / 55) % 18;
   ctx.strokeStyle = (mode === 'long' ? 'rgba(247,251,247,' : gold) + '0.9)';
-  ctx.lineWidth = mode === 'long' ? 3.0 : 2.1;
+  ctx.lineWidth = mode === 'long' ? 2.4 : 2.1;
   ctx.beginPath();
   if (pv.segments) {
     for (const seg of pv.segments) {
@@ -5515,9 +5515,9 @@ function drawAim(now) {
       if (mode === 'long') {
         const route = traceCueRoute(pv.ghost, pv.cueDeflect, 2, pv.hit.id);
         if (route && route.segments.length) {
-          ctx.setLineDash(mode === 'long' ? [] : [3, 5]);
+          ctx.setLineDash([3, 5]);
           ctx.strokeStyle = cueRouteLine + (mode === 'long' ? '0.9)' : '0.55)');
-          ctx.lineWidth = mode === 'long' ? 2.3 : 1.3;
+          ctx.lineWidth = mode === 'long' ? 1.8 : 1.3;
           ctx.beginPath();
           for (const seg of route.segments) { ctx.moveTo(seg.x1, seg.y1); ctx.lineTo(seg.x2, seg.y2); }
           ctx.stroke();
@@ -5535,9 +5535,9 @@ function drawAim(now) {
             drawArrow(ex2, ey2, Math.atan2(ody, odx), 8, secondObjectLine + '0.95)');
           }
         } else {
-          ctx.setLineDash(mode === 'long' ? [] : [3, 5]);
+          ctx.setLineDash([3, 5]);
           ctx.strokeStyle = cueRouteLine + (mode === 'long' ? '0.8)' : '0.45)');
-          ctx.lineWidth = mode === 'long' ? 2.3 : 1.3;
+          ctx.lineWidth = mode === 'long' ? 1.8 : 1.3;
           ctx.beginPath();
           ctx.moveTo(gx, gy);
           ctx.lineTo(pv.ghost.x + pv.cueDeflect.x * tail, pv.ghost.y + pv.cueDeflect.y * tail);
@@ -5552,9 +5552,9 @@ function drawAim(now) {
         ctx.lineTo(pv.ghost.x + pv.cueDeflect.x * tail, pv.ghost.y + pv.cueDeflect.y * tail);
         ctx.stroke();
       }
-      ctx.setLineDash([]);
+      ctx.setLineDash(mode === 'long' ? [5, 4] : []);
       ctx.strokeStyle = mode === 'long' ? 'rgba(247,251,247,.98)' : 'rgba(126,224,236,.98)';
-      ctx.lineWidth = mode === 'long' ? 3.0 : 2.4;
+      ctx.lineWidth = mode === 'long' ? 2.4 : 2.4;
       ctx.shadowColor = mode === 'long' ? 'rgba(247,251,247,.55)' : 'rgba(104,210,226,.65)';
       ctx.shadowBlur = 7;
       ctx.beginPath();
@@ -8392,7 +8392,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.15.3';
+const APP_VERSION = '2.15.4';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
