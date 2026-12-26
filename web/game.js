@@ -501,7 +501,7 @@ const WASM_BOTS = {
   deepseek: { name: 'DeepSeek V4.1 Flash high cpp 2.7', factory: 'createDeepseekHighBot', modes: CPP_SUPPORTED_MODES },
   'deepseek-low': { name: 'DeepSeek V4.1 Flash low cpp 2.7', factory: 'createDeepseekLowBot', modes: CPP_SUPPORTED_MODES },
   minimax: { name: 'MiniMax M4 low cpp 2.7', factory: 'createMinimaxBot', modes: CPP_SUPPORTED_MODES },
-  qwen: { name: 'Qwen-C++ 1.0', factory: 'createQwenBot', modes: CPP_SUPPORTED_MODES },
+  qwen: { name: 'Qwen-C++ 1.0', factory: 'createQwenBot', modes: CPP_SUPPORTED_MODES, hidden: true },
   doubao: { name: 'Doubao Seed 2.1 Turbo cpp 2.7', factory: 'createDoubaoBot', modes: CPP_SUPPORTED_MODES },
   hy4: { name: 'HY4 Max cpp 2.7', factory: 'createHy4Bot', modes: CPP_SUPPORTED_MODES },
   mimo: { name: 'MiMo V2.6 Flash low cpp 2.7', factory: 'createMimoBot', modes: CPP_SUPPORTED_MODES },
@@ -511,7 +511,7 @@ const WASM_BOTS = {
   'gpt-astra-new': { name: 'GPT-6.3 Astra new low cpp 2.7', factory: 'createGptAstraNewBot', modes: CPP_SUPPORTED_MODES, hidden: true },
   'freeball-minimax': { name: 'MiniMax M3.1-C++ 自由球', factory: 'createFreeballMinimaxBot', modes: CPP_SUPPORTED_MODES, hidden: true },
   'doubao-2.2': { name: 'Doubao Seed 2.2 Turbo high cpp 2.7', factory: 'createDoubao22Bot', modes: CPP_SUPPORTED_MODES },
-  'doubao-code': { name: 'Doubao SeedCode high cpp 2.7', factory: 'createDoubaoCodeBot', modes: CPP_SUPPORTED_MODES },
+  'doubao-code': { name: 'Doubao SeedCode high cpp 2.7', factory: 'createDoubaoCodeBot', modes: CPP_SUPPORTED_MODES, hidden: true },
   'gpt6-luna': { name: 'GPT6 Luna medium cpp 2.7', factory: 'createGpt6LunaBot', modes: CPP_SUPPORTED_MODES },
   'gemini4': { name: 'Gemini 4 Hydrogen low cpp 2.7', factory: 'createGemini4Bot', modes: CPP_SUPPORTED_MODES },
   'kimi': { name: 'Kimi K3.2 Flash high cpp 2.7', factory: 'createKimiBot', modes: CPP_SUPPORTED_MODES },
@@ -3479,7 +3479,7 @@ async function runCppShotTool(algo, cands, feedback, sandbox) {
 }
 
 // GPT6.3 旧版为主，旧版报错/非法时抓新版兜底一次
-const WASM_BOT_FALLBACK = { 'gpt-astra': 'gpt-astra-new', 'claude55': 'claude55-relay' };
+const WASM_BOT_FALLBACK = { 'gpt-astra': 'gpt-astra-new', 'claude55': 'claude55-relay', 'doubao-code-new': 'doubao-code' };
 async function askWasmBotWithSandbox(cands, kind) {
   try {
     return await askWasmBotWithSandboxInner(cands, kind);
