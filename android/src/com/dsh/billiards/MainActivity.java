@@ -420,6 +420,18 @@ public class MainActivity extends Activity {
 
     class Bridge {
         @JavascriptInterface
+        public void openExternal(String url) {
+            try {
+                Uri u = Uri.parse(url == null ? "" : url);
+                String scheme = u.getScheme() == null ? "" : u.getScheme();
+                if (!scheme.equals("https") && !scheme.equals("http")) return;
+                runOnUiThread(() -> {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) {}
+                });
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
         public void httpPost(String id, String url, String headers, String body) {
             io.execute(() -> {
                 int status = -1;
