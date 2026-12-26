@@ -143,7 +143,7 @@
           <button type="button" class="seat-type-btn" id="seat0TypeBtn" aria-label="玩家1类型">玩家</button>
           <select id="seat0Type" class="seat-native" aria-label="玩家1类型" hidden></select>
           <select id="seat0Difficulty" class="seat-diff" aria-label="玩家1难度">
-            <option value="easy">休闲</option><option value="normal">标准</option><option value="middle">中档</option><option value="master">专家</option><option value="extreme">极限</option><option value="break">破限</option><option value="ultimate">究极</option>
+            <option value="easy">休闲</option><option value="normal" selected>标准</option><option value="middle">中档</option><option value="master">专家</option><option value="extreme">极限</option><option value="break">破限</option><option value="ultimate">究极</option>
           </select>
           <select id="seat0Think" class="seat-think" aria-label="玩家1思考深度（API参数）" title="思考深度（API参数）"></select>
         </div>
@@ -152,7 +152,7 @@
           <button type="button" class="seat-type-btn" id="seat1TypeBtn" aria-label="玩家2类型">本地算法</button>
           <select id="seat1Type" class="seat-native" aria-label="玩家2类型" hidden></select>
           <select id="seat1Difficulty" class="seat-diff" aria-label="玩家2难度">
-            <option value="easy">休闲</option><option value="normal">标准</option><option value="middle">中档</option><option value="master">专家</option><option value="extreme">极限</option><option value="break">破限</option><option value="ultimate">究极</option>
+            <option value="easy">休闲</option><option value="normal" selected>标准</option><option value="middle">中档</option><option value="master">专家</option><option value="extreme">极限</option><option value="break">破限</option><option value="ultimate">究极</option>
           </select>
           <select id="seat1Think" class="seat-think" aria-label="玩家2思考深度（API参数）" title="思考深度（API参数）"></select>
         </div>
@@ -226,7 +226,7 @@
         <h3>对局</h3>
         <div class="field-row">
           <label class="field"><span>AI 难度</span>
-            <select id="setDifficulty"><option value="easy">休闲</option><option value="normal">标准</option><option value="middle">中档</option><option value="master">大师</option><option value="extreme">极限</option><option value="break">破限</option><option value="ultimate">究极</option></select>
+            <select id="setDifficulty"><option value="easy">休闲</option><option value="normal" selected>标准</option><option value="middle">中档</option><option value="master">大师</option><option value="extreme">极限</option><option value="break">破限</option><option value="ultimate">究极</option></select>
           </label>
           <div class="field switches">
             <span>辅助</span>
@@ -234,6 +234,9 @@
             <label class="switch"><input type="checkbox" id="setSound"><i></i><em>音效</em></label>
             <label class="switch"><input type="checkbox" id="setFreeBallLocal"><i></i><em>自由球本地</em></label>
           </div>
+        </div>
+        <div class="field-row">
+          <label class="field"><span>辅助线模式</span><select id="setAimMode"><option value="short">更短</option><option value="normal" selected>标准</option><option value="long">更长</option><option value="pocket">对标</option></select></label>
         </div>
         <div class="field-row">
           <label class="field"><span>单机沙箱</span><select id="setSandboxEnabled"><option value="1">开启</option><option value="0">关闭</option></select></label>
@@ -288,7 +291,7 @@
         <h3>关于</h3>
         <div class="about-row">
           <span>一杆清台</span>
-          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v2.12.3</button>
+          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v2.13.0</button>
           <span id="devState">开发者模式未开启</span>
         </div>
         <button type="button" id="devOpenTerm" class="ghost dev-open" hidden>打开 $shell</button>
@@ -318,7 +321,7 @@
       <h3>斯诺克</h3>
       <p>红球 1 分，黄 2、绿 3、咖啡 4、蓝 5、粉 6、黑 7。红球与彩球交替击打；还有红球时彩球入袋会重摆。红球清完后按分值从低到高打彩球。犯规会送给对手至少 4 分。</p>
       <h3>操作</h3>
-      <p>在桌面上拖动瞄准。右侧竖杆：向下滑动蓄力，松手击球，滑动越长力度越大。杆上方的旋钮上下滑动可微调角度，↺ 归零。力度完全由下滑距离决定，不显示数字；AI 回合、球滚动或自由球未摆放时球杆区会禁用。犯规后获得自由球，拖动白球到合法位置即可。开启辅助线会显示假想球、目标球去向、白球撞击后约 3cm 的青色偏转参考线，以及库边反射。斯诺克中当前可打的球会有金色标记。</p>
+      <p>在桌面上拖动瞄准。右侧竖杆：向下滑动蓄力，松手击球，滑动越长力度越大。杆上方的旋钮上下滑动可微调角度，↺ 归零。力度完全由下滑距离决定，不显示数字；AI 回合、球滚动或自由球未摆放时球杆区会禁用。犯规后获得自由球，拖动白球到合法位置即可。开启辅助线会显示假想球、目标球去向、白球撞击后约 3cm 的青色偏转参考线，以及库边反射。辅助线模式可选更短（球台宽度 1/8）、标准、更长（白球两次库边反射）、对标（目标球中心指向最近袋口；与进洞方向偏差 0.2° 内自动吸附）。斯诺克中当前可打的球会有金色标记。</p>
       <h3>局域网联机</h3>
       <p>同一 Wi-Fi 下，一方“开服”后把屏幕上的 IP:端口 告诉另一方，另一方“加入”。房主先手，双方各自在手机上看到同一张球桌；房主负责物理与规则判定。</p>
       <h3>对手</h3>
