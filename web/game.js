@@ -8342,7 +8342,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.9.1';
+const APP_VERSION = '2.13.6';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -9464,7 +9464,7 @@ function cppVendorSectionHtml(cur) {
       ? seatPickerItemHtml({ value: 'custom', name: '自定义', sub: 'cpp/so/wasm' }, cur)
       : `<div class="seat-type-item custom-section-head"><img class="seat-avatar" src="avatars/local.png" alt=""><span>自定义</span><small>cpp/so/wasm</small></div>`;
     const builtinRow = seatPickerItemHtml({ value: 'local', name: '内置算法', sub: '' }, cur);
-    const hint = `<div class="seat-import-hint"><span class="seat-avatar text">??</span><span>算法不够？点击下方导入你自己的模型</span></div>`;
+    const hint = `<div class="seat-import-hint"><span class="seat-avatar text">AI</span><span>算法不够？点击下方导入你自己的模型</span></div>`;
     const buttons = `<div class="seat-import-actions">
       <button type="button" class="seat-import-btn" data-import="cpp"><span class="import-plus">+</span>导入 cpp</button>
       <button type="button" class="seat-import-btn" data-import="wasm"><span class="import-plus">+</span>导入 wasm</button>
@@ -9954,9 +9954,42 @@ function deleteAiProfile() {
   saveSettings();
 }
 
+const CPP_COMPILER = {
+  name: 'CppPlaygroundSelfHosted',
+  compiler: 'Clang 23.1.1',
+  standards: 'C++17 / C++23 / C++26',
+  sizeNote: '预估大小 47MB',
+  github: 'https://github.com/simfeo/CppPlaygroundSelfHosted/releases/download/v1.4.1/cpp-playground-v1.4.1.zip',
+  mirror: 'https://ghproxy.homeboyc.cn/https://github.com/simfeo/CppPlaygroundSelfHosted/releases/download/v1.4.1/cpp-playground-v1.4.1.zip',
+};
+
+function openExternalLink(url) {
+  try {
+    if (window.Android && typeof window.Android.openExternal === 'function') {
+      window.Android.openExternal(url);
+      return;
+    }
+  } catch (e) { /* fall through */ }
+  try { window.open(url, '_blank', 'noopener'); } catch (e) { /* ignore */ }
+}
+
+function showCppCompilerPrompt() {
+  const info = $('#cppCompilerInfo');
+  if (info) info.textContent = `${CPP_COMPILER.name} · ${CPP_COMPILER.compiler}（支持 ${CPP_COMPILER.standards}）`;
+  openModal('cppCompilerModal');
+}
+
+function bindCppCompilerModal() {
+  const gh = $('#cppDownloadGithub');
+  const mirror = $('#cppDownloadMirror');
+  if (gh) gh.addEventListener('click', () => openExternalLink(CPP_COMPILER.github));
+  if (mirror) mirror.addEventListener('click', () => openExternalLink(CPP_COMPILER.mirror));
+}
+
 async function importCustomAlgorithm(format) {
   if (!window.Android) { showToast('自定义算法仅在 APK 内可用', true); return; }
   if (format === 'so') { await pickCustomAlgo(); return; }
+  if (format === 'cpp') { showCppCompilerPrompt(); return; }
   if (!window.Android || typeof window.Android.pickOpenFile !== 'function') {
     showToast('文件选择接口不可用', true); return;
   }
@@ -10242,6 +10275,7 @@ function bindEvents() {
     withFormConfig(testApiConnection);
   });
   $('#customAlgoPick').addEventListener('click', pickCustomAlgo);
+  bindCppCompilerModal();
   const addPriceRow = () => {
     const host = $('#priceRows');
     if (host) host.insertAdjacentHTML('beforeend', priceRowHtml({ currency: S.priceCurrency || 'CNY' }));
