@@ -3266,8 +3266,8 @@ const NATIVE_CPP_FREEFALL = {
 const CPP_FREEFALL_TIERS = [
   ['gpt6-luna', 'gpt61', 'qwen4', 'gpt62sol', 'minimax31', 'hy41'],
   ['gemini4', 'kimi', 'ernie55', 'workbuddy-max', 'minimax27'],
-  ['1214', 'qwen38', 'seedcode', 'deepseek-v4pro'],
-  ['doubao-2.2', '1017', 'grok47', 'qwen37', 'kimi-k2.5', 'qwen-long'],
+  ['1214', 'qwen38', 'seedcode'],
+  ['doubao-2.2', '1017', 'grok47', 'qwen37'],
 ];
 const CPP_FREEFALL_FINAL = ['gpt61', 'gpt6-luna'];
 const CPP_FREEFALL_TIER_BY_DIFFICULTY = {
@@ -8392,7 +8392,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.15.2';
+const APP_VERSION = '2.15.3';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
