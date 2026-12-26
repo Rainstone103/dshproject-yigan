@@ -3251,6 +3251,9 @@ const NATIVE_CPP_FREEFALL = {
   qwen37: { kind: 'qwen37', label: 'Qwen3.7 Flash' },
   'workbuddy-max': { kind: 'workbuddy-max', label: 'WorkbuddyGlobal AutoMax' },
   'doubao-code-new': { kind: 'doubao-code-new', label: 'Doubao SeedCode 2.7 new' },
+  'deepseek-v4pro': { kind: 'deepseek-v4pro', label: 'DeepSeek V4 Pro' },
+  'kimi-k2.5': { kind: 'kimi-k2.5', label: 'Kimi K2.5' },
+  'qwen-long': { kind: 'qwen-long', label: 'Qwen Long' },
 };
 const CPP_FREEFALL_TIERS = [
   ['gpt6-luna', 'gpt61', 'qwen4', 'gpt62sol', 'minimax31', 'hy41'],
@@ -3283,6 +3286,9 @@ const NATIVE_CPP_FREEFALL_BY_SEAT = {
   qwen37: 'qwen37',
   'workbuddy-max': 'workbuddy-max',
   'doubao-code-new': 'doubao-code-new',
+  'deepseek-v4pro': 'deepseek-v4pro',
+  'kimi-k2.5': 'kimi-k2.5',
+  'qwen-long': 'qwen-long',
 };
 
 function cppNativeFreefallState(cands, feedback, sandbox) {
@@ -8350,7 +8356,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.14.1';
+const APP_VERSION = '2.14.2';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
