@@ -299,7 +299,7 @@ function avatarTextForSeat(seat) {
   return 'AI';
 }
 function avatarForValue(value) {
-  if (value === 'local') return 'avatars/local.png';
+  if (value === 'local' || value === 'custom') return 'avatars/local.png';
   if (String(value).startsWith('bot-')) return avatarForSeat({ type: value });
   if (String(value).startsWith('ai:')) return avatarForSeat({ type: 'ai', aiId: String(value).slice(3) });
   return '';
@@ -533,6 +533,7 @@ const WASM_BOTS = {
   'workbuddy-max': { name: 'WorkbuddyGlobal AutoMax cpp 2.7（半成品）', factory: 'createWorkbuddyMaxBot', modes: CPP_SUPPORTED_MODES },
 };
 const CPP_VENDORS = [
+  { id: 'builtin', name: '内置', sub: 'local', avatar: 'avatars/local.png' },
   { id: 'deepseek', name: '深度求索', sub: 'deepseek', avatar: 'avatars/deepseek.png', bots: ['deepseek', 'deepseek-low'] },
   { id: 'qwen', name: '阿里云', sub: 'qwen', avatar: 'avatars/qwen-large.png', bots: ['qwen4', 'qwen38', 'qwen37', 'qwen'] },
   { id: 'moonshot', name: '月之暗面', sub: 'kimi', avatar: 'avatars/kimi.png', bots: ['kimi'] },
@@ -550,7 +551,7 @@ const CPP_VENDORS = [
   { id: 'muse', name: 'Meta', sub: 'muse', avatar: 'avatars/muse.png', bots: ['muse13'] },
 ];
 const CPP_VENDOR_BY_BOT = {};
-for (const v of CPP_VENDORS) for (const k of v.bots) CPP_VENDOR_BY_BOT[k] = v.id;
+for (const v of CPP_VENDORS) for (const k of (v.bots || [])) CPP_VENDOR_BY_BOT[k] = v.id;
 
 const BOT_MODULES = {};
 
@@ -9432,6 +9433,7 @@ function seatThinkOptions() {
 
 let SEAT_TYPE_PICK_INDEX = 0;
 let SEAT_VENDOR_ACTIVE = 'deepseek';
+let SEAT_VENDOR_SCROLL = 0;
 
 function updateSeatTypeButton(index) {
   const sel = $('#seat' + index + 'Type');
@@ -9456,10 +9458,25 @@ function seatPickerGroupHtml(group, cur) {
 function cppVendorSectionHtml(cur) {
   let vendor = CPP_VENDORS.find((v) => v.id === SEAT_VENDOR_ACTIVE) || CPP_VENDORS[0];
   const tabs = CPP_VENDORS.map((v) => `<button type="button" class="vendor-tab${v.id === vendor.id ? ' active' : ''}" data-vendor="${esc(v.id)}" role="tab" aria-selected="${v.id === vendor.id}"><img class="vendor-avatar" src="${esc(v.avatar)}" alt=""><span class="vendor-name">${esc(v.name)}</span><span class="vendor-sub">${esc(v.sub)}</span></button>`).join('');
-  const items = vendor.bots
-    .filter((k) => WASM_BOTS[k] && !WASM_BOTS[k].hidden)
-    .map((k) => ({ value: 'bot-' + k, name: WASM_BOTS[k].name, sub: '' }))
-    .map((it) => seatPickerItemHtml(it, cur)).join('');
+  let items;
+  if (vendor.id === 'builtin') {
+    const customHead = S.customAlgoLoaded
+      ? seatPickerItemHtml({ value: 'custom', name: '自定义', sub: 'cpp/so/wasm' }, cur)
+      : `<div class="seat-type-item custom-section-head"><img class="seat-avatar" src="avatars/local.png" alt=""><span>自定义</span><small>cpp/so/wasm</small></div>`;
+    const builtinRow = seatPickerItemHtml({ value: 'local', name: '内置算法', sub: '' }, cur);
+    const hint = `<div class="seat-import-hint"><span class="seat-avatar text">??</span><span>算法不够？点击下方导入你自己的模型</span></div>`;
+    const buttons = `<div class="seat-import-actions">
+      <button type="button" class="seat-import-btn" data-import="cpp"><span class="import-plus">+</span>导入 cpp</button>
+      <button type="button" class="seat-import-btn" data-import="wasm"><span class="import-plus">+</span>导入 wasm</button>
+      <button type="button" class="seat-import-btn" data-import="so"><span class="import-plus">+</span>导入 .so</button>
+    </div>`;
+    items = customHead + builtinRow + hint + buttons;
+  } else {
+    items = vendor.bots
+      .filter((k) => WASM_BOTS[k] && !WASM_BOTS[k].hidden)
+      .map((k) => ({ value: 'bot-' + k, name: WASM_BOTS[k].name, sub: '' }))
+      .map((it) => seatPickerItemHtml(it, cur)).join('');
+  }
   return `<div class="seat-type-group cpp-vendor-group">
     <div class="seat-type-head">C++ 模型</div>
     <div class="vendor-tabs" role="tablist" aria-label="C++ 厂商">${tabs}</div>
@@ -9480,15 +9497,6 @@ function seatPickerGroups(index) {
   }
   groups.push({ title: '玩家', items: players.map(([v, n]) => ({ value: v, name: n, sub: v === 'human' ? '人类玩家' : '' })) });
 
-  const tools = [
-    { value: 'local', name: '本地模型', sub: '内置本地算法' },
-    { value: '__more__', name: '敬请期待更多内置算法', sub: '', disabled: true },
-    { value: '__compile__', name: '编译 C++ >>>', sub: '载入 .so' },
-  ];
-  const moreIndex = tools.findIndex((x) => x.value === '__more__');
-  if (S.customAlgoLoaded) tools.splice(moreIndex < 0 ? tools.length : moreIndex, 0, { value: 'custom', name: '外部 C++ .so', sub: S.customAlgoName || '已载入' });
-  groups.push({ title: '本地 / 工具', items: tools });
-
   const llms = (S.aiProfiles || []).map((p) => ({ value: 'ai:' + p.id, name: p.name || p.id, sub: 'LLM 模型' }));
   groups.push({ title: 'LLM 模型', items: llms });
   return groups;
@@ -9498,16 +9506,28 @@ function renderSeatTypeList(index) {
   const list = $('#seatTypeList');
   if (!list) return;
   const cur = $('#seat' + index + 'Type').value;
+  const oldTabs = list.querySelector('.vendor-tabs');
+  if (oldTabs) SEAT_VENDOR_SCROLL = oldTabs.scrollLeft;
   const groups = seatPickerGroups(index);
   list.innerHTML = seatPickerGroupHtml(groups[0], cur)
-    + seatPickerGroupHtml(groups[1], cur)
     + cppVendorSectionHtml(cur)
-    + groups.slice(2).map((group) => seatPickerGroupHtml(group, cur)).join('');
+    + groups.slice(1).map((group) => seatPickerGroupHtml(group, cur)).join('');
+  const tabsEl = list.querySelector('.vendor-tabs');
+  if (tabsEl) {
+    tabsEl.scrollLeft = SEAT_VENDOR_SCROLL;
+    tabsEl.addEventListener('scroll', () => { SEAT_VENDOR_SCROLL = tabsEl.scrollLeft; }, { passive: true });
+  }
   list.onclick = (ev) => {
     const tab = ev.target.closest('[data-vendor]');
     if (tab) {
       SEAT_VENDOR_ACTIVE = tab.dataset.vendor;
       renderSeatTypeList(index);
+      return;
+    }
+    const imp = ev.target.closest('[data-import]');
+    if (imp) {
+      closeModal('seatTypeModal');
+      importCustomAlgorithm(imp.dataset.import);
       return;
     }
     const b = ev.target.closest('[data-seat-value]');
@@ -9547,8 +9567,19 @@ function openSeatTypePicker(index) {
   if (String(cur).startsWith('bot-')) {
     const vid = CPP_VENDOR_BY_BOT[String(cur).slice(4)];
     if (vid) SEAT_VENDOR_ACTIVE = vid;
+  } else if (cur === 'local' || cur === 'custom') {
+    SEAT_VENDOR_ACTIVE = 'builtin';
   }
   renderSeatTypeList(index);
+  const tabsEl = $('#seatTypeList .vendor-tabs');
+  const activeTab = tabsEl && tabsEl.querySelector('.vendor-tab.active');
+  if (tabsEl && activeTab) {
+    const tr = tabsEl.getBoundingClientRect(), ar = activeTab.getBoundingClientRect();
+    if (ar.left < tr.left || ar.right > tr.right) {
+      tabsEl.scrollLeft = Math.max(0, tabsEl.scrollLeft + ar.left - tr.left - 12);
+      SEAT_VENDOR_SCROLL = tabsEl.scrollLeft;
+    }
+  }
   openModal('seatTypeModal');
 }
 
@@ -9921,6 +9952,17 @@ function deleteAiProfile() {
   renderSeatSelectors();
   updateSeatNote();
   saveSettings();
+}
+
+async function importCustomAlgorithm(format) {
+  if (!window.Android) { showToast('自定义算法仅在 APK 内可用', true); return; }
+  if (format === 'so') { await pickCustomAlgo(); return; }
+  if (!window.Android || typeof window.Android.pickOpenFile !== 'function') {
+    showToast('文件选择接口不可用', true); return;
+  }
+  const file = await pickOpenFile('*/*');
+  if (!file.ok) { if (file.error !== 'canceled') showToast('读取失败：' + (file.error || ''), true); return; }
+  showToast(format === 'cpp' ? '已选择 C++ 源文件；当前设备需要先编译为 .so/.wasm 才能运行' : '已选择 wasm 文件；当前版本尚需配套运行胶水，先记录文件', true);
 }
 
 async function pickCustomAlgo() {
