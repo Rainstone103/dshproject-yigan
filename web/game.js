@@ -5427,8 +5427,8 @@ function drawAim(now) {
   if (!cue || !cue.active) return;
   const angle = aiPlan ? G.aimAngle : G.aimAngle;
   const mode = S.aimMode || 'normal';
-  const objectLine = mode === 'long' ? 'rgba(132,236,160,' : 'rgba(227,193,115,';
-  const secondObjectLine = 'rgba(86,160,255,';
+  const objectLine = mode === 'long' ? 'rgba(86,160,255,' : 'rgba(227,193,115,';
+  const secondObjectLine = 'rgba(132,236,160,';
   const cueRouteLine = mode === 'long' ? 'rgba(247,251,247,' : 'rgba(126,224,236,';
   const pv = aimPreview(angle, mode);
   if (!pv) return;
@@ -8381,7 +8381,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.14.8';
+const APP_VERSION = '2.14.9';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
