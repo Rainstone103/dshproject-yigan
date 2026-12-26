@@ -5270,7 +5270,8 @@ function aimPreviewLong(angle) {
   const aimSpeed = 230 + G.power * 1270;
   let x = cue.x, y = cue.y, dx = Math.cos(angle), dy = Math.sin(angle);
   const segments = [];
-  for (let bounce = 0; bounce <= 2; bounce++) {
+  let preBounces = 0;
+  while (true) {
     let bestT = Infinity, hit = null;
     for (const b of G.balls) {
       if (!b.active || b.id === 0) continue;
@@ -5294,7 +5295,7 @@ function aimPreviewLong(angle) {
     if (pocket && pocketT < bestT && pocketT < wall.t) {
       const ex = x + dx * pocketT, ey = y + dy * pocketT;
       segments.push({ x1: x, y1: y, x2: ex, y2: ey });
-      return { cue, dx, dy, segments, ghost: null, hit: null, pocket, end: { x: ex, y: ey }, bounce: null };
+      return { cue, dx, dy, segments, ghost: null, hit: null, pocket, end: { x: ex, y: ey }, bounce: null, preBounces };
     }
     if (hit && bestT < wall.t) {
       const gx = x + dx * bestT, gy = y + dy * bestT;
@@ -5304,19 +5305,23 @@ function aimPreviewLong(angle) {
       const tl = Math.hypot(tx, ty);
       const cueDeflect = tl > 0.045 ? { x: tx / tl, y: ty / tl } : null;
       segments.push({ x1: x, y1: y, x2: gx, y2: gy });
-      return { cue, dx, dy, segments, ghost: { x: gx, y: gy }, hit, objDir, cueDeflect, end: { x: gx, y: gy }, bounce: null };
+      return { cue, dx, dy, segments, ghost: { x: gx, y: gy }, hit, objDir, cueDeflect, end: { x: gx, y: gy }, bounce: null, preBounces };
     }
     const ex = x + dx * wall.t, ey = y + dy * wall.t;
     segments.push({ x1: x, y1: y, x2: ex, y2: ey });
-    if (bounce >= 2) {
-      return { cue, dx, dy, segments, ghost: null, hit: null, pocket: null, end: { x: ex, y: ey }, bounce: null };
+    preBounces++;
+    const ndx = wall.axis === 'x' ? -dx : dx;
+    const ndy = wall.axis === 'y' ? -dy : dy;
+    if (preBounces >= 2) {
+      // Second bounce with no object ball: add the 1/8 table-width extension.
+      const tail = TABLE.w / 8;
+      segments.push({ x1: ex, y1: ey, x2: ex + ndx * tail, y2: ey + ndy * tail, preTailFlag: true });
+      return { cue, dx, dy, segments, ghost: null, hit: null, pocket: null, end: { x: ex, y: ey }, bounce: null, preBounces };
     }
-    if (wall.axis === 'x') dx = -dx; else dy = -dy;
+    dx = ndx; dy = ndy;
     x = ex; y = ey;
   }
-  return null;
 }
-
 function aimPreviewShort(angle) {
   const pv = aimPreviewStandard(angle);
   if (!pv) return null;
@@ -5516,9 +5521,19 @@ function drawAim(now) {
       const gx = pv.ghost.x + pv.cueDeflect.x * guide;
       const gy = pv.ghost.y + pv.cueDeflect.y * guide;
       if (mode === 'long') {
-        // The first object-ball hit already counts as bounce 1; allow one more collision.
-        const route = traceCueRoute(pv.ghost, pv.cueDeflect, 1, pv.hit.id);
-        if (route && route.segments.length) {
+        // First object hit counts as collision 1; pre-hit rails also consume the shared budget of 2.
+        const remaining = Math.max(0, 1 - (pv.preBounces || 0));
+        const route = remaining > 0 ? traceCueRoute(pv.ghost, pv.cueDeflect, remaining, pv.hit.id) : null;
+        if (remaining === 0) {
+          const tail = TABLE.w / 8;
+          ctx.setLineDash([3, 5]);
+          ctx.strokeStyle = redCue + '0.9)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(pv.ghost.x, pv.ghost.y);
+          ctx.lineTo(pv.ghost.x + pv.cueDeflect.x * tail, pv.ghost.y + pv.cueDeflect.y * tail);
+          ctx.stroke();
+        } else if (route && route.segments.length) {
           ctx.setLineDash([3, 5]);
           ctx.lineWidth = mode === 'long' ? 1.8 : 1.3;
           for (const seg of route.segments) {
@@ -8427,7 +8442,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.15.10';
+const APP_VERSION = '2.15.11';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
