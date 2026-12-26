@@ -216,7 +216,7 @@ function avatarForProvider(provider, model, name) {
   if (text.includes('minimax')) return 'avatars/minimax.png';
   if (text.includes('doubao') || text.includes('豆包') || text.includes('seed')) return 'avatars/doubao.png';
   if (text.includes('ernie') || text.includes('wenxin') || text.includes('文心')) return 'avatars/ernie.png';
-  if (text.includes('hunyuan') || text.includes('混元')) return 'avatars/hunyuan.png';
+  if (text.includes('workbuddy') || text.includes('hunyuan') || text.includes('混元')) return 'avatars/hunyuan.png';
   if (text.includes('muse')) return 'avatars/muse.png';
   if (text.includes('mimo')) return 'avatars/mimo.png';
   if (text.includes('stepfun') || text.includes('阶跃')) return 'avatars/stepfun.png';
@@ -240,6 +240,9 @@ function avatarForSeat(seat) {
   if (seat.type === 'bot-gpt62sol') return 'avatars/gpt.png';
   if (seat.type === 'bot-kimi') return 'avatars/kimi.png';
   if (seat.type === 'bot-qwen4') return 'avatars/qwen-large.png';
+  if (seat.type === 'bot-qwen37' || seat.type === 'bot-qwen38') return 'avatars/qwen.png';
+  if (seat.type === 'bot-grok47') return 'avatars/grok.png';
+  if (seat.type === 'bot-workbuddy-fast' || seat.type === 'bot-workbuddy-max') return 'avatars/hunyuan.png';
   if (seat.type === 'bot-doubao-2.2' || seat.type === 'bot-doubao-code' || seat.type === 'bot-doubao-code-new') return 'avatars/doubao.png';
   if (seat.type === 'bot-claude55' || seat.type === 'bot-claude55-relay') return 'avatars/claude.png';
   if (seat.type === 'bot-minimax27') return 'avatars/minimax.png';
@@ -267,6 +270,11 @@ function avatarTextForSeat(seat) {
   if (seat.type === 'bot-gemini4') return 'GM';
   if (seat.type === 'bot-gemini4-helium') return 'GH';
   if (seat.type === 'bot-gemini4-neon') return 'GN';
+  if (seat.type === 'bot-grok47') return 'G47';
+  if (seat.type === 'bot-qwen37') return 'Q37';
+  if (seat.type === 'bot-qwen38') return 'Q38';
+  if (seat.type === 'bot-workbuddy-fast') return 'WF';
+  if (seat.type === 'bot-workbuddy-max') return 'WM';
   if (seat.type === 'bot-gpt62sol') return 'G2';
   if (seat.type === 'bot-hy41') return 'H4';
   if (seat.type === 'bot-ernie55') return 'BE';
@@ -516,6 +524,11 @@ const WASM_BOTS = {
   'gemini4-helium': { name: 'Gemini 4 Helium-C++ 2.7', factory: 'createGemini4HeliumBot', modes: CPP_SUPPORTED_MODES },
   'gemini4-neon': { name: 'Gemini 4 Neon-C++ 2.7', factory: 'createGemini4NeonBot', modes: CPP_SUPPORTED_MODES },
   'hy41': { name: 'HY4.1 High-C++ 2.7', factory: 'createHy41Bot', modes: CPP_SUPPORTED_MODES },
+  'grok47': { name: 'Grok 4.7-C++ 2.7', factory: 'createGrok47Bot', modes: CPP_SUPPORTED_MODES },
+  'qwen37': { name: 'Qwen3.7 Flash-C++ 2.7', factory: 'createQwen37Bot', modes: CPP_SUPPORTED_MODES },
+  'qwen38': { name: 'Qwen3.8 Flash-C++ 2.7 high', factory: 'createQwen38Bot', modes: CPP_SUPPORTED_MODES },
+  'workbuddy-fast': { name: 'WorkbuddyGlobal AutoFast-C++ 2.7', factory: 'createWorkbuddyFastBot', modes: CPP_SUPPORTED_MODES },
+  'workbuddy-max': { name: 'WorkbuddyGlobal AutoMax-C++ 2.7（半成品）', factory: 'createWorkbuddyMaxBot', modes: CPP_SUPPORTED_MODES },
 };
 const BOT_MODULES = {};
 
