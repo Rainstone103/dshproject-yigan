@@ -242,72 +242,103 @@ const AVATAR_BY_PROVIDER = {
 };
 
 function avatarForProvider(provider, model, name) {
-  const key = String(provider || '').toLowerCase();
-  if (AVATAR_BY_PROVIDER[key]) return AVATAR_BY_PROVIDER[key];
-  const text = (String(model || '') + ' ' + String(name || '')).toLowerCase();
-  if (text.includes('deepseek')) return 'avatars/deepseek.webp';
-  if (text.includes('qwen') || text.includes('千问') || text.includes('通义')) return 'avatars/qwen.webp';
-  if (text.includes('gpt') || text.includes('openai')) return 'avatars/gpt.webp';
-  if (text.includes('claude')) return 'avatars/claude.webp';
-  if (text.includes('gemini')) return 'avatars/gemini.webp';
-  if (text.includes('glm') || text.includes('智谱')) return 'avatars/glm.webp';
-  if (text.includes('kimi') || text.includes('moonshot')) return 'avatars/kimi.webp';
-  if (text.includes('grok')) return 'avatars/grok.webp';
-  if (text.includes('minimax')) return 'avatars/minimax.webp';
-  if (text.includes('doubao') || text.includes('豆包')) return 'avatars/doubao.webp';
-  if (text.includes('mimo')) return 'avatars/mimo.webp';
-  if (text.includes('stepfun') || text.includes('阶跃')) return 'avatars/stepfun.webp';
-  return '';
+const key = String(provider || '').toLowerCase();
+const text = (String(model || '') + ' ' + String(name || '')).toLowerCase();
+if (key === 'claude' || key === 'anthropic') return /haiku/.test(text) ? 'avatars/claude.webp' : 'avatars/claude-large.webp';
+if (key === 'qwen' || key === 'dashscope' || key === 'aliyun') return /qwen4|千问4/.test(text) ? 'avatars/qwen-large.webp' : 'avatars/qwen.webp';
+if (key === 'baidu' || key === 'wenxin') return 'avatars/ernie.webp';
+if (key === 'hunyuan' || key === 'tencent') return 'avatars/hunyuan.webp';
+if (key === 'muse') return 'avatars/muse.webp';
+if (AVATAR_BY_PROVIDER[key]) return AVATAR_BY_PROVIDER[key];
+if (text.includes('deepseek')) return 'avatars/deepseek.webp';
+if (text.includes('qwen4') || text.includes('千问4')) return 'avatars/qwen-large.webp';
+if (text.includes('qwen') || text.includes('千问') || text.includes('通义')) return 'avatars/qwen.webp';
+if (text.includes('gpt') || text.includes('openai')) return 'avatars/gpt.webp';
+if (text.includes('claude')) return /haiku/.test(text) ? 'avatars/claude.webp' : 'avatars/claude-large.webp';
+if (text.includes('gemini')) return 'avatars/gemini.webp';
+if (text.includes('glm') || text.includes('智谱')) return 'avatars/glm.webp';
+if (text.includes('kimi') || text.includes('moonshot')) return 'avatars/kimi.webp';
+if (text.includes('grok')) return 'avatars/grok.webp';
+if (text.includes('minimax')) return 'avatars/minimax.webp';
+if (text.includes('doubao') || text.includes('豆包') || text.includes('seed')) return 'avatars/doubao.webp';
+if (text.includes('ernie') || text.includes('wenxin') || text.includes('文心')) return 'avatars/ernie.webp';
+if (text.includes('workbuddy') || text.includes('hunyuan') || text.includes('混元')) return 'avatars/hunyuan.webp';
+if (text.includes('muse')) return 'avatars/muse.webp';
+if (text.includes('mimo')) return 'avatars/mimo.webp';
+if (text.includes('stepfun') || text.includes('阶跃')) return 'avatars/stepfun.webp';
+return '';
 }
 function avatarForSeat(seat) {
-  if (!seat) return '';
-  if (seat.type === 'local') return 'avatars/local.webp';
-  if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low') return 'avatars/deepseek.webp';
-  if (seat.type === 'bot-qwen') return 'avatars/qwen.webp';
-  if (seat.type === 'bot-minimax') return 'avatars/minimax.webp';
-  if (seat.type === 'bot-doubao') return 'avatars/doubao.webp';
-  if (seat.type === 'bot-mimo') return 'avatars/mimo.webp';
-  if (seat.type === 'bot-step5') return 'avatars/stepfun.webp';
-  if (seat.type === 'bot-glm') return 'avatars/glm.webp';
-  if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new' || seat.type === 'bot-gpt6-luna') return 'avatars/gpt.webp';
-  if (seat.type === 'bot-gemini4') return 'avatars/gemini.webp';
-  if (seat.type === 'bot-kimi') return 'avatars/kimi.webp';
-  if (seat.type === 'bot-qwen4') return 'avatars/qwen.webp';
-  if (seat.type === 'bot-doubao-2.2' || seat.type === 'bot-doubao-code') return 'avatars/doubao.webp';
-  /* HY4 没有专属头像，回落到 avatarTextForSeat() 的 'HY' */
-  if (seat.type === 'ai') {
-    const p = getAiProfile(seat.aiId);
-    if (p) return avatarForProvider(p.provider, p.model, p.name);
-  }
-  return '';
+if (!seat) return '';
+if (seat.type === 'local') return 'avatars/local.webp';
+if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low') return 'avatars/deepseek.webp';
+if (seat.type === 'bot-qwen') return 'avatars/qwen.webp';
+if (seat.type === 'bot-ernie55') return 'avatars/ernie.webp';
+if (seat.type === 'bot-hy4' || seat.type === 'bot-hy41') return 'avatars/hunyuan.webp';
+if (seat.type === 'bot-muse13') return 'avatars/muse.webp';
+if (seat.type === 'bot-minimax' || seat.type === 'bot-minimax27') return 'avatars/minimax.webp';
+if (seat.type === 'bot-doubao') return 'avatars/doubao.webp';
+if (seat.type === 'bot-mimo') return 'avatars/mimo.webp';
+if (seat.type === 'bot-step5') return 'avatars/stepfun.webp';
+if (seat.type === 'bot-glm') return 'avatars/glm.webp';
+if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new' || seat.type === 'bot-gpt6-luna') return 'avatars/gpt.webp';
+if (seat.type === 'bot-gemini4' || seat.type === 'bot-gemini4-helium' || seat.type === 'bot-gemini4-neon') return 'avatars/gemini.webp';
+if (seat.type === 'bot-gpt62sol') return 'avatars/gpt.webp';
+if (seat.type === 'bot-kimi') return 'avatars/kimi.webp';
+if (seat.type === 'bot-qwen4') return 'avatars/qwen-large.webp';
+if (seat.type === 'bot-qwen37' || seat.type === 'bot-qwen38') return 'avatars/qwen.webp';
+if (seat.type === 'bot-grok47') return 'avatars/grok.webp';
+if (seat.type === 'bot-workbuddy-fast' || seat.type === 'bot-workbuddy-max') return 'avatars/hunyuan.webp';
+if (seat.type === 'bot-doubao-2.2' || seat.type === 'bot-doubao-code' || seat.type === 'bot-doubao-code-new') return 'avatars/doubao.webp';
+if (seat.type === 'bot-claude55' || seat.type === 'bot-claude55-relay') return 'avatars/claude.webp';
+if (seat.type === 'ai') {
+const p = getAiProfile(seat.aiId);
+if (p) return avatarForProvider(p.provider, p.model, p.name);
+}
+return '';
 }
 function avatarTextForSeat(seat) {
-  if (!seat) return 'AI';
-  if (seat.type === 'human') return '你';
-  if (seat.type === 'local') return 'AI';
-  if (seat.type === 'custom') return 'C++';
-  if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low') return 'DS';
-  if (seat.type === 'bot-minimax') return 'MM';
-  if (seat.type === 'bot-qwen') return 'QW';
-  if (seat.type === 'bot-mimo') return 'MI';
-  if (seat.type === 'bot-doubao') return 'DB';
-  if (seat.type === 'bot-hy4') return 'HY';
-  if (seat.type === 'bot-step5') return 'S5';
-  if (seat.type === 'bot-glm') return 'GL';
-  if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new') return 'G6';
-  if (seat.type === 'bot-gpt6-luna') return 'L6';
-  if (seat.type === 'bot-gemini4') return 'GM';
-  if (seat.type === 'bot-kimi') return 'KM';
-  if (seat.type === 'bot-qwen4') return 'Q4';
-  if (seat.type === 'bot-doubao-2.2') return 'D2';
-  if (seat.type === 'bot-doubao-code') return 'DC';
-  if (seat.type === 'ai') {
-    const p = getAiProfile(seat.aiId);
-    if (!p) return 'LLM';
-    const short = (PROVIDERS[p.provider] || {}).short;
-    return short || 'LLM';
-  }
-  return 'AI';
+if (!seat) return 'AI';
+if (seat.type === 'human') return '你';
+if (seat.type === 'local') return 'AI';
+if (seat.type === 'custom') return 'C++';
+if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low') return 'DS';
+if (seat.type === 'bot-minimax') return 'MM';
+if (seat.type === 'bot-qwen') return 'QW';
+if (seat.type === 'bot-mimo') return 'MI';
+if (seat.type === 'bot-doubao') return 'DB';
+if (seat.type === 'bot-hy4') return 'HY';
+if (seat.type === 'bot-step5') return 'S5';
+if (seat.type === 'bot-glm') return 'GL';
+if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new') return 'G6';
+if (seat.type === 'bot-gpt6-luna') return 'L6';
+if (seat.type === 'bot-gemini4') return 'GM';
+if (seat.type === 'bot-gemini4-helium') return 'GH';
+if (seat.type === 'bot-gemini4-neon') return 'GN';
+if (seat.type === 'bot-grok47') return 'G47';
+if (seat.type === 'bot-qwen37') return 'Q37';
+if (seat.type === 'bot-qwen38') return 'Q38';
+if (seat.type === 'bot-workbuddy-fast') return 'WF';
+if (seat.type === 'bot-workbuddy-max') return 'WM';
+if (seat.type === 'bot-gpt62sol') return 'G2';
+if (seat.type === 'bot-hy41') return 'H4';
+if (seat.type === 'bot-ernie55') return 'BE';
+if (seat.type === 'bot-kimi') return 'KM';
+if (seat.type === 'bot-qwen4') return 'Q4';
+if (seat.type === 'bot-doubao-2.2') return 'D2';
+if (seat.type === 'bot-doubao-code') return 'DC';
+if (seat.type === 'bot-doubao-code-new') return 'DN';
+if (seat.type === 'bot-claude55') return 'C5';
+if (seat.type === 'bot-claude55-relay') return 'CR';
+if (seat.type === 'bot-muse13') return 'MS';
+if (seat.type === 'bot-minimax27') return 'M2';
+if (seat.type === 'ai') {
+const p = getAiProfile(seat.aiId);
+if (!p) return 'LLM';
+const short = (PROVIDERS[p.provider] || {}).short;
+return short || 'LLM';
+}
+return 'AI';
 }
 function avatarForValue(value) {
   if (value === 'local') return 'avatars/local.webp';
@@ -323,7 +354,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '1.5.11.117';
+const TOY_VERSION = '1.5.11.118';
 const BASE_APK_VERSION = '1.5.11';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -636,6 +667,21 @@ const WASM_BOTS = {
   'gemini4': { name: 'Gemini 4 Hydrogen-C++ 2.7 low', factory: 'createGemini4Bot', modes: CPP_SUPPORTED_MODES },
   'kimi': { name: 'Kimi K3.2 Flash-C++ 2.7 high', factory: 'createKimiBot', modes: CPP_SUPPORTED_MODES },
   'qwen4': { name: 'Qwen4 Max-C++ 2.7 low', factory: 'createQwen4Bot', modes: CPP_SUPPORTED_MODES },
+'claude55': { name: 'Claude Haiku 5.5-C++ 2.7', factory: 'createClaude55Bot', modes: CPP_SUPPORTED_MODES },
+'claude55-relay': { name: 'Claude Haiku 5.5 老版（中转站）-C++ 2.7', factory: 'createClaude55RelayBot', modes: CPP_SUPPORTED_MODES, hidden: true },
+'muse13': { name: 'Muse Spark 1.3-C++ 2.7', factory: 'createMuse13Bot', modes: CPP_SUPPORTED_MODES },
+'minimax27': { name: 'MiniMax M2.7-C++ 2.7', factory: 'createMinimax27Bot', modes: CPP_SUPPORTED_MODES },
+'doubao-code-new': { name: 'Doubao SeedCode 2.7 new-C++ 2.7 high', factory: 'createDoubaoCodeNewBot', modes: CPP_SUPPORTED_MODES },
+'ernie55': { name: 'Baidu Ernie 5.5 Flash Preview-C++ 2.7', factory: 'createErnie55Bot', modes: CPP_SUPPORTED_MODES },
+'gpt62sol': { name: 'GPT6.2 Sol-C++ 2.7 high', factory: 'createGpt62SolBot', modes: CPP_SUPPORTED_MODES },
+'gemini4-helium': { name: 'Gemini 4 Helium-C++ 2.7', factory: 'createGemini4HeliumBot', modes: CPP_SUPPORTED_MODES },
+'gemini4-neon': { name: 'Gemini 4 Neon-C++ 2.7', factory: 'createGemini4NeonBot', modes: CPP_SUPPORTED_MODES },
+'hy41': { name: 'HY4.1 High-C++ 2.7', factory: 'createHy41Bot', modes: CPP_SUPPORTED_MODES },
+'grok47': { name: 'Grok 4.7-C++ 2.7', factory: 'createGrok47Bot', modes: CPP_SUPPORTED_MODES },
+'qwen37': { name: 'Qwen3.7 Flash-C++ 2.7', factory: 'createQwen37Bot', modes: CPP_SUPPORTED_MODES },
+'qwen38': { name: 'Qwen3.8 Flash-C++ 2.7 high', factory: 'createQwen38Bot', modes: CPP_SUPPORTED_MODES },
+'workbuddy-fast': { name: 'WorkbuddyGlobal AutoFast-C++ 2.7', factory: 'createWorkbuddyFastBot', modes: CPP_SUPPORTED_MODES },
+'workbuddy-max': { name: 'WorkbuddyGlobal AutoMax-C++ 2.7（半成品）', factory: 'createWorkbuddyMaxBot', modes: CPP_SUPPORTED_MODES },
 };
 const BOT_MODULES = {};
 
@@ -3821,14 +3867,14 @@ async function runCppShotTool(algo, cands, feedback, sandbox) {
 }
 
 // GPT6.3 旧版为主，旧版报错/非法时抓新版兜底一次
-const WASM_BOT_FALLBACK = { 'gpt-astra': 'gpt-astra-new' };
+const WASM_BOT_FALLBACK = { 'gpt-astra': 'gpt-astra-new', 'claude55': 'claude55-relay' };
 async function askWasmBotWithSandbox(cands, kind) {
   try {
     return await askWasmBotWithSandboxInner(cands, kind);
   } catch (e) {
     const fb = WASM_BOT_FALLBACK[kind];
     if (!fb) throw e;
-    addLog('C++ 模型 ' + ((WASM_BOTS[kind] || {}).name || kind) + ' 出错，改用兜底 GPT6.3 新版：' + String(e && e.message || e).slice(0, 80), true);
+    addLog('C++ 模型 ' + ((WASM_BOTS[kind] || {}).name || kind) + ' 出错，改用兜底 ' + (((WASM_BOTS[fb] || {}).name) || fb) + '：' + String(e && e.message || e).slice(0, 80), true);
     return await askWasmBotWithSandboxInner(cands, fb);
   }
 }
@@ -8105,7 +8151,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.9.3';
+const APP_VERSION = '2.12.0';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;

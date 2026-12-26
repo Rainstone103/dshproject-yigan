@@ -121,7 +121,8 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 - C++ 引擎的斯诺克目标改为 red / color / last-color / 数字（`cppStateForModel`），修复斯诺克目标标签
 - 竖屏兜底：`.stage` 最小高度 42vh、安全区 top 上限（至少留 45% 高度给球台）、Toy 容器状态变化后延迟重推 resize
 - 内容安全：开发者终端与冰壶 `$shell` 提交前调用 `toy.checkInputSafety({ text, scene })`，仅 `passed === true` 放行；外部 AI、联机、授权码、存档密码等输入框在 Toy 版锁定
-- `APP_VERSION` → `2.9.3`；Toy 渠道版 `TOY_VERSION` → `1.5.11.117`
+- 同步 APK v2.12.0：新增 15 个 C++ 模型（Claude Haiku 5.5 / 老版中转站隐藏兜底、Muse Spark 1.3、MiniMax M2.7、Doubao SeedCode 2.7 new、Baidu Ernie 5.5 Flash Preview、GPT6.2 Sol、Gemini 4 Helium/Neon、HY4.1 High、Grok 4.7、Qwen3.7/3.8 Flash、WorkbuddyGlobal AutoFast/AutoMax）、新头像映射与 `claude55 → claude55-relay` 兜底
+- `APP_VERSION` → `2.12.0`；Toy 渠道版 `TOY_VERSION` → `1.5.11.118`
 
 Toy 版额外有三球 / 六球玩法，但 C++ 算法按上游只支持 8ball / 9ball / 10ball / rotation / snooker / snooker6，三球 / 六球使用本地算法。
 
