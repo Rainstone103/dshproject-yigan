@@ -5377,7 +5377,7 @@ function traceCueRoute(start, dir, maxBounces, skipId) {
       const ndx = tl > 0.045 ? tx / tl : dx;
       const ndy = tl > 0.045 ? ty / tl : dy;
       if (totalHits >= maxBounces) {
-        segments.push({ x1: ex, y1: ey, x2: ex + ndx * tail, y2: ey + ndy * tail });
+        segments.push({ x1: ex, y1: ey, x2: ex + ndx * tail, y2: ey + ndy * tail, tailFlag: true });
         return { segments, hits };
       }
       x = ex; y = ey; dx = ndx; dy = ndy;
@@ -5389,7 +5389,7 @@ function traceCueRoute(start, dir, maxBounces, skipId) {
     const ndx = wall.axis === 'x' ? -dx : dx;
     const ndy = wall.axis === 'y' ? -dy : dy;
     if (totalHits >= maxBounces) {
-      segments.push({ x1: ex, y1: ey, x2: ex + ndx * tail, y2: ey + ndy * tail });
+      segments.push({ x1: ex, y1: ey, x2: ex + ndx * tail, y2: ey + ndy * tail, tailFlag: true });
       return { segments, hits };
     }
     x = ex; y = ey; dx = ndx; dy = ndy;
@@ -5438,18 +5438,20 @@ function drawAim(now) {
   if (!cue || !cue.active) return;
   const angle = aiPlan ? G.aimAngle : G.aimAngle;
   const mode = S.aimMode || 'normal';
-  const cueRouteLine = mode === 'long' ? 'rgba(247,251,247,' : 'rgba(126,224,236,';
   const pv = aimPreview(angle, mode);
   if (!pv) return;
   const gold = aiPlan ? 'rgba(227,193,115,' : 'rgba(235,248,240,';
+  const yellowCue = 'rgba(227,193,115,';
+  const orangeCue = 'rgba(255,146,48,';
+  const redCue = 'rgba(255,78,78,';
   ctx.save();
   ctx.lineCap = 'round';
 
   // cue path
   ctx.setLineDash([9, 9]);
   ctx.lineDashOffset = -(now / 55) % 18;
-  ctx.strokeStyle = (mode === 'long' ? 'rgba(247,251,247,' : gold) + '0.9)';
-  ctx.lineWidth = mode === 'long' ? 2.4 : 2.1;
+  ctx.strokeStyle = (mode === 'long' ? yellowCue : gold) + (mode === 'long' ? '0.88)' : '0.78)');
+  ctx.lineWidth = 2.1;
   ctx.beginPath();
   if (pv.segments) {
     for (const seg of pv.segments) {
@@ -5518,14 +5520,14 @@ function drawAim(now) {
         const route = traceCueRoute(pv.ghost, pv.cueDeflect, 1, pv.hit.id);
         if (route && route.segments.length) {
           ctx.setLineDash([3, 5]);
-          ctx.strokeStyle = cueRouteLine + (mode === 'long' ? '0.9)' : '0.55)');
           ctx.lineWidth = mode === 'long' ? 1.8 : 1.3;
-          ctx.beginPath();
-          for (const seg of route.segments) { ctx.moveTo(seg.x1, seg.y1); ctx.lineTo(seg.x2, seg.y2); }
-          ctx.stroke();
+          for (const seg of route.segments) {
+            ctx.strokeStyle = (seg.tailFlag ? redCue : orangeCue) + (mode === 'long' ? '0.9)' : '0.55)');
+            ctx.beginPath(); ctx.moveTo(seg.x1, seg.y1); ctx.lineTo(seg.x2, seg.y2); ctx.stroke();
+          }
         } else {
           ctx.setLineDash([3, 5]);
-          ctx.strokeStyle = cueRouteLine + (mode === 'long' ? '0.8)' : '0.45)');
+          ctx.strokeStyle = (mode === 'long' ? orangeCue : 'rgba(126,224,236,') + (mode === 'long' ? '0.8)' : '0.45)');
           ctx.lineWidth = mode === 'long' ? 1.8 : 1.3;
           ctx.beginPath();
           ctx.moveTo(gx, gy);
@@ -5542,16 +5544,16 @@ function drawAim(now) {
         ctx.stroke();
       }
       ctx.setLineDash(mode === 'long' ? [5, 4] : []);
-      ctx.strokeStyle = mode === 'long' ? 'rgba(247,251,247,.98)' : 'rgba(126,224,236,.98)';
+      ctx.strokeStyle = mode === 'long' ? orangeCue + '.98)' : 'rgba(126,224,236,.98)';
       ctx.lineWidth = mode === 'long' ? 2.0 : 2.4;
-      ctx.shadowColor = mode === 'long' ? 'rgba(247,251,247,.35)' : 'rgba(104,210,226,.65)';
+      ctx.shadowColor = mode === 'long' ? 'rgba(255,146,48,.35)' : 'rgba(104,210,226,.65)';
       ctx.shadowBlur = mode === 'long' ? 2 : 7;
       ctx.beginPath();
       ctx.moveTo(pv.ghost.x, pv.ghost.y);
       ctx.lineTo(gx, gy);
       ctx.stroke();
       ctx.shadowBlur = 0;
-      ctx.fillStyle = mode === 'long' ? 'rgba(247,251,247,.98)' : 'rgba(196,248,252,.98)';
+      ctx.fillStyle = mode === 'long' ? orangeCue + '.98)' : 'rgba(196,248,252,.98)';
       ctx.beginPath(); ctx.arc(gx, gy, 2.2, 0, Math.PI * 2); ctx.fill();
     }
   }
@@ -8418,7 +8420,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.15.8';
+const APP_VERSION = '2.15.9';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
