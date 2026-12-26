@@ -31,6 +31,11 @@
 | `gemini4-helium.js` | Gemini 4 Helium-C++ 2.7 | `Genimi 4 Helium --270.cpp` |
 | `gemini4-neon.js` | Gemini 4 Neon-C++ 2.7 | `Genimi 4 Neon --270.cpp` |
 | `hy41.js` | HY4.1 High-C++ 2.7 | `HY4.1 High --270.cpp` |
+| `grok47.js` | Grok 4.7-C++ 2.7 | `Grok 4.7.cpp` |
+| `qwen37.js` | Qwen3.7 Flash-C++ 2.7 | `Qwen3.7Flash --270.cpp` |
+| `qwen38.js` | Qwen3.8 Flash-C++ 2.7 high | `Qwen3.8Flash high --270.cpp` |
+| `workbuddy-fast.js` | WorkbuddyGlobal AutoFast-C++ 2.7 | `WorkbuddyGlobal-autoFast --270.cpp` |
+| `workbuddy-max.js` | WorkbuddyGlobal AutoMax-C++ 2.7（半成品） | `WorkbuddyGlobal-autoMax（halftime_NoMatch） --270.cpp` |
 | `qwen.js` | Qwen-C++ 1.0（旧版保留） | `AI-cpp-beating` 旧版 |
 
 编译命令（示例）：
