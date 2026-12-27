@@ -360,7 +360,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '3.2.0.136';
+const TOY_VERSION = '3.2.0.138';
 const BASE_APK_VERSION = '3.2.0';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -1923,6 +1923,8 @@ function updateHUD() {
     const isLocal = G.net ? i === G.net.localPlayer : i === 0;
     const trusteeActive = !!(trusteeAt(i) && trusteeAt(i).active);
     const trusteeClickable = (!!G.net || !isLanGame()) && !REPLAY_ACTIVE && !SB && G.phase !== 'over' && G.phase !== 'shooting';
+    /* 只有自己（P1）显示「托管」入口标签；托管中的座位显示「托管中」。P2 仍可点击换模型，但不挂误导性的托管标签。 */
+    const trusteeTagShow = trusteeActive || (trusteeClickable && i === 0);
     let tag = '', chips = '', big = '', small = '';
     if (G.mode === '8ball') {
       if (p.group) tag = `<span class="ptag ${p.group}">${shortGroup(p.group)}</span>`;
@@ -1940,7 +1942,7 @@ function updateHUD() {
         big = String(solids + stripes); small = '在台';
       }
     } else if (G.mode === 'snooker') {
-      tag = `<span class="ptag">${isLocal ? '你' : isAi ? 'AI' : '玩家'}</span>`;
+      tag = '';   /* 名字里已有「你 / 本地 AI / 模型名」，不再重复加「你」「AI」标签 */
       const reds = activeReds();
       chips = `<span class="mini" style="background:${SNOOKER_COLORS.red};color:#fff">${reds}</span><span class="log-line" style="font-size:7.5px;color:#7f9489">红球剩余</span>`;
       big = String(p.score);
@@ -1962,14 +1964,16 @@ function updateHUD() {
        没有图就回落到文字缩写。座位信息来自 G.seats。 */
     const _seat = (G && G.seats && G.seats[i]) ? G.seats[i] : null;
     const _avaSrc = _seat ? avatarForSeat(_seat) : '';
-    const _avaTxt = _seat ? avatarTextForSeat(_seat) : (isAi ? 'AI' : isLocal ? '你' : (i === 0 ? 'P1' : 'P2'));
+    /* 人类玩家无头像时显示 P1 / P2，避免与右侧名字「你」重复 */
+    const _avaTxt = (_seat && _seat.type === 'human' && !_avaSrc) ? (i === 0 ? 'P1' : 'P2')
+      : (_seat ? avatarTextForSeat(_seat) : (isAi ? 'AI' : isLocal ? '你' : (i === 0 ? 'P1' : 'P2')));
     const _avaHtml = _avaSrc
       ? `<img src="${_avaSrc}" alt="" loading="lazy">`
       : esc(_avaTxt);
     return `<div class="pcard ${active ? 'active' : ''} ${isAi ? 'ai' : ''} ${G.winner === i ? 'winner' : ''}${trusteeClickable ? ' trustee-seat' : ''}"${trusteeClickable ? ` data-trustee-seat="${i}"` : ''}>
       <div class="pava">${_avaHtml}</div>
       <div class="pmain">
-        <div class="ptop"><b>${esc(p.name)}</b>${tag}${(trusteeActive || trusteeClickable) ? `<span class="ptag trustee-tag${trusteeActive ? ' active' : ''}" title="${trusteeActive ? '点击更换托管模型或取消托管' : '点击托管'} ">${trusteeActive ? '托管中' : '托管'}</span>` : ''}</div>
+        <div class="ptop"><b>${esc(p.name)}</b>${tag}${trusteeTagShow ? `<span class="ptag trustee-tag${trusteeActive ? ' active' : ''}" title="${trusteeActive ? '点击取消托管或更换模型' : '点击设置托管'}">${trusteeActive ? '托管中' : '托管'}</span>` : ''}</div>
         <div class="pballs">${chips}</div>
       </div>
       <div class="pnum"><b>${big}</b><small>${small}</small></div>
