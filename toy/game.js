@@ -360,7 +360,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '2.15.13.119';
+const TOY_VERSION = '2.15.13.120';
 const BASE_APK_VERSION = '2.15.13';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -710,22 +710,22 @@ const WASM_BOTS = {
   'qwen35-397b': { name: 'Qwen3.5 397B-a17b cpp 2.7', factory: 'createQwen35397bBot', modes: CPP_SUPPORTED_MODES },
 };
 const CPP_VENDORS = [
-  { id: 'builtin', name: '内置', sub: 'local', avatar: 'avatars/local.png' },
-  { id: 'deepseek', name: '深度求索', sub: 'deepseek', avatar: 'avatars/deepseek.png', bots: ['deepseek-v4pro', 'deepseek', 'deepseek-low'] },
-  { id: 'qwen', name: '阿里云', sub: 'qwen', avatar: 'avatars/qwen-large.png', bots: ['qwen4', 'qwen4-35b', 'qwen38', 'qwen37', 'qwen35flash', 'qwen35-397b', 'qwen-long'] },
-  { id: 'moonshot', name: '月之暗面', sub: 'kimi', avatar: 'avatars/kimi.png', bots: ['kimi', 'kimi-k2.5'] },
-  { id: 'minimax', name: '稀宇科技', sub: 'minimax', avatar: 'avatars/minimax.png', bots: ['minimax27', 'minimax'] },
-  { id: 'doubao', name: '字节跳动', sub: 'doubao', avatar: 'avatars/doubao.png', bots: ['seedcode', 'doubao-2.2', 'doubao', 'doubao-code'] },
-  { id: 'claude', name: 'Anthropic', sub: 'claude', avatar: 'avatars/claude-large.png', bots: ['claude55'] },
-  { id: 'gemini', name: 'Google', sub: 'gemini', avatar: 'avatars/gemini.png', bots: ['gemini4-helium', 'gemini4-neon', 'gemini4'] },
-  { id: 'gpt', name: 'OpenAI', sub: 'gpt', avatar: 'avatars/gpt.png', bots: ['gpt62sol', 'gpt6-luna', 'gpt-astra'] },
-  { id: 'glm', name: '智谱', sub: 'glm', avatar: 'avatars/glm.png', bots: ['glm'] },
-  { id: 'mimo', name: '小米', sub: 'mimo', avatar: 'avatars/mimo.png', bots: ['mimo'] },
-  { id: 'step', name: '阶跃星辰', sub: 'step', avatar: 'avatars/stepfun.png', bots: ['step5'] },
-  { id: 'ernie', name: '百度', sub: 'ernie', avatar: 'avatars/ernie.png', bots: ['ernie55'] },
-  { id: 'tencent', name: 'workbuddy', sub: '混元', avatar: 'avatars/hunyuan.png', bots: ['workbuddy-max', 'workbuddy-fast', 'hy41', 'hy4'] },
-  { id: 'xai', name: 'xAI', sub: 'grok', avatar: 'avatars/grok.png', bots: ['grok47'] },
-  { id: 'muse', name: 'Meta', sub: 'muse', avatar: 'avatars/muse.png', bots: ['muse13'] },
+  { id: 'builtin', name: '内置', sub: 'local', avatar: 'avatars/local.webp' },
+  { id: 'deepseek', name: '深度求索', sub: 'deepseek', avatar: 'avatars/deepseek.webp', bots: ['deepseek-v4pro', 'deepseek', 'deepseek-low'] },
+  { id: 'qwen', name: '阿里云', sub: 'qwen', avatar: 'avatars/qwen-large.webp', bots: ['qwen4', 'qwen4-35b', 'qwen38', 'qwen37', 'qwen35flash', 'qwen35-397b', 'qwen-long'] },
+  { id: 'moonshot', name: '月之暗面', sub: 'kimi', avatar: 'avatars/kimi.webp', bots: ['kimi', 'kimi-k2.5'] },
+  { id: 'minimax', name: '稀宇科技', sub: 'minimax', avatar: 'avatars/minimax.webp', bots: ['minimax27', 'minimax'] },
+  { id: 'doubao', name: '字节跳动', sub: 'doubao', avatar: 'avatars/doubao.webp', bots: ['seedcode', 'doubao-2.2', 'doubao', 'doubao-code'] },
+  { id: 'claude', name: 'Anthropic', sub: 'claude', avatar: 'avatars/claude-large.webp', bots: ['claude55'] },
+  { id: 'gemini', name: 'Google', sub: 'gemini', avatar: 'avatars/gemini.webp', bots: ['gemini4-helium', 'gemini4-neon', 'gemini4'] },
+  { id: 'gpt', name: 'OpenAI', sub: 'gpt', avatar: 'avatars/gpt.webp', bots: ['gpt62sol', 'gpt6-luna', 'gpt-astra'] },
+  { id: 'glm', name: '智谱', sub: 'glm', avatar: 'avatars/glm.webp', bots: ['glm'] },
+  { id: 'mimo', name: '小米', sub: 'mimo', avatar: 'avatars/mimo.webp', bots: ['mimo'] },
+  { id: 'step', name: '阶跃星辰', sub: 'step', avatar: 'avatars/stepfun.webp', bots: ['step5'] },
+  { id: 'ernie', name: '百度', sub: 'ernie', avatar: 'avatars/ernie.webp', bots: ['ernie55'] },
+  { id: 'tencent', name: 'workbuddy', sub: '混元', avatar: 'avatars/hunyuan.webp', bots: ['workbuddy-max', 'workbuddy-fast', 'hy41', 'hy4'] },
+  { id: 'xai', name: 'xAI', sub: 'grok', avatar: 'avatars/grok.webp', bots: ['grok47'] },
+  { id: 'muse', name: 'Meta', sub: 'muse', avatar: 'avatars/muse.webp', bots: ['muse13'] },
 ];
 const CPP_VENDOR_BY_BOT = {};
 for (const v of CPP_VENDORS) for (const k of (v.bots || [])) CPP_VENDOR_BY_BOT[k] = v.id;
@@ -9804,6 +9804,9 @@ function refreshCardTips() {
 }
 
 let SEAT_TYPE_PICK_INDEX = 0;
+let SEAT_VENDOR_ACTIVE = 'builtin';
+let SEAT_VENDOR_SCROLL = 0;
+
 
 function updateSeatTypeButton(index) {
   const sel = $('#seat' + index + 'Type');
@@ -9826,28 +9829,6 @@ function seatPickerGroups(index) {
   }
   groups.push({ title: '玩家', items: players.map(([v, n]) => ({ value: v, name: n, sub: v === 'human' ? '人类玩家' : '' })) });
 
-  const builtins = [
-    { value: 'local', name: '本地模型', sub: '内置本地算法' },
-    ...Object.entries(WASM_BOTS).filter(([, v]) => !v.hidden).map(([k, v]) => ({
-      value: 'bot-' + k, name: v.name, sub: 'C++ · WASM',
-      sealed: cppCoinLocked(k) ? 'gold' : '',
-      sealTip: cppCoinLocked(k) ? '投币解锁' : '',
-      sealHint: cppCoinLocked(k) ? '投币后可选' : '',
-    })),
-    { value: '__more__', name: '敬请期待更多内置算法', sub: '', disabled: true },
-    /* 编译 C++ .so 在 Toy 容器里不可用：需要原生动态库加载，
-     * 网页沙箱没有这个能力，拉红条说明而不是简单置灰。 */
-    {
-      value: '__compile__', name: '编译 C++ >>>', sub: '载入 .so',
-      sealed: 'red',
-      sealTip: '网页版无法加载 .so',
-      sealHint: '需要安装安卓 App 版',
-    },
-  ];
-  /* 插到「敬请期待」之前 —— 写死下标 4 会在 bot 变多后插进列表中间 */
-  const moreIndex = builtins.findIndex((x) => x.value === '__more__');
-  if (S.customAlgoLoaded) builtins.splice(moreIndex < 0 ? builtins.length : moreIndex, 0, { value: 'custom', name: '外部 C++ .so', sub: S.customAlgoName || '已载入' });
-  groups.push({ title: '内置算法', items: builtins });
 
   /* 官方托管模型：走平台 AI 接口，费用由作者厂商账户承担。
    * 这是本项目的默认对局模型，必须出现在选择器里。 */
@@ -9885,34 +9866,85 @@ function seatPickerGroups(index) {
   return groups;
 }
 
-function openSeatTypePicker(index) {
-  SEAT_TYPE_PICK_INDEX = index;
-  const title = $('#seatTypeTitle');
-  if (title) title.textContent = index === 0 ? '选择 P1' : '选择 P2';
+function seatPickerItemHtml(it, cur) {
+  /* 每项左侧显示头像（本地算法 / C++ bot / LLM 各有专属图），无图则留空占位。 */
+  const ava = it.avatar || avatarForValue(it.value);
+  const avaCell = ava
+    ? `<img class="seat-avatar" src="${ava}" alt="" loading="lazy">`
+    : `<span class="seat-avatar empty"></span>`;
+  /* sealed 项：整行压暗 + 红色斜纹 + 居中红标签，点击只提示不生效。
+   * disabled 项保持普通置灰（如「敬请期待」）。 */
+  const sealCls = it.sealed ? ' toy-menu-sealed' : '';
+  const sealAttr = it.sealed
+    ? ` data-seal="${esc(it.sealTip || '该版本不支持')}"` +
+      (it.sealHint ? ` data-seal-tip="${esc(it.sealHint)}"` : '')
+    : '';
+  const dis = (it.disabled || it.sealed) ? 'disabled' : `data-seat-value="${esc(it.value)}"`;
+  return `<button type="button" class="seat-type-item${it.value === cur ? ' active' : ''}${it.disabled ? ' disabled' : ''}${sealCls}" ${dis}${sealAttr}>${avaCell}<span>${esc(it.name)}</span><small>${esc(it.sub || '')}</small></button>`;
+}
+
+/* 2.15 引入的模型分类：按厂商横向标签分组；「内置」页放本地算法与导入入口。 */
+function cppVendorSectionHtml(cur) {
+  let vendor = CPP_VENDORS.find((v) => v.id === SEAT_VENDOR_ACTIVE) || CPP_VENDORS[0];
+  const tabs = CPP_VENDORS.map((v) => `<button type="button" class="vendor-tab${v.id === vendor.id ? ' active' : ''}" data-vendor="${esc(v.id)}" role="tab" aria-selected="${v.id === vendor.id}"><img class="vendor-avatar" src="${esc(v.avatar)}" alt="" loading="lazy"><span class="vendor-name">${esc(v.name)}</span><span class="vendor-sub">${esc(v.sub)}</span></button>`).join('');
+  let items;
+  if (vendor.id === 'builtin') {
+    const list = [
+      { value: 'local', name: '本地模型', sub: '内置本地算法' },
+    ];
+    if (S.customAlgoLoaded) list.push({ value: 'custom', name: '外部 C++ .so', sub: S.customAlgoName || '已载入' });
+    list.push({ value: '__more__', name: '敬请期待更多内置算法', sub: '', disabled: true });
+    /* 编译 C++ .so 在 Toy 容器里不可用：需要原生动态库加载，
+       网页沙箱没有这个能力，拉红条说明而不是简单置灰。 */
+    list.push({
+      value: '__compile__', name: '编译 C++ >>>', sub: '载入 .so',
+      sealed: 'red',
+      sealTip: '网页版无法加载 .so',
+      sealHint: '需要安装安卓 App 版',
+    });
+    items = list.map((it) => seatPickerItemHtml(it, cur)).join('');
+  } else {
+    items = (vendor.bots || [])
+      .filter((k) => WASM_BOTS[k] && !WASM_BOTS[k].hidden)
+      .map((k) => ({
+        value: 'bot-' + k, name: WASM_BOTS[k].name, sub: 'C++ · WASM',
+        sealed: cppCoinLocked(k) ? 'gold' : '',
+        sealTip: cppCoinLocked(k) ? '投币解锁' : '',
+        sealHint: cppCoinLocked(k) ? '投币后可选' : '',
+      }))
+      .map((it) => seatPickerItemHtml(it, cur)).join('');
+  }
+  return `<div class="seat-type-group cpp-vendor-group">
+    <div class="seat-type-head">C++ 模型</div>
+    <div class="vendor-tabs" role="tablist" aria-label="C++ 厂商">${tabs}</div>
+    <div class="vendor-models">${items}</div>
+  </div>`;
+}
+
+function renderSeatTypeList(index) {
   const list = $('#seatTypeList');
   if (!list) return;
   const cur = $('#seat' + index + 'Type').value;
-  list.innerHTML = seatPickerGroups(index).map((group) => `
-    <div class="seat-type-group">
-      <div class="seat-type-head">${esc(group.title)}</div>
-      ${group.items.map((it) => {
-        /* 每项左侧显示头像（本地算法 / C++ bot / LLM 各有专属图），
-           无图则留空占位，保持三列对齐。 */
-        const ava = it.avatar || avatarForValue(it.value);
-        const avaCell = ava
-          ? `<img class="seat-avatar" src="${ava}" alt="" loading="lazy">`
-          : `<span class="seat-avatar empty"></span>`;
-        /* sealed 项：整行压暗 + 红色斜纹 + 居中红标签，点击只提示不生效。
-         * disabled 项保持普通置灰（如「敬请期待」）。 */
-        const sealCls = it.sealed ? ' toy-menu-sealed' : '';
-        const sealAttr = it.sealed
-          ? ` data-seal="${esc(it.sealTip || '该版本不支持')}"` +
-            (it.sealHint ? ` data-seal-tip="${esc(it.sealHint)}"` : '')
-          : '';
-        const dis = (it.disabled || it.sealed) ? 'disabled' : `data-seat-value="${esc(it.value)}"`;
-        return `<button type="button" class="seat-type-item${it.value === cur ? ' active' : ''}${it.disabled ? ' disabled' : ''}${sealCls}" ${dis}${sealAttr}>${avaCell}<span>${esc(it.name)}</span><small>${esc(it.sub || '')}</small></button>`;
-      }).join('')}
-    </div>`).join('');
+  const oldTabs = list.querySelector('.vendor-tabs');
+  if (oldTabs) SEAT_VENDOR_SCROLL = oldTabs.scrollLeft;
+  const groups = seatPickerGroups(index);
+  list.innerHTML = groups[0] ? `<div class="seat-type-group"><div class="seat-type-head">${esc(groups[0].title)}</div>${groups[0].items.map((it) => seatPickerItemHtml(it, cur)).join('')}</div>` : '';
+  list.innerHTML += cppVendorSectionHtml(cur);
+  list.innerHTML += groups.slice(1).map((group) => `<div class="seat-type-group"><div class="seat-type-head">${esc(group.title)}</div>${group.items.map((it) => seatPickerItemHtml(it, cur)).join('')}</div>`).join('');
+
+  const tabsEl = list.querySelector('.vendor-tabs');
+  if (tabsEl) {
+    tabsEl.scrollLeft = SEAT_VENDOR_SCROLL;
+    tabsEl.addEventListener('scroll', () => { SEAT_VENDOR_SCROLL = tabsEl.scrollLeft; }, { passive: true });
+    tabsEl.querySelectorAll('.vendor-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        SEAT_VENDOR_ACTIVE = tab.dataset.vendor;
+        SEAT_VENDOR_SCROLL = tabsEl.scrollLeft;
+        renderSeatTypeList(index);
+      });
+    });
+  }
+
   list.querySelectorAll('[data-seat-value]').forEach((b) => {
     b.addEventListener('click', () => {
       const v = b.dataset.seatValue;
@@ -9942,9 +9974,31 @@ function openSeatTypePicker(index) {
       closeModal('seatTypeModal');
     });
   });
-  openModal('seatTypeModal');
 }
 
+function openSeatTypePicker(index) {
+  SEAT_TYPE_PICK_INDEX = index;
+  const title = $('#seatTypeTitle');
+  if (title) title.textContent = index === 0 ? '选择 P1' : '选择 P2';
+  const cur = $('#seat' + index + 'Type').value;
+  if (String(cur).startsWith('bot-')) {
+    const vid = CPP_VENDOR_BY_BOT[String(cur).slice(4)];
+    if (vid) SEAT_VENDOR_ACTIVE = vid;
+  } else if (cur === 'local' || cur === 'custom') {
+    SEAT_VENDOR_ACTIVE = 'builtin';
+  }
+  renderSeatTypeList(index);
+  const tabsEl = $('#seatTypeList .vendor-tabs');
+  const activeTab = tabsEl && tabsEl.querySelector('.vendor-tab.active');
+  if (tabsEl && activeTab) {
+    const tr = tabsEl.getBoundingClientRect(), ar = activeTab.getBoundingClientRect();
+    if (ar.left < tr.left || ar.right > tr.right) {
+      tabsEl.scrollLeft = Math.max(0, tabsEl.scrollLeft + ar.left - tr.left - 12);
+      SEAT_VENDOR_SCROLL = tabsEl.scrollLeft;
+    }
+  }
+  openModal('seatTypeModal');
+}
 
 function renderSeatSelectors() {
   if (!S.seats) return;

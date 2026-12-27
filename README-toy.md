@@ -139,7 +139,34 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 - 新手体验（Toy 自实现）：首次进入起 1 小时内开放桌球系统除内置 C++ 模型外的全部功能 —— 玩家沙箱、白球完整延长线、超长辅助线（更长/对标）、`$shell` 与回放、挥杆力度 ×1.5、充电档配额与充电专属权益；1 小时后自动恢复真实三连/充电状态
 - Toy 端 C++ 模型投币门禁：`gpt-astra`（GPT6.3）、`gpt62sol`（GPT6.2）、`qwen4`（Qwen4 Max）的选用权限为投币解锁；`qwen4-35b`（Qwen4 35B-a3b）不在此列；新手体验不覆盖内置模型
 - 辅助线模式与上述投币门禁已接入 Toy 奖励/配额系统
-- `APP_VERSION` → `2.15.13`；Toy 渠道版 `TOY_VERSION` → `2.15.13.119`（累计修改次数）
+- `APP_VERSION` → `2.15.13`；Toy 渠道版 `TOY_VERSION` → `2.15.13.120`（累计修改次数）
+
+## 模型分类（2.15 引入）
+
+C++ 座位选择按厂商横向标签分组，标签中显示厂商头像、名称与简称；「内置」页放本地模型与导入入口。各厂商可见模型：
+
+| 厂商 | 模型 |
+|---|---|
+| 内置 | 本地模型（local） |
+| 深度求索 | DeepSeek V4 Pro、DeepSeek V4.1 Flash high / low |
+| 阿里云 | Qwen4 Max、Qwen4 35B-a3b、Qwen3.8 Flash、Qwen3.7 Flash、Qwen3.5 Flash、Qwen3.5 397B-a17b、Qwen Long |
+| 月之暗面 | Kimi K3.2 Flash、Kimi K2.5 |
+| 稀宇科技 | MiniMax M2.7、MiniMax M4 |
+| 字节跳动 | seedcode、Doubao Seed 2.2 Turbo、Doubao Seed 2.1 Turbo |
+| Anthropic | Claude Haiku 5.5 |
+| Google | Gemini 4 Helium、Gemini 4 Neon、Gemini 4 Hydrogen |
+| OpenAI | GPT6.2 Sol、GPT6 Luna、GPT6.3 Astra |
+| 智谱 | GLM 5.4 low |
+| 小米 | MiMo V2.6 Flash low |
+| 阶跃星辰 | Step5 low |
+| 百度 | Baidu Ernie 5.5 Flash Preview |
+| workbuddy / 混元 | WorkbuddyGlobal AutoMax、WorkbuddyGlobal AutoFast、HY4.1 High、HY4 Max |
+| xAI | Grok 4.7 |
+| Meta | Muse Spark 1.3 |
+
+隐藏旧键（不在选择器中显示）：`qwen`、`gpt-astra-new`、`freeball-minimax`、`doubao-code`、`claude55-relay`、`doubao-code-new`。
+
+投币门禁在对应厂商分组内生效：OpenAI 组的 GPT6.3 Astra、GPT6.2 Sol 与阿里云组的 Qwen4 Max 显示「投币解锁」封条；Qwen4 35B-a3b 不封。
 
 Toy 版额外有三球 / 六球玩法，但 C++ 算法按上游只支持 8ball / 9ball / 10ball / rotation / snooker / snooker6，三球 / 六球使用本地算法。
 
