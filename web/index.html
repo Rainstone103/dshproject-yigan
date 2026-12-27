@@ -304,7 +304,7 @@
         <h3>关于</h3>
         <div class="about-row">
           <span>一杆清台</span>
-          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v2.15.13</button>
+          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v3.0.1</button>
           <span id="devState">开发者模式未开启</span>
         </div>
         <button type="button" id="devOpenTerm" class="ghost dev-open" hidden>打开 $shell</button>
@@ -553,6 +553,9 @@
       <button data-rmode="thinking">对局+沙箱</button>
     </div>
     <button id="replayGuide" class="active" title="显示击球辅助线">辅助线</button>
+    <select id="replayContinueModel" title="本杆由谁打"></select>
+    <button id="replayContinueGo" class="replay-action" title="从当前回放帧直接开打">从这开打</button>
+    <button id="replaySaveEndgame" class="replay-action" title="把当前回放帧保存为单独残局">保存残局</button>
     <button id="replayExport">导出 JSON</button>
     <button class="x replay-x" id="replayClose">✕</button>
   </div>
