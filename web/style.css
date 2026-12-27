@@ -757,12 +757,21 @@ body.replay-mode #aiBadge{display:none!important}
   pointer-events:auto;background:linear-gradient(0deg,rgba(5,12,8,.98),rgba(5,12,8,.9));
   border-top:1px solid rgba(227,193,115,.14);padding:6px 10px 7px;
 }
-.replay-continue-row{display:flex;align-items:center;gap:6px;margin-bottom:5px;min-width:0}
+.replay-continue-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:5px;min-width:0}
 .replay-continue-row .rcl-label{font-size:9px;color:#8fa398;flex:0 0 auto}
 .replay-continue-row .select-wrap{flex:1 1 auto;min-width:0;max-width:280px}
 .replay-continue-row .custom-select-btn{height:25px;font-size:9px}
 .replay-continue-row .replay-action{flex:0 0 auto;white-space:nowrap}
 .replay-save-action{margin-left:auto}
+.ball-edit-bar{padding:2px 0 4px;border-top:1px solid rgba(255,255,255,.06);margin-top:2px}
+.ball-edit-bar[hidden]{display:none!important}
+.ball-edit-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:9px;color:#8fa398;margin-bottom:4px}
+.ball-edit-head b{color:var(--gold)}
+.ball-edit-palette{display:flex;align-items:center;gap:4px;overflow-x:auto;padding:1px 0 3px;min-height:27px}
+.ball-edit-chip{flex:0 0 auto;height:24px;min-width:28px;padding:0 6px;border-radius:4px;border:1px solid rgba(255,255,255,.12);background:#101813;color:#6f8376;font-size:9px;text-decoration:line-through}
+.ball-edit-chip.active{color:#f1f7f2;border-color:rgba(227,193,115,.45);background:rgba(227,193,115,.12);text-decoration:none}
+.ball-edit-actions{display:flex;justify-content:flex-end;gap:5px}
+body.ball-edit-mode .replay-controls,body.ball-edit-mode .replay-body{display:none}
 .replay-controls{display:flex;align-items:center;gap:5px}
 .replay-controls button{
   width:29px;height:25px;border-radius:4px;border:1px solid rgba(255,255,255,.1);
