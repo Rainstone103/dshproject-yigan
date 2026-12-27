@@ -743,14 +743,33 @@ h3.toy-rule-locked::before {
   margin-bottom: 15px;
 }
 
-.toy-rotate-ok {
+.toy-rotate-go {
   width: 100%;
   padding: 9px 0;
+  margin-bottom: 8px;
   font-size: 12px;
   font-weight: 600;
   color: #0b1a13;
   background: linear-gradient(170deg, #f0d79a, #d9b877);
   border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.toy-rotate-go:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+/* 「继续竖屏游玩」作为次要按钮 */
+.toy-rotate-ok {
+  width: 100%;
+  padding: 9px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #a8b0b8;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, .18);
   border-radius: 8px;
   cursor: pointer;
 }

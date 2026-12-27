@@ -151,7 +151,9 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 - Toy 托管/回放中的 C++ 选择同样走投币门禁（GPT6.3、GPT6.2、Qwen4 Max 仍封条）；LLM 外部接口仍整组封锁；官方模型仍可选择
 - Toy 竖屏回放：3.1.5 新工具条固定一行高度横向滚动，清理缓存按钮放入右侧竖排栏，球台尺寸保持稳定
 - Toy 首页（游戏选择页）与一杆清台大厅新增「更多游戏」按钮，点击通过 toy.navigate 跳转到「花雨桐的toys合集」Toy 首页（hub-toy）
-- `APP_VERSION` → `3.1.5`；Toy 渠道版 `TOY_VERSION` → `3.1.5.126`（累计修改次数）
+- Toy 横竖屏：启动时通过 setContainerMode({orientation:"auto"}) 请求容器跟随设备方向；竖屏提示卡新增「转横屏」按钮（setContainerMode landscape，旧版退回全屏+orientation.lock），手动切换后显示「恢复自动旋转」；方向变化立即同步 body/html 方向标记并重排，不再出现竖屏/横屏混合的半截布局
+- 竖屏模式下台球的所有球体逆时针旋转 90°（补偿球台顺时针旋转 90°，球面号码在屏幕上是正的）
+- `APP_VERSION` → `3.1.5`；Toy 渠道版 `TOY_VERSION` → `3.1.5.127`（累计修改次数）
 
 ## 模型分类（2.15 引入）
 

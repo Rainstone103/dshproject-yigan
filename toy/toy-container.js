@@ -81,6 +81,10 @@
       var layoutKey = [w, h, vp.width || 0, vp.height || 0, realPortrait ? 1 : 0, st.immersive ? 1 : 0, sa.top || 0, sa.bottom || 0, sa.left || 0, sa.right || 0].join(',');
       if (layoutKey !== lastLayoutKey) {
         lastLayoutKey = layoutKey;
+        /* 容器已报告新尺寸/方向：立刻同步 body 方向标记与 canvas，不等下一次 resize 定时器。 */
+        if (window.ToyOrient && typeof window.ToyOrient.refresh === 'function') {
+          try { window.ToyOrient.refresh(); } catch (e) {}
+        }
         [0, 80, 350, 900].forEach(function (d) {
           setTimeout(function () {
             try { window.dispatchEvent(new Event('resize')); } catch (e) {}

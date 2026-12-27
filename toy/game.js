@@ -360,7 +360,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '3.1.5.126';
+const TOY_VERSION = '3.1.5.127';
 const BASE_APK_VERSION = '3.1.5';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -6238,7 +6238,14 @@ function drawBall(b, alpha = 1) {
   const sprite = getBallSprite(b);
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.drawImage(sprite.canvas, b.x - sprite.pad - G.R, b.y - sprite.pad - G.R, sprite.world, sprite.world);
+  if (view.rot) {
+    /* 竖屏：整张球台顺时针旋转 90°，球体再逆时针转 90°，球面号码在屏幕上是正的。 */
+    ctx.translate(b.x, b.y);
+    ctx.rotate(-Math.PI / 2);
+    ctx.drawImage(sprite.canvas, -sprite.world / 2, -sprite.world / 2, sprite.world, sprite.world);
+  } else {
+    ctx.drawImage(sprite.canvas, b.x - sprite.pad - G.R, b.y - sprite.pad - G.R, sprite.world, sprite.world);
+  }
   ctx.restore();
 }
 

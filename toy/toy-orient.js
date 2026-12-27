@@ -1,31 +1,26 @@
 /* ==========================================================================
- * toy-orient.js — 横屏适配
+ * toy-orient.js — 横竖屏适配
  *
- * 策略（三级降级）：
- *   1. 尝试锁定横屏（Screen Orientation API）—— 需全屏才生效
- *   2. 锁定失败则监听方向变化，竖屏时给 body 打 .toy-portrait 标记
- *   3. 竖屏下不旋转整个界面（那会破坏触摸坐标），而是压缩非核心区域，
- *      把球台尽量放大，并提示「横屏体验更佳」
- *
- * 注意：Toy 容器内 iframe 通常不允许 requestFullscreen，
- * 所以第 1 步大概率失败，实际走第 2、3 步。
+ * 平台提供 setContainerMode({ orientation })（B站 App 9.9.0+）。竖屏打开时：
+ *   1. 启动时请求容器进入 auto，让手机旋转真正带动容器转屏；
+ *   2. 竖屏提示卡提供「转横屏」按钮，手动请求 landscape；老版本没有该接口时
+ *      退回「全屏 + screen.orientation.lock」；
+ *   3. 监听见容器 / 视口 / matchMedia 的方向变化后立即同步 body / html 方向标记
+ *      并触发 resize，不再等 120ms/260ms，避免媒体查询已是横屏、JS 还是竖屏
+ *      的半截布局。
  * ========================================================================== */
 (function () {
   'use strict';
 
-  var HINT_KEY = 'yigan.rotateHintShown.v1';
+  var HINT_KEY = 'yigan.rotateHintShown.v2';
   var hintEl = null;
+  var rotateBackEl = null;
+  var lastOrient = '';
+  var busy = false;
+  var forcedByManual = false;
 
-  /* 是否竖屏。
-   *
-   * 不能只信 matchMedia：手机「强制横屏」时系统把窗口转了，
-   * 但 Toy 的 iframe 容器可能还是竖的（外层详情页没跟着转），
-   * 这时 matchMedia 仍报 portrait，而页面实际可用宽度已经是横的了，
-   * 结果就是「强制横屏后布局没变」。
-   *
-   * 所以以实际可视尺寸为准（和 game.js 的 h > w * 1.05 保持同一口径），
-   * matchMedia 只作为拿不到尺寸时的兜底。
-   */
+  /* 是否竖屏。以实际可视尺寸为准（和 game.js 的 h > w * 1.05 保持同一口径），
+     matchMedia 只作为拿不到尺寸时的兜底。 */
   function isPortrait() {
     var w = window.innerWidth || document.documentElement.clientWidth || 0;
     var h = window.innerHeight || document.documentElement.clientHeight || 0;
@@ -42,17 +37,45 @@
            /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
   }
 
-  /* ---------- 1. 尝试锁定横屏 ---------- */
+  /* ---------- 容器方向控制 ---------- */
 
-  function tryLockLandscape() {
-    var so = screen.orientation;
-    if (!so || typeof so.lock !== 'function') return Promise.resolve(false);
-    // lock() 需要全屏上下文，非全屏会 reject
-    return so.lock('landscape').then(function () { return true; })
-      .catch(function () { return false; });
+  function setContainerOrientation(mode) {
+    var t = window.toy;
+    if (!t || typeof t.setContainerMode !== 'function') {
+      return Promise.reject(new Error('setContainerMode 不可用'));
+    }
+    try {
+      return Promise.resolve(t.setContainerMode({ orientation: mode }));
+    } catch (e) {
+      return Promise.reject(e);
+    }
   }
 
-  /* ---------- 2. 竖屏提示 ---------- */
+  function lockOnly() {
+    var so = screen.orientation;
+    if (!so || typeof so.lock !== 'function') return Promise.reject(new Error('无 lock 接口'));
+    return so.lock('landscape');
+  }
+
+  function fullscreenThenLock() {
+    var el = document.documentElement;
+    var req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+    if (!req) return Promise.reject(new Error('无全屏接口'));
+    return req.call(el).then(function () { return lockOnly(); });
+  }
+
+  function waitForOrientation(wantPortrait, timeoutMs) {
+    return new Promise(function (resolve) {
+      var start = Date.now();
+      (function check() {
+        if (isPortrait() === wantPortrait) { resolve(true); return; }
+        if (Date.now() - start >= timeoutMs) { resolve(false); return; }
+        setTimeout(check, 80);
+      })();
+    });
+  }
+
+  /* ---------- 提示卡 ---------- */
 
   function buildHint() {
     if (hintEl) return hintEl;
@@ -63,12 +86,14 @@
         '<div class="toy-rotate-icon">⟳</div>' +
         '<b>横屏体验更佳</b>' +
         '<small>球台在横屏下更大，瞄准和蓄力更精准。<br>当前竖屏也可正常游戏。</small>' +
+        '<button type="button" class="toy-rotate-go">转横屏</button>' +
         '<button type="button" class="toy-rotate-ok">继续竖屏游玩</button>' +
       '</div>';
     hintEl.querySelector('.toy-rotate-ok').addEventListener('click', function () {
       hintEl.classList.remove('show');
       try { sessionStorage.setItem(HINT_KEY, '1'); } catch (e) {}
     });
+    hintEl.querySelector('.toy-rotate-go').addEventListener('click', rotateNow);
     document.body.appendChild(hintEl);
     return hintEl;
   }
@@ -78,14 +103,74 @@
     try { shown = sessionStorage.getItem(HINT_KEY) === '1'; } catch (e) {}
     if (shown) return;
     var el = buildHint();
-    // 延迟一点，避免和首屏动画抢
-    setTimeout(function () { el.classList.add('show'); }, 900);
+    /* 只在仍然竖屏时显示；启动时若容器已自动转横屏，别把提示盖在横屏上 */
+    setTimeout(function () { if (isPortrait()) el.classList.add('show'); }, 900);
   }
 
-  /* ---------- 3. 竖屏布局 ---------- */
+  /* ---------- 手动切换横屏 ---------- */
+
+  function rotateNow() {
+    if (busy) return;
+    busy = true;
+    var btn = hintEl && hintEl.querySelector('.toy-rotate-go');
+    if (btn) { btn.disabled = true; btn.textContent = '切换中…'; }
+
+    function done(ok) {
+      busy = false;
+      if (btn) { btn.disabled = false; btn.textContent = '转横屏'; }
+      if (ok) {
+        forcedByManual = true;
+        if (hintEl) hintEl.classList.remove('show');
+        applyOrientationClass();
+      } else {
+        try {
+          if (window.ToyUI && window.ToyUI.toast) window.ToyUI.toast('当前环境无法切换横屏，请手动旋转设备');
+        } catch (e) { /* ignore */ }
+      }
+    }
+
+    function fallback() {
+      return fullscreenThenLock()
+        .catch(function () { return lockOnly(); })
+        .then(function () { return waitForOrientation(false, 1400); });
+    }
+
+    setContainerOrientation('landscape')
+      .then(function () { return waitForOrientation(false, 1400); })
+      .then(function (ok) { if (ok) return true; return fallback(); })
+      .catch(function () { return fallback(); })
+      .then(function (ok) { done(!!ok); })
+      .catch(function () { done(false); });
+  }
+
+  /* 手动转横屏后给一个「恢复自动旋转」按钮，避免被强制横屏锁住 */
+  function showRotateBack() {
+    if (rotateBackEl) { rotateBackEl.hidden = false; return; }
+    rotateBackEl = document.createElement('button');
+    rotateBackEl.id = 'toyRotateBack';
+    rotateBackEl.type = 'button';
+    rotateBackEl.textContent = '恢复自动旋转';
+    rotateBackEl.style.cssText =
+      'position:fixed;right:10px;bottom:10px;z-index:99998;padding:7px 13px;border-radius:15px;' +
+      'font:600 11px system-ui;color:#10141a;background:linear-gradient(180deg,#ffd86b,#f0b93a);' +
+      'border:0;box-shadow:0 4px 14px rgba(0,0,0,.4);cursor:pointer';
+    rotateBackEl.addEventListener('click', function () {
+      rotateBackEl.hidden = true;
+      forcedByManual = false;
+      setContainerOrientation('auto').catch(function () {});
+    });
+    document.body.appendChild(rotateBackEl);
+  }
+
+  function hideRotateBack() {
+    if (rotateBackEl) rotateBackEl.hidden = true;
+  }
+
+  /* ---------- 方向标记 + 立即重排 ---------- */
 
   function applyOrientationClass() {
     var portrait = isPortrait();
+    lastOrient = portrait ? 'portrait' : 'landscape';
     document.body.classList.toggle('toy-portrait', portrait);
     document.body.classList.toggle('toy-landscape', !portrait);
     document.body.classList.toggle('toy-touch', isTouch());
@@ -94,7 +179,6 @@
      * 属性选择器跟着 JS 走，才和游戏布局口径一致。 */
     document.documentElement.setAttribute('data-toy-orient', portrait ? 'portrait' : 'landscape');
 
-    // 竖屏时收紧顶部留白，把空间让给球台
     var root = document.documentElement;
     if (portrait) {
       root.style.setProperty('--toy-top-pad', '6px');
@@ -104,7 +188,14 @@
       root.style.removeProperty('--toy-dock-w');
     }
 
-    // 触发一次 resize，让 game.js 重算 canvas
+    if (!portrait && hintEl) hintEl.classList.remove('show');
+    if (portrait) {
+      if (forcedByManual) { forcedByManual = false; hideRotateBack(); }
+    } else if (forcedByManual) {
+      showRotateBack();
+    }
+
+    /* 让 game.js 立刻按新方向重算 canvas */
     window.dispatchEvent(new Event('resize'));
   }
 
@@ -113,54 +204,48 @@
   function boot() {
     applyOrientationClass();
 
-    // 方向变化
+    /* 请求容器跟随设备方向：手机旋转时容器才真的会转，
+       以前只监听 resize，外层容器不转的话这里永远等不到横屏。 */
+    setContainerOrientation('auto').catch(function (e) {
+      console.warn('[ToyOrient] 容器 auto 方向请求失败:', e && e.message);
+    });
+
     var onChange = function () {
       applyOrientationClass();
       if (isPortrait() && isTouch()) showHintOnce();
     };
+
     if (window.matchMedia) {
       var mq = window.matchMedia('(orientation: portrait)');
       if (mq.addEventListener) mq.addEventListener('change', onChange);
       else if (mq.addListener) mq.addListener(onChange);
     }
+
     window.addEventListener('orientationchange', function () {
-      // iOS 上尺寸更新有延迟
-      setTimeout(onChange, 260);
+      /* iOS / 部分 WebView 上 innerWidth/Height 更新有延迟：
+         先立即同步一次，再补两次，保证最终状态正确。 */
+      onChange();
+      setTimeout(onChange, 120);
+      setTimeout(onChange, 320);
     });
-    /* resize 时重新判定方向。
-     * 注意：applyOrientationClass 内部会再派发一次 resize 给 game.js，
-     * 所以这里必须用「方向是否真的变了」做闸门，否则
-     * resize → apply → dispatch resize → resize … 会自激，
-     * 防抖互相抵消，表现为「转了屏但布局没变」。 */
-    var lastOrient = isPortrait() ? 'portrait' : 'landscape';
+
+    /* resize 时立即同步方向（以前等 120ms 会让媒体查询和 JS 布局短暂错位）。
+       applyOrientationClass 内部会再派发一次 resize，用 lastOrient 闸门防止自激。 */
     window.addEventListener('resize', function () {
-      clearTimeout(boot._t);
-      boot._t = setTimeout(function () {
-        var now = isPortrait() ? 'portrait' : 'landscape';
-        if (now === lastOrient) return;   // 方向没变，不重复布局
-        lastOrient = now;
-        applyOrientationClass();
-      }, 120);
+      var now = isPortrait() ? 'portrait' : 'landscape';
+      if (now === lastOrient) return;
+      applyOrientationClass();
     });
 
-    // 首次进入若是竖屏，尝试锁横屏；锁不上就提示
-    if (isPortrait() && isTouch()) {
-      tryLockLandscape().then(function (ok) {
-        if (!ok) showHintOnce();
-      });
-    }
-
-    // 用户点击页面时再试一次锁定（部分浏览器要求用户手势）
-    document.addEventListener('click', function once() {
-      document.removeEventListener('click', once);
-      if (isPortrait()) tryLockLandscape();
-    }, { once: true });
+    if (isPortrait() && isTouch()) showHintOnce();
   }
 
   window.ToyOrient = {
     isPortrait: isPortrait,
     isTouch: isTouch,
-    lock: tryLockLandscape,
+    lock: lockOnly,
+    rotate: rotateNow,
+    setMode: setContainerOrientation,
     refresh: applyOrientationClass
   };
 

@@ -1037,7 +1037,7 @@ function boot() {
     addMoreGamesButton();
 
     var versionBtn = document.getElementById('versionTap');
-    if (versionBtn) versionBtn.textContent = 'v' + (window.TOY_VERSION || '3.1.5.126');
+    if (versionBtn) versionBtn.textContent = 'v' + (window.TOY_VERSION || '3.1.5.127');
 
     // 奖励状态变化：更新礼包按钮红点 + 重算打弹子入口封条
     // （不自动弹面板 —— 开屏不引导赞助）
@@ -1060,7 +1060,7 @@ function boot() {
       if (document.getElementById('welcomeOwner') || tries > 20) clearInterval(timer);
     }, 300);
 
-    addVersionBadge(window.TOY_VERSION || '3.1.5.126');
+    addVersionBadge(window.TOY_VERSION || '3.1.5.127');
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
