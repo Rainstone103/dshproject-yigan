@@ -28,6 +28,7 @@
         <button class="icon-btn on" id="btnAim" aria-label="辅助线" aria-pressed="true">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.1" class="fill"/></svg>
         </button>
+        <button class="hud-pill" id="btnTrustee" hidden title="选择 C++/LLM 托管">托管</button>
         <button class="icon-btn" id="btnMenu" aria-label="菜单">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
@@ -178,6 +179,7 @@
       <button id="resumeBtn"><span>▶</span><b>继续对局</b><small>回到球桌</small></button>
       <button id="menuNew"><span>↻</span><b>重新开局</b><small>当前比分将清空</small></button>
       <button id="menuSettings"><span>⚙</span><b>设置</b><small>模式、对手与 API</small></button>
+      <button id="menuTrustee" hidden><span>AI</span><b>托管</b><small id="menuTrusteeNote">选择 C++/LLM 代打</small></button>
       <button id="menuRules"><span>?</span><b>玩法说明</b><small>八球与斯诺克规则</small></button>
       <button id="menuLan"><span>⇄</span><b>多人联机</b><small>选择联机协议</small></button>
       <button id="menuReplay" hidden><span>▶</span><b>回放</b><small>最近的对局</small></button>
@@ -304,7 +306,7 @@
         <h3>关于</h3>
         <div class="about-row">
           <span>一杆清台</span>
-          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v3.1.1</button>
+          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v3.1.2</button>
           <span id="devState">开发者模式未开启</span>
         </div>
         <button type="button" id="devOpenTerm" class="ghost dev-open" hidden>打开 $shell</button>
@@ -576,6 +578,7 @@
       <span class="rcl-label">本杆由</span>
       <button id="replayContinueModelPick" class="replay-model-pick" type="button" title="本杆由谁打" aria-label="本杆由谁打"><span id="replayContinueModelLabel">我操作当前回合</span><span class="rmp-caret">▾</span></button>
       <button id="replayContinueGo" class="replay-action" title="从当前回放帧直接开打">从这开打</button>
+      <button id="replayContinueRun" class="replay-action" hidden title="让所选 C++/LLM 持续代打">让它继续打</button>
       <button id="replaySaveEndgame" class="replay-action replay-save-action" title="把当前回放帧保存为单独残局">保存残局</button>
       <button id="replayBallEdit" class="replay-action" title="手动摆放球的位置">摆球</button>
     </div>
