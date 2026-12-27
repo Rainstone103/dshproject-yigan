@@ -21,6 +21,21 @@
 | `gemini4.js` | Gemini 4 Hydrogen-C++ 2.7 low | `Genimi 4 Hydroden Low --270.cpp` |
 | `kimi.js` | Kimi K3.2 Flash-C++ 2.7 high | `Kimi K3.2 Flash High --270.cpp` |
 | `qwen4.js` | Qwen4 Max-C++ 2.7 low | `qwen4Max Low --270.cpp` |
+| `claude55.js` | Claude Haiku 5.5-C++ 2.7 | `CLAUDE Haiku 5.5 --270.cpp` |
+| `claude55-relay.js` | Claude Haiku 5.5 老版（中转站，隐藏兜底） | `CLAUDE Haiku 5.5 （中转站...）.cpp` |
+| `muse13.js` | Muse Spark 1.3-C++ 2.7 | `Muse Spark1.3 --270.cpp` |
+| `minimax27.js` | MiniMax M2.7-C++ 2.7 | `MiniMax M2.7 --270.cpp` |
+| `doubao-code-new.js` | Doubao SeedCode 2.7 new-C++ 2.7 high | `Doubao SeedCode high NEW_NO_MATCH--270.cpp` |
+| `ernie55.js` | Baidu Ernie 5.5 Flash Preview-C++ 2.7 | `Baidu Ernie 5.5 flash （preview）--270.cpp` |
+| `gpt62sol.js` | GPT6.2 Sol-C++ 2.7 high | `GPT6.2Sol high --270.cpp` |
+| `gemini4-helium.js` | Gemini 4 Helium-C++ 2.7 | `Genimi 4 Helium --270.cpp` |
+| `gemini4-neon.js` | Gemini 4 Neon-C++ 2.7 | `Genimi 4 Neon --270.cpp` |
+| `hy41.js` | HY4.1 High-C++ 2.7 | `HY4.1 High --270.cpp` |
+| `grok47.js` | Grok 4.7-C++ 2.7 | `Grok 4.7.cpp` |
+| `qwen37.js` | Qwen3.7 Flash-C++ 2.7 | `Qwen3.7Flash --270.cpp` |
+| `qwen38.js` | Qwen3.8 Flash-C++ 2.7 high | `Qwen3.8Flash high --270.cpp` |
+| `workbuddy-fast.js` | WorkbuddyGlobal AutoFast-C++ 2.7 | `WorkbuddyGlobal-autoFast --270.cpp` |
+| `workbuddy-max.js` | WorkbuddyGlobal AutoMax-C++ 2.7（半成品） | `WorkbuddyGlobal-autoMax（halftime_NoMatch） --270.cpp` |
 | `qwen.js` | Qwen-C++ 1.0（旧版保留） | `AI-cpp-beating` 旧版 |
 
 编译命令（示例）：
