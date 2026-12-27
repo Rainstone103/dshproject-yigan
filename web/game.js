@@ -8561,6 +8561,9 @@ function normalizeReplayPosition(snap) {
   for (const b of balls) {
     if (!b.active) b.pocketed = true;
     b.vx = 0; b.vy = 0;
+    if (!b.active) continue;
+    const p = POCKETS.find((pk) => Math.hypot(b.x - pk.x, b.y - pk.y) < pocketCapture(pk));
+    if (p) { b.active = false; b.pocketed = true; }
   }
   const objectBalls = balls.filter((b) => b.id !== 0 && b.active);
   const cue = balls.find((b) => b.id === 0);
@@ -9217,7 +9220,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '3.1.2';
+const APP_VERSION = '3.1.3';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
