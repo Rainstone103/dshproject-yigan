@@ -744,7 +744,11 @@ body.replay-mode #aiBadge{display:none!important}
 .replay-modes button{height:23px;padding:0 8px;border-radius:3px;font-size:9px;color:#7f9386;background:transparent}
 .replay-modes button.active{background:rgba(227,193,115,.16);color:var(--gold)}
 #replayExport{height:25px;padding:0 9px;font-size:9px;color:var(--gold);border:1px solid rgba(227,193,115,.25);border-radius:4px;background:rgba(227,193,115,.06)}
-#replayContinueModel{max-width:170px;height:25px;font-size:9px;background:#101813;color:#b9c8bd;border:1px solid rgba(255,255,255,.09);border-radius:4px;padding:0 5px}
+.replay-model-pick{display:flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0;max-width:300px;height:25px;padding:0 22px 0 7px;border-radius:4px;border:1px solid rgba(255,255,255,.09);background:#101813;color:#b9c8bd;font-size:9px;text-align:left;position:relative;overflow:hidden}
+.replay-model-pick .rmp-avatar{width:18px;height:18px;border-radius:50%;object-fit:cover;flex:0 0 auto}
+.replay-model-pick .rmp-avatar.text{display:inline-flex;align-items:center;justify-content:center;background:#18251d;color:#d8e5db;font-size:8px;font-weight:700}
+.replay-model-pick #replayContinueModelLabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.replay-model-pick .rmp-caret{position:absolute;right:8px;color:var(--gold);font-size:9px}
 .replay-action{height:25px;padding:0 8px;font-size:9px;color:#d6e2d9;border:1px solid rgba(255,255,255,.12);border-radius:4px;background:#111a14}
 .replay-action:active{filter:brightness(1.15)}
 .replay-x{width:26px;height:26px;border-color:rgba(255,255,255,.12);color:#8da095;background:#111a14}
@@ -753,6 +757,12 @@ body.replay-mode #aiBadge{display:none!important}
   pointer-events:auto;background:linear-gradient(0deg,rgba(5,12,8,.98),rgba(5,12,8,.9));
   border-top:1px solid rgba(227,193,115,.14);padding:6px 10px 7px;
 }
+.replay-continue-row{display:flex;align-items:center;gap:6px;margin-bottom:5px;min-width:0}
+.replay-continue-row .rcl-label{font-size:9px;color:#8fa398;flex:0 0 auto}
+.replay-continue-row .select-wrap{flex:1 1 auto;min-width:0;max-width:280px}
+.replay-continue-row .custom-select-btn{height:25px;font-size:9px}
+.replay-continue-row .replay-action{flex:0 0 auto;white-space:nowrap}
+.replay-save-action{margin-left:auto}
 .replay-controls{display:flex;align-items:center;gap:5px}
 .replay-controls button{
   width:29px;height:25px;border-radius:4px;border:1px solid rgba(255,255,255,.1);
@@ -782,7 +792,7 @@ body.replay-mode #aiBadge{display:none!important}
 }
 
 /* keep the whole table above the replay control panel */
-body.replay-mode .stage{height:calc(100% - 100px);flex:0 0 auto;width:100%}
+body.replay-mode .stage{height:calc(100% - 132px);flex:0 0 auto;width:100%}
 body.replay-mode .replay-top{flex:0 0 auto}
 
 /* per-player match setup */
