@@ -360,7 +360,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '3.2.0.134';
+const TOY_VERSION = '3.2.0.135';
 const BASE_APK_VERSION = '3.2.0';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -753,7 +753,7 @@ const WASM_BOTS = {
   'qwen37': { name: 'Qwen3.7 Flash cpp 2.7', factory: 'createQwen37Bot', modes: CPP_SUPPORTED_MODES },
   'qwen38': { name: 'Qwen3.8 Flash high cpp 2.7', factory: 'createQwen38Bot', modes: CPP_SUPPORTED_MODES },
   'workbuddy-fast': { name: 'WorkbuddyGlobal AutoFast cpp 2.7', factory: 'createWorkbuddyFastBot', modes: CPP_SUPPORTED_MODES },
-  'workbuddy-max': { name: 'WorkbuddyGlobal AutoMax cpp 2.7（半成品）', factory: 'createWorkbuddyMaxBot', modes: CPP_SUPPORTED_MODES },
+  'workbuddy-max': { name: 'WorkbuddyGlobal AutoMax cpp 2.7', factory: 'createWorkbuddyMaxBot', modes: CPP_SUPPORTED_MODES },
   'deepseek-v4pro': { name: 'DeepSeek V4 Pro cpp 2.7', factory: 'createDeepseekV4ProBot', modes: CPP_SUPPORTED_MODES },
   'kimi-k2.5': { name: 'Kimi K2.5 cpp 2.7', factory: 'createKimiK25Bot', modes: CPP_SUPPORTED_MODES },
   'qwen-long': { name: 'Qwen Long cpp 2.7', factory: 'createQwenLongBot', modes: CPP_SUPPORTED_MODES },
@@ -1238,9 +1238,9 @@ function newGame(opts = {}) {
   else if (Array.isArray(S.seats)) seats = S.seats.map((x) => ({ ...x }));
   else seats = legacySeats(S.opponent);
   for (const st of seats) {
-    if (st && String(st.type).startsWith('bot-') && cppCoinLocked(String(st.type).slice(4))) {
-      showToast('该 C++ 模型需投币解锁', true);
-      return false;
+    if (st && String(st.type).startsWith('bot-')) {
+      const lock = cppLockReason(String(st.type).slice(4));
+      if (lock) { showToast(cppLockTip(lock), true); return false; }
     }
   }
   const opponent = seatsOpponent(seats);
@@ -1653,7 +1653,7 @@ function trusteeSeatForChoice(choice, base) {
     const kind = choice.slice(4);
     const cfg = WASM_BOTS[kind];
     /* Toy：仅 coin-only 权限的 C++ 模型需要投币解锁，不能通过托管绕过。 */
-    if (!cfg || cppCoinLocked(kind) || (Array.isArray(cfg.modes) && !cfg.modes.includes(G.replayMode || G.mode))) return null;
+    if (!cfg || cppLockReason(kind) || (Array.isArray(cfg.modes) && !cfg.modes.includes(G.replayMode || G.mode))) return null;
     return { ...base, type: 'bot-' + kind, thinkLevel: 'none' };
   }
   if (choice.startsWith('llm:')) {
@@ -1725,7 +1725,10 @@ function setTrusteeChoice(choice, seatIndex = trusteeSeatIndex()) {
     showToast(idx === 0 ? '已切回自己打' : '已切回玩家');
     return true;
   }
-  if (choice.startsWith('cpp:') && cppCoinLocked(choice.slice(4))) { showToast('该 C++ 模型需投币解锁', true); return false; }
+  if (choice.startsWith('cpp:')) {
+    const lock = cppLockReason(choice.slice(4));
+    if (lock) { showToast(cppLockTip(lock), true); return false; }
+  }
   if (G.phase === 'over') return false;
   if (isLanGame()) return false;
   const existing = trusteeAt(idx);
@@ -7872,7 +7875,7 @@ function refreshReplayContinueModelButton() {
   if (choice.startsWith('cpp:')) {
     const kind = choice.slice(4);
     const cfg = WASM_BOTS[kind];
-    if (!cfg || cppCoinLocked(kind) || (Array.isArray(cfg.modes) && !cfg.modes.includes(mode))) choice = 'human';
+    if (!cfg || cppLockReason(kind) || (Array.isArray(cfg.modes) && !cfg.modes.includes(mode))) choice = 'human';
   } else if (choice.startsWith('llm:')) {
     const id = choice.slice(4);
     if (id !== 'official' && !(S.aiProfiles || []).some((p) => p.id === id)) choice = 'human';
@@ -8635,7 +8638,7 @@ function applyReplayOneShot(g, choice) {
   } else if (choice.startsWith('cpp:')) {
     const kind = choice.slice(4);
     const cfg = WASM_BOTS[kind];
-    if (!cfg || cppCoinLocked(kind) || (Array.isArray(cfg.modes) && !cfg.modes.includes(g.replayMode))) return false;
+    if (!cfg || cppLockReason(kind) || (Array.isArray(cfg.modes) && !cfg.modes.includes(g.replayMode))) return false;
     seat = { ...original, type: 'bot-' + kind, thinkLevel: 'none' };
   } else if (choice.startsWith('llm:')) {
     const id = choice.slice(4);
@@ -8903,7 +8906,7 @@ function startReplayContinuation(action = 'one') {
     const kind = choice.slice(4);
     const cfg = WASM_BOTS[kind];
     if (!cfg || (Array.isArray(cfg.modes) && !cfg.modes.includes(mode))) { showToast('该 C++ 模型不支持当前模式', true); return; }
-    if (cppCoinLocked(kind)) { showToast('该 C++ 模型需投币解锁', true); return; }
+    if (cppLockReason(kind)) { showToast(cppLockTip(cppLockReason(kind)), true); return; }
   } else if (choice.startsWith('llm:')) {
     const id = choice.slice(4);
     if (id !== 'official' && !(S.aiProfiles || []).some((p) => p.id === id)) { showToast('找不到该 LLM 配置', true); return; }
@@ -10640,16 +10643,34 @@ function showWelcome() {
 /* Toy 渠道：GPT6.3 / GPT6.2 / Qwen4 Max 的 C++ 修改/选用权限为投币解锁。
    注意是 qwen4（Qwen4 Max），不是 qwen4-35b（Qwen4 35B-a3b）。
    新手 1 小时体验不覆盖内置模型，仍按此规则锁定。 */
+/* Toy 渠道：GPT6.3 / GPT6.2 / Qwen4 Max 的 C++ 选用权限为投币解锁。
+   注意是 qwen4（Qwen4 Max），不是 qwen4-35b（Qwen4 35B-a3b）。
+   上游 AI-cpp-beating2.7 分支完整版 WorkbuddyGlobal AutoMax 做成三连解锁。
+   新手 1 小时体验不覆盖内置模型，仍按上述规则锁定。 */
 const COIN_LOCKED_CPP = ['gpt-astra', 'gpt62sol', 'qwen4'];
+const TRIPLE_LOCKED_CPP = ['workbuddy-max'];
 function cppCoinUnlocked() {
   const r = R();
   return !!(r.raw && r.raw.coined) || !!r.chargeAll || !!r.openAll;
 }
+function cppTripleUnlocked() {
+  const r = R();
+  return !!r.triple || !!r.openAll;
+}
 function cppCoinLocked(kind) {
   return COIN_LOCKED_CPP.indexOf(kind) >= 0 && !cppCoinUnlocked();
 }
+function cppTripleLocked(kind) {
+  return TRIPLE_LOCKED_CPP.indexOf(kind) >= 0 && !cppTripleUnlocked();
+}
+function cppLockReason(kind) {
+  return cppCoinLocked(kind) ? 'coin' : (cppTripleLocked(kind) ? 'triple' : '');
+}
+function cppLockTip(reason) {
+  return reason === 'coin' ? '该 C++ 模型需投币解锁' : (reason === 'triple' ? '该 C++ 模型需三连解锁' : '');
+}
 function seatTypeOptions(index) {
-  const opts = [['human', '玩家'], ['local', '本地算法'], ...Object.entries(WASM_BOTS).filter(([, v]) => !v.hidden).map(([k, v]) => ['bot-' + k, v.name + (cppCoinLocked(k) ? '（投币解锁）' : '')])];
+  const opts = [['human', '玩家'], ['local', '本地算法'], ...Object.entries(WASM_BOTS).filter(([, v]) => !v.hidden).map(([k, v]) => ['bot-' + k, v.name + (cppLockReason(k) === 'coin' ? '（投币解锁）' : cppLockReason(k) === 'triple' ? '（三连解锁）' : '')])];
   if (S.customAlgoLoaded) opts.push(['custom', '外部 C++ .so']);
   /* 官方模型必须出现在这里，否则 <select> 没有 ai:official 这个 option，
    * 赋值时浏览器回退到第一个选项（玩家），表现为「选官方 LLM 却变成玩家 2」。 */
@@ -10916,9 +10937,9 @@ function cppVendorSectionHtml(cur) {
       .filter((k) => WASM_BOTS[k] && !WASM_BOTS[k].hidden)
       .map((k) => ({
         value: 'bot-' + k, name: WASM_BOTS[k].name, sub: 'C++ · WASM',
-        sealed: cppCoinLocked(k) ? 'gold' : '',
-        sealTip: cppCoinLocked(k) ? '投币解锁' : '',
-        sealHint: cppCoinLocked(k) ? '投币后可选' : '',
+        sealed: cppLockReason(k) ? 'gold' : '',
+        sealTip: cppLockReason(k) === 'coin' ? '投币解锁' : cppLockReason(k) === 'triple' ? '三连解锁' : '',
+        sealHint: cppLockReason(k) === 'coin' ? '投币后可选' : cppLockReason(k) === 'triple' ? '三连后可选' : '',
       }))
       .map((it) => seatPickerItemHtml(it, cur)).join('');
   }
@@ -12016,7 +12037,7 @@ if (document.readyState === 'complete' || document.readyState === 'interactive')
 window.__billiards = {
   get game() { return G; },
   newGame, endGame, shoot, buildCandidates, legalTargets, resolveShot, updatePhysics,
-  chooseAiCuePosition, chooseCppFreefallPosition, cppNativeFreefallState, runCppFreefallHandler, WASM_BOTS, COIN_LOCKED_CPP, cppCoinLocked, cppCoinUnlocked, seatPickerGroups, aimPreview, snapAimPocket, aiTakeShot, maybeAi, simulateStep, callLLM, askModel, parseModelChoice, modelAngleCandidate, isAI, isHumanTurn, simulateShotInSandbox, aiThinkRounds, aiSandboxPerShot, isLanGame, updateHUD, stateForModel, askModelWithSandbox,
+  chooseAiCuePosition, chooseCppFreefallPosition, cppNativeFreefallState, runCppFreefallHandler, WASM_BOTS, COIN_LOCKED_CPP, TRIPLE_LOCKED_CPP, cppCoinLocked, cppCoinUnlocked, cppTripleLocked, cppLockReason, cppLockTip, seatPickerGroups, aimPreview, snapAimPocket, aiTakeShot, maybeAi, simulateStep, callLLM, askModel, parseModelChoice, modelAngleCandidate, isAI, isHumanTurn, simulateShotInSandbox, aiThinkRounds, aiSandboxPerShot, isLanGame, updateHUD, stateForModel, askModelWithSandbox,
   runTerminalCommand, endShot, DEV, PHYS,
   get recorder() { return RECORDER; }, get replays() { return REPLAYS; }, get replayActive() { return REPLAY_ACTIVE; }, openReplay, closeReplay,
   get paused() { return paused; }, LAN, WEB_LAN,

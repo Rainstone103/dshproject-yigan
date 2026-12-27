@@ -137,6 +137,7 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 - 同步 APK v2.14.9：辅助线四模式（更短 / 标准 / 更长 / 对标，对标偏差 0.2° 内自动吸附）；短、长辅助线独立实现与撞球/撞库合并计数；C++ 座位按厂商分组数据；新增 DeepSeek V4 Pro、Kimi K2.5、Qwen Long、Qwen4 35B-a3b（其中前三者支持原生自由球）；Qwen-C++ 1.0 转为隐藏旧模型
 - Toy 端保留自有座位选择器，未移植 Android 专用的 C++ 编译器下载弹窗（需原生 `downloadCompiler` / `openExternal`，Toy 容器不可用）
 - 新手体验（Toy 自实现）：首次进入起 1 小时内开放桌球系统除内置 C++ 模型外的全部功能 —— 玩家沙箱、白球完整延长线、超长辅助线（更长/对标）、`$shell` 与回放、挥杆力度 ×1.5、充电档配额与充电专属权益；1 小时后自动恢复真实三连/充电状态
+- 同步上游 `AI-cpp-beating2.7` 分支完整版 WorkbuddyGlobal AutoMax（`WorkbuddyGlobal-autoMax --270.cpp`，36 人混跑第 4 / 89.5% 胜率），用 Emscripten 重编译为 `bots/workbuddy-max.js`（去掉「半成品」标识）；Toy 端做成**三连解锁**，新手 1 小时体验不覆盖该内置模型
 - Toy 端 C++ 模型投币门禁：`gpt-astra`（GPT6.3）、`gpt62sol`（GPT6.2）、`qwen4`（Qwen4 Max）的选用权限为投币解锁；`qwen4-35b`（Qwen4 35B-a3b）不在此列；新手体验不覆盖内置模型
 - 辅助线模式与上述投币门禁已接入 Toy 奖励/配额系统
 - 同步 APK v3.1.5：许可证改为 MITNC-1.1；本 Toy 分支同步切换（LICENSE 与上游一致，随发布包附带）
@@ -180,7 +181,7 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 - 主页（游戏选择页）新增「限制表」按钮：集中列出 6 个档位（游客 / 三连 / 充电 6 / 30 / 88 / 998 元）的每日与每周局数、单局调用倍率、专家/极限难度、思考档位与打断补偿，以及 16 项功能解锁与限制（辅助线、回放、投币 C++、终端内容安全、联机、新手体验、排行榜等）
 - 修复斯诺克回放与保存残局时彩球不显示：`gameSnapshot()` 补齐 `colorName / value / spotX / spotY` 以及顶层 `mode / R / physics`，彩球颜色与斯诺克目标球判定恢复正常
 - 横屏矮视口隐藏不支持的回放导出按钮，避免封条遮住「清理缓存」
-- `APP_VERSION` → `3.2.0`；Toy 渠道版 `TOY_VERSION` → `3.2.0.134`（累计修改次数）
+- `APP_VERSION` → `3.2.0`；Toy 渠道版 `TOY_VERSION` → `3.2.0.135`（累计修改次数）
 
 ## 模型分类（2.15 引入）
 

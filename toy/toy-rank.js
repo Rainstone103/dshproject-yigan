@@ -42,7 +42,7 @@
     'kimi': 0.78, 'claude55': 0.77, 'gpt6-luna': 0.76, 'minimax27': 0.74,
     'hy41': 0.73, 'gemini4-neon': 0.72, 'grok47': 0.71, 'qwen38': 0.70,
     'ernie55': 0.68, 'deepseek': 0.66, 'kimi-k2.5': 0.66, 'doubao-2.2': 0.65,
-    'workbuddy-max': 0.64, 'qwen-long': 0.63, 'gemini4-helium': 0.62, 'seedcode': 0.61,
+    'workbuddy-max': 0.84, 'qwen-long': 0.63, 'gemini4-helium': 0.62, 'seedcode': 0.61,
     'qwen4-35b': 0.60, 'qwen37': 0.59, 'gemini4': 0.58, 'minimax': 0.56,
     'doubao': 0.55, 'muse13': 0.54, 'hy4': 0.52, 'workbuddy-fast': 0.50,
     'qwen35flash': 0.45, 'glm': 0.44, 'deepseek-low': 0.42, 'mimo': 0.40,
