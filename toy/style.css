@@ -2046,3 +2046,13 @@ html.toy-short #welcome .welcome-actions .primary,
 html.toy-short #welcome .welcome-actions .ghost,
 html.toy-short #welcome .welcome-actions #welcomeReplay { min-width: 0 !important; }
 html.toy-short #welcome .welcome-card { overflow-x: hidden; }
+
+/* ============================================================
+   v3.2.0.132 桌球排行榜弹窗
+   ============================================================ */
+.rank-modal{width:min(640px,96vw)}
+.rank-tabs{display:flex;gap:6px;padding:0 18px 8px;border-bottom:1px solid rgba(255,255,255,.08)}
+.rank-tabs button{flex:1;height:30px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.025);color:#a9b9ae;font-size:11px;cursor:pointer}
+.rank-tabs button.active{color:var(--gold);border-color:rgba(227,193,115,.4);background:rgba(227,193,115,.1)}
+.rank-summary{padding:8px 10px;margin:6px 0 10px;border-radius:8px;background:rgba(227,193,115,.06);border:1px solid rgba(227,193,115,.18);font-size:11px;color:#c7d5ca;text-align:center}
+.rank-summary b{color:var(--gold)}

@@ -360,7 +360,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '3.2.0.131';
+const TOY_VERSION = '3.2.0.132';
 const BASE_APK_VERSION = '3.2.0';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -2934,6 +2934,7 @@ function endGame(winner, reason) {
   clearTimeout(aiTimer);
   aiToken++;
   addLog(reason, true);
+  try { if (window.ToyRank) window.ToyRank.recordMatch(G); } catch (e) { /* 排行榜失败不影响对局 */ }
   if (winner === 0) sfx('win'); else if (winner === 1) sfx('lose');
   if (G.net && G.net.role === 'guest' && G.net.localShot) lanGuestSendFinal();
   updateHUD();
@@ -12005,7 +12006,7 @@ if (document.readyState === 'complete' || document.readyState === 'interactive')
 // debug / test hooks
 window.__billiards = {
   get game() { return G; },
-  newGame, shoot, buildCandidates, legalTargets, resolveShot, updatePhysics,
+  newGame, endGame, shoot, buildCandidates, legalTargets, resolveShot, updatePhysics,
   chooseAiCuePosition, chooseCppFreefallPosition, cppNativeFreefallState, runCppFreefallHandler, WASM_BOTS, COIN_LOCKED_CPP, cppCoinLocked, cppCoinUnlocked, seatPickerGroups, aimPreview, snapAimPocket, aiTakeShot, maybeAi, simulateStep, callLLM, askModel, parseModelChoice, modelAngleCandidate, isAI, isHumanTurn, simulateShotInSandbox, aiThinkRounds, aiSandboxPerShot, isLanGame, updateHUD, stateForModel, askModelWithSandbox,
   runTerminalCommand, endShot, DEV, PHYS,
   get recorder() { return RECORDER; }, get replays() { return REPLAYS; }, get replayActive() { return REPLAY_ACTIVE; }, openReplay, closeReplay,
