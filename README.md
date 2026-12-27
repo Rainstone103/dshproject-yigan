@@ -142,7 +142,7 @@ adb install -r -d <新版本.apk>
 
 ## License
 
-本项目采用 [Server Side Public License v1 (SSPL-1.0)](LICENSE)。
+本项目采用 [MITNC-1.1（MIT + No Capture License）](https://github.com/the-shop/mitnc)（SPDX：`LicenseRef-MITNC-1.1`，source-available，非 OSI 开源许可）。完整条款见 [LICENSE](LICENSE)。
 
 
 ## Token 价目来源（2026-12-20 校准）
@@ -224,3 +224,5 @@ adb install -r -d <新版本.apk>
 - 对标模式目标点内移：r 取洞口半径；角袋沿 45° 向中心内移 r/2，边袋垂直向中心内移 r/2。
 
 - 对标模式自动吸附容差由 0.2° 放宽到 1°：截图里白球路径仅差约 0.4°，原 0.2° 不会触发吸附，导致目标球方向偏移未进袋。
+
+- 项目许可证由 SSPL-1.0 切换为 MITNC-1.1（MIT + No Capture License）。
