@@ -259,3 +259,20 @@ if (!css.includes('.lan-usb-info')) {
   fs.writeFileSync(cssPath, css, 'utf8');
   console.log('style.css patched');
 }
+
+/* ---------- 滚动条：细、暗、半透明（EXE/WebView2 默认亮灰滚动条太突兀） ---------- */
+if (!css.includes('::-webkit-scrollbar')) {
+  const cnl = css.includes(NL) ? NL : '\n';
+  const sb = [
+    '/* slim dark scrollbars */',
+    '::-webkit-scrollbar{width:6px;height:6px}',
+    '::-webkit-scrollbar-track{background:transparent}',
+    '::-webkit-scrollbar-thumb{background:rgba(160,190,175,.22);border-radius:3px}',
+    '::-webkit-scrollbar-thumb:hover{background:rgba(160,190,175,.38)}',
+    '::-webkit-scrollbar-corner{background:transparent}',
+    '*{scrollbar-width:thin;scrollbar-color:rgba(160,190,175,.26) transparent}',
+  ].join(cnl);
+  css += cnl + sb + cnl;
+  fs.writeFileSync(cssPath, css, 'utf8');
+  console.log('style.css 滚动条已加');
+}

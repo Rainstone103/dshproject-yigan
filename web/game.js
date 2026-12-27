@@ -10371,7 +10371,7 @@ async function pickCustomAlgo() {
   if (!window.Android || typeof window.Android.installCustomAlgo !== 'function') {
     showToast('自定义 C++ 算法不可用：当前环境缺少插件接口', true); return;
   }
-  const file = await pickOpenFile('*/*');
+  const file = await pickOpenFile(CAPS.exe ? '.dll' : '*/*');
   if (!file.ok) { if (file.error !== 'canceled') showToast('读取失败：' + (file.error || ''), true); return; }
   if (!file.b64) { showToast('文件为空或读取失败', true); return; }
   try {
