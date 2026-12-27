@@ -1175,6 +1175,144 @@ function updateSandboxButton() {
   btn.textContent = btn.disabled ? '沙箱已用完' : `进入沙箱 ${Math.max(0, turn - used)}/${turn}`;
 }
 
+function trusteeSeatIndex() {
+  if (!G || SB || REPLAY_ACTIVE || isLanGame()) return -1;
+  if (G.trustee && G.trustee.active) return G.trustee.seatIndex;
+  if (G.seats && G.seats[0] && G.seats[0].type === 'human') return 0;
+  return -1;
+}
+
+function trusteeChoiceLabel(choice) {
+  if (!choice || choice === 'human') return '自己打';
+  if (choice === 'local') return '内置算法';
+  if (choice === 'custom') return '外部 C++';
+  if (choice.startsWith('cpp:')) {
+    const cfg = WASM_BOTS[choice.slice(4)];
+    return 'C++ · ' + ((cfg && cfg.name) || choice.slice(4));
+  }
+  if (choice.startsWith('llm:')) {
+    const id = choice.slice(4);
+    const p = (S.aiProfiles || []).find((x) => x.id === id);
+    return 'LLM · ' + ((p && (p.name || p.id)) || id);
+  }
+  return '托管';
+}
+
+function trusteeSeatForChoice(choice, base) {
+  if (!base) return null;
+  if (choice === 'local') return { ...base, type: 'local', thinkLevel: 'none' };
+  if (choice === 'custom') {
+    if (!S.customAlgoLoaded) return null;
+    return { ...base, type: 'custom', thinkLevel: 'none' };
+  }
+  if (choice.startsWith('cpp:')) {
+    const kind = choice.slice(4);
+    const cfg = WASM_BOTS[kind];
+    if (!cfg || (Array.isArray(cfg.modes) && !cfg.modes.includes(G.replayMode || G.mode))) return null;
+    return { ...base, type: 'bot-' + kind, thinkLevel: 'none' };
+  }
+  if (choice.startsWith('llm:')) {
+    const id = choice.slice(4);
+    if (!(S.aiProfiles || []).some((p) => p.id === id)) return null;
+    return { ...base, type: 'ai', aiId: id, thinkLevel: 'low' };
+  }
+  return null;
+}
+
+function updateTrusteeUI() {
+  const menu = $('#menuTrustee');
+  const note = $('#menuTrusteeNote');
+  const active = !!(G && G.trustee && G.trustee.active);
+  const show = !!(G && !REPLAY_ACTIVE && !SB && G.phase !== 'over' && G.phase !== 'shooting' && !isLanGame() && trusteeSeatIndex() >= 0 && !$('#welcome').classList.contains('show'));
+  if (menu) menu.hidden = !show;
+  if (note) note.textContent = active ? '托管中 · ' + trusteeChoiceLabel(G.trustee.choice) : '选择 C++/LLM 代打';
+}
+
+function setTrusteeChoice(choice) {
+  if (!G || REPLAY_ACTIVE || SB) return false;
+  if (choice === 'human') {
+    if (G.trustee && G.trustee.active) stopTrustee();
+    return true;
+  }
+  if (isLanGame() || G.phase === 'over') return false;
+  const idx = trusteeSeatIndex();
+  if (idx < 0) { showToast('当前没有可托管的本地玩家', true); return false; }
+  const existing = G.trustee && G.trustee.active && G.trustee.seatIndex === idx ? G.trustee : null;
+  const base = existing ? existing.originalSeat : G.seats[idx];
+  if (!base || base.type !== 'human') { showToast('当前不是本地玩家席位，不能托管', true); return false; }
+  const seat = trusteeSeatForChoice(choice, base);
+  if (!seat) { showToast('这个模型不能用于当前模式', true); return false; }
+  clearTimeout(aiTimer);
+  aiToken++;
+  G.aiThinking = false;
+  G.aiPlan = null;
+  G.aiRetry = 0;
+  G.seats[idx] = seat;
+  G.trustee = { active: true, choice, seatIndex: idx, originalSeat: { ...base } };
+  G.seatNames = computeSeatNames(G.seats);
+  if (G.seatNames[idx]) G.players[idx].name = G.seatNames[idx];
+  G.players[idx].isAI = true;
+  G.opponent = seatsOpponent(G.seats);
+  G.lastShownTurn = null;
+  updateHUD();
+  showToast('已托管：' + trusteeChoiceLabel(choice));
+  if (!paused && G.current === idx && G.phase !== 'over' && G.phase !== 'shooting') maybeAi();
+  return true;
+}
+
+function stopTrustee() {
+  if (!G || !G.trustee || !G.trustee.active) return false;
+  const t = G.trustee;
+  clearTimeout(aiTimer);
+  aiToken++;
+  G.aiThinking = false;
+  G.aiPlan = null;
+  G.aiRetry = 0;
+  G.trustee = null;
+  G.seats[t.seatIndex] = { ...t.originalSeat };
+  G.seatNames = computeSeatNames(G.seats);
+  if (G.seatNames[t.seatIndex]) G.players[t.seatIndex].name = G.seatNames[t.seatIndex];
+  G.players[t.seatIndex].isAI = false;
+  G.opponent = seatsOpponent(G.seats);
+  G.lastShownTurn = null;
+  updateHUD();
+  showToast('已取消托管，自己打');
+  return true;
+}
+
+function openTrusteePicker() {
+  if (!G || REPLAY_ACTIVE || SB) return;
+  if (isLanGame()) { showToast('联网对局暂不支持托管', true); return; }
+  if (G.phase === 'over' || G.phase === 'shooting') return;
+  if (trusteeSeatIndex() < 0) { showToast('当前没有可托管的本地玩家', true); return; }
+  clearTimeout(aiTimer);
+  aiToken++;
+  if (G.aiThinking) G.aiThinking = false;
+  G.aiPlan = null;
+  updateHUD();
+  SEAT_PICKER_REPLAY = null;
+  SEAT_PICKER_TRUSTEE = { choice: G.trustee && G.trustee.active ? G.trustee.choice : 'human' };
+  const title = $('#seatTypeTitle');
+  if (title) title.textContent = '选择托管模型';
+  const cur = seatValueFromReplayChoice(SEAT_PICKER_TRUSTEE.choice);
+  if (String(cur).startsWith('bot-')) {
+    const vid = CPP_VENDOR_BY_BOT[String(cur).slice(4)];
+    if (vid) SEAT_VENDOR_ACTIVE = vid;
+  } else if (cur === 'local' || cur === 'custom') {
+    SEAT_VENDOR_ACTIVE = 'builtin';
+  }
+  renderSeatTypeList(0);
+  const tabsEl = $('#seatTypeList .vendor-tabs');
+  const activeTab = tabsEl && tabsEl.querySelector('.vendor-tab.active');
+  if (tabsEl && activeTab) {
+    const tr = tabsEl.getBoundingClientRect(), ar = activeTab.getBoundingClientRect();
+    if (ar.left < tr.left || ar.right > tr.right) tabsEl.scrollLeft = Math.max(0, tabsEl.scrollLeft + ar.left - tr.left - 12);
+  }
+  paused = true;
+  const modal = $('#seatTypeModal');
+  if (modal) modal.classList.add('show');
+}
+
 function enterPlayerSandbox() {
   if (PLAYER_SANDBOX) { cancelPlayerSandbox(); return; }
   if (!G || SB || G.phase !== 'aim' || G.ballInHand || !isHumanTurn() || G.aiThinking) return;
@@ -1266,10 +1404,13 @@ function updateHUD() {
   $('#modeTag').textContent = modeTag();
   $('#ruleTag').textContent = modeShortTag();
   const board = $('#scoreboard');
+  const trusteeSeat = trusteeSeatIndex();
   board.innerHTML = G.players.map((p, i) => {
     const active = G.current === i && G.phase !== 'over';
     const isAi = isAI(i);
     const isLocal = G.net ? i === G.net.localPlayer : i === 0;
+    const trusteeActive = !!(G.trustee && G.trustee.active && G.trustee.seatIndex === i);
+    const trusteeClickable = i === trusteeSeat && !REPLAY_ACTIVE && !SB && G.phase !== 'over' && G.phase !== 'shooting';
     let tag = '', chips = '', big = '', small = '';
     if (G.mode === '8ball') {
       if (p.group) tag = `<span class="ptag ${p.group}">${shortGroup(p.group)}</span>`;
@@ -1305,10 +1446,10 @@ function updateHUD() {
       big = String(p.score);
       small = '分';
     }
-    return `<div class="pcard ${active ? 'active' : ''} ${isAi ? 'ai' : ''} ${G.winner === i ? 'winner' : ''}">
+    return `<div class="pcard ${active ? 'active' : ''} ${isAi ? 'ai' : ''} ${G.winner === i ? 'winner' : ''}${trusteeClickable ? ' trustee-seat' : ''}"${trusteeClickable ? ` data-trustee-seat="${i}"` : ''}>
       <div class="pava">${avatarForSeat(G.seats[i]) ? `<img src="${avatarForSeat(G.seats[i])}" alt="">` : (isAi ? avatarTextForSeat(G.seats[i]) : isLocal ? '你' : (i === 0 ? 'P1' : 'P2'))}</div>
       <div class="pmain">
-        <div class="ptop"><b>${esc(p.name)}</b>${tag}</div>
+        <div class="ptop"><b>${esc(p.name)}</b>${tag}${(trusteeActive || trusteeClickable) ? `<span class="ptag trustee-tag${trusteeActive ? ' active' : ''}" title="${trusteeActive ? '点击更换托管模型或取消托管' : '点击托管'} ">${trusteeActive ? '托管中' : '托管'}</span>` : ''}</div>
         <div class="pballs">${chips}</div>
       </div>
       <div class="pnum"><b>${big}</b><small>${small}</small><span class="pcost" data-player="${i}"></span></div>
@@ -1366,16 +1507,20 @@ function updateHUD() {
   else if (G.ballInHand && isHumanTurn()) $('#hintBar').textContent = '拖动白球到合法位置，然后瞄准击球';
   else if (G.freeBallDrag && isHumanTurn()) $('#hintBar').textContent = '自由球：点白球可继续拖动调整，点其他地方瞄准';
   else if (G.aiThinking) $('#hintBar').textContent = 'AI 正在计算走位…';
+  else if (G.trustee && G.trustee.active && G.current === G.trustee.seatIndex) $('#hintBar').textContent = '托管中 · ' + ((G.players[G.current] && G.players[G.current].name) || 'AI') + ' 代打';
   else $('#hintBar').textContent = '拖动桌面瞄准 · 右侧球杆下滑击球';
   if (G.phase !== 'over' && !REPLAY_ACTIVE && !$('#welcome').classList.contains('show') && G.lastShownTurn !== G.current) {
     G.lastShownTurn = G.current;
     const myTurn = G.net ? G.current === G.net.localPlayer : G.current === 0;
     const who = (G.players[G.current] && G.players[G.current].name) || '对手';
-    showBanner(myTurn ? '你的回合' : `${who} 的回合`, myTurn ? '请击球' : '等待对方击球', myTurn ? 'good' : '', 1100);
+    const trusteeTurn = !!(G.trustee && G.trustee.active && G.current === G.trustee.seatIndex);
+    if (trusteeTurn) showBanner('托管回合', `${who} 代打`, '', 1100);
+    else showBanner(myTurn ? '你的回合' : `${who} 的回合`, myTurn ? '请击球' : '等待对方击球', myTurn ? 'good' : '', 1100);
     updatePowerUI();
     updateCueDock();
   }
   updateSandboxButton();
+  updateTrusteeUI();
   renderLog();
   renderAiBadge();
   updateCueDock();
@@ -1752,6 +1897,7 @@ function resolveShot() {
   else if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball') resolveNineBall(potted, cuePotted);
   else if (G.mode === 'rotation') resolveRotation(potted, cuePotted);
   else resolveEightBall(potted, cuePotted);
+  if (G && G.replayOneShot) restoreReplayOneShotSeat();
   if (!SB) {
     if (!sandboxShot) {
       finishReplayShot({ first: replayFirst, potted });
@@ -2020,6 +2166,7 @@ function endShot({ continueTurn = false, foul = false, ballInHand = false, banne
   if (G.playerSandboxActive) { finishPlayerSandboxShot(); return; }
   if (G.net && G.net.role === 'guest' && G.net.localShot) lanGuestSendFinal();
   if (G.phase === 'over') return;
+  if (G.replayOneShot) restoreReplayOneShotSeat();
   maybeAi();
   if (G.net && G.net.role === 'host') lanQueueStateSoon();
   if (G.net && G.net.role === 'guest') lanApplyPendingGuestState();
@@ -2769,7 +2916,7 @@ function validCuePosition(x, y, ignore) {
 }
 
 function maybeAi() {
-  if (SB || !G || G.phase === 'over' || paused) return;
+  if (SB || REPLAY_ACTIVE || !G || G.phase === 'over' || paused) return;
   if (!isAI(G.current)) return;
   if (G.phase !== 'aim' && G.phase !== 'ballInHand') return;
   clearTimeout(aiTimer);
@@ -3767,6 +3914,15 @@ async function aiTakeShot(token) {
     G.aiRetry = 0;
     shoot(true);
   } catch (e) {
+    if (G && G.replayOneShot) {
+      G.aiThinking = false;
+      G.aiRetry = 0;
+      G.phase = 'aim';
+      G.current = 0;
+      restoreReplayOneShotSeat();
+      updateHUD();
+      return;
+    }
     replayRecordAi({ type: 'error', error: String(e && e.message || e) });
     console.error(e);
     if (G) {
@@ -5645,7 +5801,7 @@ function drawArrow(x, y, angle, size, color) {
 }
 
 function drawCueStick() {
-  if (!G || G.ballInHand || G.phase === 'over' || G.phase === 'shooting') return;
+  if (REPLAY_ACTIVE || !G || G.ballInHand || G.phase === 'over' || G.phase === 'shooting') return;
   if (!isHumanTurn() && !G.aiThinking) return;
   const cue = cueBall();
   if (!cue || !cue.active) return;
@@ -7350,10 +7506,11 @@ function replayClone(v) {
   try { return JSON.parse(JSON.stringify(v)); } catch (e) { return null; }
 }
 
-function startReplayRecording(mode, opponent) {
+function startReplayRecording(mode, opponent, kind = 'match') {
   if (!G || REPLAY_ACTIVE) return;
   RECORDER = {
     format: 'yigan-replay',
+    kind,
     version: APP_VERSION,
     createdAt: new Date().toISOString(),
     mode,
@@ -7711,7 +7868,7 @@ function replayArchiveStamp(replay) {
 }
 
 function archiveReplay(replay) {
-  if (!replay || !replay.shots || !replay.shots.length) return;
+  if (!replay || ((!replay.shots || !replay.shots.length) && replay.kind !== 'endgame')) return;
   if (replay.archiveName) return;
   const name = `yigan-replay-${replayArchiveStamp(replay)}-${Math.random().toString(36).slice(2, 6)}.json`;
   replay.archiveName = name;
@@ -7745,7 +7902,7 @@ function loadReplayArchives() {
           if (!text || text.startsWith('ERR')) continue;
           const r = JSON.parse(text);
           r.archiveName = item.name;
-          if (r.shots && r.shots.length) loaded.push(r);
+          if ((r.shots && r.shots.length) || r.kind === 'endgame') loaded.push(r);
         } catch (e) { /* skip corrupt */ }
       }
       REPLAY_ARCHIVE_DIR = window.Android.replayArchiveDir ? window.Android.replayArchiveDir() : '';
@@ -7755,7 +7912,7 @@ function loadReplayArchives() {
         try {
           const r = JSON.parse(item.json);
           r.archiveName = item.name;
-          if (r.shots && r.shots.length) loaded.push(r);
+          if ((r.shots && r.shots.length) || r.kind === 'endgame') loaded.push(r);
         } catch (e) {}
       }
     }
@@ -7774,6 +7931,46 @@ function loadReplayArchives() {
   updateReplayUI();
 }
 
+function openClearReplayCacheConfirm() {
+  if (!REPLAY_ACTIVE && !REPLAYS.length && !(RECORDER && RECORDER.shots.length)) {
+    showToast('没有可清理的回放缓存');
+    return;
+  }
+  openModal('clearReplayModal');
+}
+
+function clearReplayCache() {
+  let ok = true;
+  try {
+    if (window.Android && typeof window.Android.clearReplayArchives === 'function') {
+      const res = window.Android.clearReplayArchives();
+      if (res && String(res).startsWith('ERR')) ok = false;
+    } else if (window.Android && typeof window.Android.listReplayArchives === 'function') {
+      const arr = JSON.parse(window.Android.listReplayArchives() || '[]');
+      for (const item of arr) {
+        if (item && item.name && typeof window.Android.deleteReplayArchive === 'function') {
+          const res = window.Android.deleteReplayArchive(item.name);
+          if (res && String(res).startsWith('ERR')) ok = false;
+        }
+      }
+    }
+  } catch (e) { ok = false; }
+  try { localStorage.removeItem('yigan_replay_archives_v1'); } catch (e) { /* ignore */ }
+  REPLAYS.length = 0;
+  if (RECORDER && RECORDER.finalized) RECORDER = null;
+  REPLAY_ARCHIVE_DIR = '';
+  updateReplayUI();
+  showToast(ok ? '回放缓存已清理' : '回放缓存已清理，部分文件删除失败', !ok);
+}
+
+function confirmClearReplayCache() {
+  const wasReplay = REPLAY_ACTIVE;
+  closeModal('clearReplayModal');
+  clearReplayCache();
+  if (wasReplay) closeReplay();
+  else updateReplayUI();
+}
+
 function updateReplayUI() {
   const btn = $('#menuReplay');
   if (!btn) return;
@@ -7788,6 +7985,127 @@ function replayListAll() {
   if (RECORDER && RECORDER.shots.length && !list.includes(RECORDER)) list.push(RECORDER);
   return list;
 }
+
+function replayKindLabel(replay) {
+  const kind = replay && replay.kind;
+  if (kind === 'endgame') return '残局';
+  if (kind === 'endgame-replay') return '残局回放';
+  return '';
+}
+
+function replayDateText(replay) {
+  const d = new Date(replay.createdAt);
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function replayFullDateText(replay) {
+  const d = new Date(replay.createdAt);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function replayOptionText(replay) {
+  const label = replayKindLabel(replay);
+  const count = replay.kind === 'endgame' ? '残局' : `${(replay.shots || []).length}杆`;
+  return `${label ? label + ' · ' : ''}${replayDateText(replay)} · ${modeName(replay.mode)} · ${count}`;
+}
+
+function renderReplaySelect(selectedReplay) {
+  if (!REPLAY_STATE) return;
+  const sel = $('#replaySelect');
+  if (!sel) return;
+  const list = REPLAY_STATE.list || [];
+  sel.innerHTML = list.map((r, i) => `<option value="${i}">${esc(replayOptionText(r))}</option>`).join('');
+  let idx = selectedReplay ? list.indexOf(selectedReplay) : -1;
+  if (idx < 0) idx = list.length - 1;
+  sel.value = String(Math.max(0, idx));
+  if (typeof window.refreshSelectLabels === 'function') window.refreshSelectLabels();
+}
+
+function seatValueFromReplayChoice(choice) {
+  if (!choice || choice === 'human') return 'human';
+  if (choice === 'local' || choice === 'custom') return choice;
+  if (choice.startsWith('cpp:')) return 'bot-' + choice.slice(4);
+  if (choice.startsWith('llm:')) return 'ai:' + choice.slice(4);
+  return '';
+}
+
+function replayChoiceFromSeatValue(value) {
+  if (value === 'human' || value === 'local' || value === 'custom') return value;
+  if (String(value).startsWith('bot-')) return 'cpp:' + String(value).slice(4);
+  if (String(value).startsWith('ai:')) return 'llm:' + String(value).slice(3);
+  return '';
+}
+
+function replayChoiceLabel(choice) {
+  if (!choice || choice === 'human') return '我操作当前回合';
+  if (choice === 'local') return '内置算法';
+  if (choice === 'custom') return '外部 C++';
+  if (choice.startsWith('cpp:')) {
+    const cfg = WASM_BOTS[choice.slice(4)];
+    return 'C++ · ' + ((cfg && cfg.name) || choice.slice(4));
+  }
+  if (choice.startsWith('llm:')) {
+    const id = choice.slice(4);
+    const p = (S.aiProfiles || []).find((x) => x.id === id);
+    return 'LLM · ' + ((p && (p.name || p.id)) || id);
+  }
+  return '我操作当前回合';
+}
+
+function refreshReplayContinueModelButton() {
+  const btn = $('#replayContinueModelPick');
+  if (!btn) return;
+  const mode = REPLAY_STATE && REPLAY_STATE.replay ? (REPLAY_STATE.replay.mode || '8ball') : '8ball';
+  let choice = REPLAY_CONTINUE_CHOICE || 'human';
+  if (choice.startsWith('cpp:')) {
+    const kind = choice.slice(4);
+    const cfg = WASM_BOTS[kind];
+    if (!cfg || (Array.isArray(cfg.modes) && !cfg.modes.includes(mode))) choice = 'human';
+  } else if (choice.startsWith('llm:')) {
+    const id = choice.slice(4);
+    if (!(S.aiProfiles || []).some((p) => p.id === id)) choice = 'human';
+  } else if (choice === 'custom' && !S.customAlgoLoaded) {
+    choice = 'human';
+  } else if (!['human', 'local', 'custom'].includes(choice)) {
+    choice = 'human';
+  }
+  REPLAY_CONTINUE_CHOICE = choice;
+  const seatValue = seatValueFromReplayChoice(choice);
+  const seat = seatValue === 'human' ? { type: 'human' } : seatValue.startsWith('bot-') ? { type: seatValue } : seatValue === 'local' ? { type: 'local' } : seatValue === 'custom' ? { type: 'custom' } : { type: 'ai', aiId: seatValue.slice(3) };
+  const img = avatarForSeat(seat);
+  const av = img ? `<img class="rmp-avatar" src="${esc(img)}" alt="">` : `<span class="rmp-avatar text">${esc(avatarTextForSeat(seat))}</span>`;
+  btn.innerHTML = av + `<span id="replayContinueModelLabel">${esc(replayChoiceLabel(choice))}</span><span class="rmp-caret">▾</span>`;
+  updateReplayContinueButton();
+}
+
+function openReplayModelPicker() {
+  if (!REPLAY_STATE) return;
+  SEAT_PICKER_TRUSTEE = null;
+  SEAT_PICKER_REPLAY = { choice: REPLAY_CONTINUE_CHOICE || 'human' };
+  const title = $('#seatTypeTitle');
+  if (title) title.textContent = '本杆由谁打';
+  const cur = seatValueFromReplayChoice(SEAT_PICKER_REPLAY.choice);
+  if (String(cur).startsWith('bot-')) {
+    const vid = CPP_VENDOR_BY_BOT[String(cur).slice(4)];
+    if (vid) SEAT_VENDOR_ACTIVE = vid;
+  } else if (cur === 'local' || cur === 'custom') {
+    SEAT_VENDOR_ACTIVE = 'builtin';
+  }
+  renderSeatTypeList(0);
+  const tabsEl = $('#seatTypeList .vendor-tabs');
+  const activeTab = tabsEl && tabsEl.querySelector('.vendor-tab.active');
+  if (tabsEl && activeTab) {
+    const tr = tabsEl.getBoundingClientRect(), ar = activeTab.getBoundingClientRect();
+    if (ar.left < tr.left || ar.right > tr.right) {
+      tabsEl.scrollLeft = Math.max(0, tabsEl.scrollLeft + ar.left - tr.left - 12);
+      SEAT_VENDOR_SCROLL = tabsEl.scrollLeft;
+    }
+  }
+  paused = true;
+  const modal = $('#seatTypeModal');
+  if (modal) modal.classList.add('show');
+}
+
 
 function buildReplaySegments(replay, mode) {
   const segs = [];
@@ -8004,18 +8322,14 @@ function openReplay() {
   resizeCanvas();
   $('#replayModal').classList.add('show');
   $('#replaySound') && ($('#replaySound').textContent = '');
-  $('#replaySelect').innerHTML = list.map((r, i) => {
-    const d = new Date(r.createdAt);
-    const date = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    return `<option value="${i}">${esc(date)} · ${esc(modeName(r.mode))} · ${r.shots.length}杆</option>`;
-  }).join('');
-  $('#replaySelect').value = String(list.length - 1);
+  renderReplaySelect(list[list.length - 1]);
   $$('.replay-modes button').forEach((b) => b.classList.toggle('active', b.dataset.rmode === 'match'));
   replayLoad(list[list.length - 1]);
 }
 
 function closeReplay() {
   if (!REPLAY_ACTIVE) return;
+  if (BALL_EDIT.active) leaveBallEdit(false);
   replayStopAnim();
   REPLAY_STATE.playing = false;
   $('#replayModal').classList.remove('show');
@@ -8043,30 +8357,39 @@ function closeReplay() {
 
 function replayLoad(replay) {
   if (!REPLAY_STATE || !replay) return;
+  if (BALL_EDIT.active) leaveBallEdit(true);
+  REPLAY_CONTINUE_CHOICE = 'human';
   REPLAY_STATE.replay = replay;
   REPLAY_STATE.segments = buildReplaySegments(replay, REPLAY_STATE.mode);
   REPLAY_STATE.index = -1;
   REPLAY_STATE.playing = false;
   replayStopAnim();
-  const d = new Date(replay.createdAt);
-  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  $('#replayTitle').textContent = `${modeName(replay.mode)} · ${date}`;
+  const label = replayKindLabel(replay);
+  $('#replayTitle').textContent = `${label ? label + ' · ' : ''}${modeName(replay.mode)} · ${replayFullDateText(replay)}`;
   $('#replayRange').max = String(REPLAY_STATE.segments.length);
   $('#replayRange').value = '0';
   REPLAY_TINT = null;
   replayShowShot(-1, false);
   replayUpdateControls();
   beginReplayThinking(replay);
+  refreshReplayContinueModelButton();
 }
 
 function replayGameFromSnapshot(snap) {
   if (!snap || !REPLAY_STATE) return null;
   const g = replayClone(REPLAY_STATE.base) || {};
+  const replay = REPLAY_STATE.replay || {};
   g.mode = snap.mode || g.mode;
   g.R = snap.R || g.R;
   g.balls = (snap.balls || []).map((b) => ({ ...b, vx: 0, vy: 0 }));
   g.balls.rackApexId = g.balls[0] ? g.balls[0].id : undefined;
   g.players = (snap.players || []).map((p) => ({ ...p, isAI: false }));
+  g.seats = (snap.seats || replay.seats || g.seats || []).map((s) => ({ ...s }));
+  if (g.seats.length) {
+    g.seatNames = computeSeatNames(g.seats);
+    g.opponent = seatsOpponent(g.seats);
+    g.players.forEach((p, i) => { p.isAI = !!g.seats[i] && (g.seats[i].type === 'local' || g.seats[i].type === 'ai' || g.seats[i].type === 'custom' || String(g.seats[i].type).startsWith('bot-')); });
+  }
   g.current = snap.current === 1 ? 1 : 0;
   g.winner = snap.winner === undefined ? null : snap.winner;
   g.overReason = snap.overReason || '';
@@ -8103,6 +8426,7 @@ function replayShowSnapshot(snap) {
   G = g;
   paused = true;
   // Keep the table cache across replay steps; only the balls/log change.
+  updateReplayContinueButton();
 }
 
 function replayShowFrame(frame) {
@@ -8110,8 +8434,8 @@ function replayShowFrame(frame) {
   const map = new Map((frame.balls || []).map((b) => [b[0], b]));
   for (const b of G.balls) {
     const f = map.get(b.id);
-    if (!f) { b.active = false; continue; }
-    b.active = true;
+    if (!f) { if (b.active) b.pocketed = true; b.active = false; b.vx = 0; b.vy = 0; continue; }
+    b.active = true; b.pocketed = false;
     b.x = f[1];
     b.y = f[2];
     b.vx = 0; b.vy = 0;
@@ -8327,11 +8651,481 @@ function replayShowShot(i, animate, done) {
   playFrames();
 }
 
+function updateReplayContinueButton() {
+  const btn = $('#replayContinueGo');
+  if (!btn) return;
+  if (!REPLAY_STATE || !G) { btn.disabled = true; btn.textContent = '从这开打'; return; }
+  const norm = normalizeReplayPosition(replayCurrentFrameSnapshot());
+  const run = $('#replayContinueRun');
+  const isAIChoice = !!(REPLAY_CONTINUE_CHOICE && REPLAY_CONTINUE_CHOICE !== 'human');
+  if (norm.invalid) {
+    btn.disabled = false;
+    btn.textContent = '残局不合法';
+    btn.title = '当前残局不合法，可先摆球或切到其他帧';
+    if (run) { run.hidden = true; run.disabled = true; }
+  } else if (!norm.ok) {
+    btn.disabled = true;
+    btn.textContent = '已结束';
+    btn.title = norm.reason || '该位置对局已结束';
+    if (run) { run.hidden = true; run.disabled = true; }
+  } else {
+    btn.disabled = false;
+    btn.textContent = isAIChoice ? '让它打一杆' : '从这开打';
+    btn.title = isAIChoice ? '让所选模型只打这一杆，然后交回给你' : '从当前回放帧直接开打';
+    if (run) {
+      run.hidden = !isAIChoice;
+      run.disabled = !isAIChoice;
+    }
+  }
+}
+
 function replayUpdateControls() {
   if (!REPLAY_STATE) return;
   $('#replayPlay').textContent = REPLAY_STATE.playing ? 'Ⅱ' : '▶';
   $('#replayPrev').disabled = REPLAY_STATE.index < 0;
   $('#replayNext').disabled = REPLAY_STATE.index >= (REPLAY_STATE.segments || []).length - 1;
+  updateReplayContinueButton();
+}
+
+function replayFreezeFrame() {
+  if (!REPLAY_STATE) return;
+  if (REPLAY_STATE.playing) {
+    REPLAY_STATE.playing = false;
+    replayStopAnim();
+    replayUpdateControls();
+  }
+}
+
+function callbackSeatIsAI(seat) {
+  if (!seat) return false;
+  return seat.type === 'local' || seat.type === 'ai' || seat.type === 'custom' || String(seat.type).startsWith('bot-');
+}
+
+function replayCurrentFrameSnapshot() {
+  if (!REPLAY_STATE || !G) return null;
+  try { return replayClone(gameSnapshot()); } catch (e) { return null; }
+}
+
+function liveGameFromReplaySnapshot(snap) {
+  if (!snap || !REPLAY_STATE) return null;
+  const replay = REPLAY_STATE.replay || {};
+  const g = replayGameFromSnapshot(snap);
+  if (!g) return null;
+  g.replayMode = replay.mode || g.replayMode || g.mode;
+  g.seats = (snap.seats || replay.seats || g.seats || []).slice(0, 2).map((x) => ({ ...x }));
+  if (!g.seats[0]) g.seats[0] = { type: 'human', difficulty: g.difficulty || S.difficulty || 'normal', thinkLevel: 'none' };
+  if (!g.seats[1]) g.seats[1] = { type: 'human', difficulty: g.difficulty || S.difficulty || 'normal', thinkLevel: 'none' };
+  g.seatNames = computeSeatNames(g.seats);
+  g.opponent = seatsOpponent(g.seats);
+  g.players.forEach((p, i) => { p.isAI = callbackSeatIsAI(g.seats[i]); });
+  g.phase = (snap.winner !== null && snap.winner !== undefined) || snap.phase === 'over'
+    ? 'over'
+    : (snap.ballInHand ? 'ballInHand' : 'aim');
+  g.ballInHand = !!snap.ballInHand;
+  g.winner = snap.winner === undefined ? null : snap.winner;
+  g.overReason = snap.overReason || '';
+  g.breakShot = !!snap.breakShot;
+  g.openTable = !!snap.openTable;
+  g.snooker = snap.snooker ? { ...snap.snooker } : null;
+  g.log = Array.isArray(snap.log) ? snap.log.slice(-10) : [];
+  g.net = null;
+  g.aiThinking = false;
+  g.aiPlan = null;
+  g.aiRetry = 0;
+  g.aiSandboxUsed = [0, 0];
+  g.aiAdvancedUsed = [0, 0];
+  g.aiAdvancedMarks = [[], []];
+  g.playerSandboxUsed = [0, 0];
+  g.playerSandboxShotUsed = [0, 0];
+  g.apiConnFailures = [0, 0];
+  g.apiRespFailures = [0, 0];
+  g.apiFailureLog = [[], []];
+  g.playerCosts = [{ calls: 0, cost: {} }, { calls: 0, cost: {} }];
+  g.costStart = { ...(S.tokenUsage && S.tokenUsage.cost || {}) };
+  g.startedAt = Date.now();
+  g.current = snap.current === 1 ? 1 : 0;
+  g.aimAngle = 0;
+  g.fineDelta = 0;
+  g.power = 0.1;
+  g.lastFoul = '';
+  g.replayOneShot = null;
+  g.trustee = null;
+  g.pottedThisShot = [];
+  g.firstContact = null;
+  g.resolvePending = false;
+  g.shotActive = false;
+  g.breakShot = !!snap.breakShot;
+  g.aiLevel = { 0: g.seats[0].difficulty || S.difficulty || 'normal', 1: g.seats[1].difficulty || S.difficulty || 'normal' };
+  return g;
+}
+
+// Keep the replay start button in sync with the currently displayed frame.
+
+
+function normalizeReplayTakeover(g, snap) {
+  if (!g) return false;
+  const wasOpponent = snap && snap.current === 1;
+  if (wasOpponent) {
+    const a = g.players[0], b = g.players[1];
+    const ag = a.group, bg = b.group, as = a.score, bs = b.score;
+    a.group = bg; b.group = ag;
+    a.score = bs; b.score = as;
+  }
+  g.current = 0;
+  g.seats[0] = { ...(g.seats[0] || {}), type: 'human', thinkLevel: 'none' };
+  delete g.seats[0].aiId;
+  g.seatNames = computeSeatNames(g.seats);
+  g.opponent = seatsOpponent(g.seats);
+  g.players[0].name = g.seatNames[0] || g.players[0].name;
+  g.players[1].name = g.seatNames[1] || g.players[1].name;
+  g.players[0].isAI = false;
+  g.players[1].isAI = callbackSeatIsAI(g.seats[1]);
+  return wasOpponent;
+}
+
+function applyReplayOneShot(g, choice) {
+  if (!g || !choice || choice === 'human') return false;
+  const original = { ...g.seats[0] };
+  let seat = null;
+  if (choice === 'local') {
+    seat = { ...original, type: 'local', thinkLevel: 'none' };
+  } else if (choice === 'custom') {
+    if (!S.customAlgoLoaded) return false;
+    seat = { ...original, type: 'custom', thinkLevel: 'none' };
+  } else if (choice.startsWith('cpp:')) {
+    const kind = choice.slice(4);
+    const cfg = WASM_BOTS[kind];
+    if (!cfg || (Array.isArray(cfg.modes) && !cfg.modes.includes(g.replayMode))) return false;
+    seat = { ...original, type: 'bot-' + kind, thinkLevel: 'none' };
+  } else if (choice.startsWith('llm:')) {
+    const id = choice.slice(4);
+    const profile = (S.aiProfiles || []).find((p) => p.id === id);
+    if (!profile) return false;
+    seat = { ...original, type: 'ai', aiId: id, thinkLevel: 'low' };
+  }
+  if (!seat) return false;
+  g.seats[0] = seat;
+  g.seatNames = computeSeatNames(g.seats);
+  g.players[0].name = g.seatNames[0];
+  g.players[0].isAI = true;
+  g.replayOneShot = { seatIndex: 0, seat: original };
+  g.aiThinking = false;
+  g.aiRetry = 0;
+  updateHUD();
+  return true;
+}
+
+function restoreReplayOneShotSeat() {
+  if (!G || !G.replayOneShot) return false;
+  const os = G.replayOneShot;
+  G.replayOneShot = null;
+  if (G.seats && G.seats[os.seatIndex]) G.seats[os.seatIndex] = { ...os.seat };
+  if (G.seats) {
+    G.seatNames = computeSeatNames(G.seats);
+    G.players.forEach((p, i) => { p.isAI = callbackSeatIsAI(G.seats[i]); if (G.seatNames[i]) p.name = G.seatNames[i]; });
+  }
+  updateHUD();
+  showToast('本杆代打完成，继续由你操作');
+  return true;
+}
+
+function normalizeReplayPosition(snap) {
+  if (!snap) return { ok: false, terminal: false, invalid: true, reason: '残局不合法', snap: null };
+  const out = replayClone(snap) || {};
+  const balls = out.balls || (out.balls = []);
+  for (const b of balls) {
+    if (!b.active) b.pocketed = true;
+    b.vx = 0; b.vy = 0;
+    if (!b.active) continue;
+    const p = POCKETS.find((pk) => Math.hypot(b.x - pk.x, b.y - pk.y) < pocketCapture(pk));
+    if (p) { b.active = false; b.pocketed = true; }
+  }
+  const objectBalls = balls.filter((b) => b.id !== 0 && b.active);
+  const cue = balls.find((b) => b.id === 0);
+  const cueInactive = !cue || !cue.active;
+  const mode = out.mode || '8ball';
+  let terminal = false;
+  let invalid = false;
+  let reason = '';
+  if (mode === 'snooker') {
+    const sn = out.snooker || (out.snooker = { ballOn: 'red', redsLeft: 15, colorsPhase: false, lastColor: false, breakScore: 0, bestBreak: 0 });
+    const reds = objectBalls.filter((b) => b.type === 'red').length;
+    const colors = objectBalls.filter((b) => b.type === 'color');
+    if (!reds && !colors.length) {
+      invalid = true;
+      reason = '残局不合法';
+      sn.ballOn = null;
+      sn.colorsPhase = true;
+      sn.lastColor = false;
+    } else {
+      if (reds > 0) {
+        if (!(sn.ballOn === 'red' || (sn.ballOn === 'color' && colors.length))) sn.ballOn = 'red';
+        sn.colorsPhase = false;
+        sn.lastColor = false;
+      } else {
+        const hasColor = (v) => colors.some((b) => b.value === v);
+        if (sn.ballOn === null || sn.ballOn === undefined || sn.ballOn === 'red') {
+          const low = colors.reduce((a, b) => (a.value <= b.value ? a : b));
+          sn.ballOn = low.value;
+          sn.colorsPhase = true;
+          sn.lastColor = false;
+        } else if (sn.ballOn === 'color') {
+          sn.ballOn = 'last-color';
+          sn.colorsPhase = false;
+          sn.lastColor = true;
+        } else if (sn.ballOn === 'last-color') {
+          sn.colorsPhase = false;
+          sn.lastColor = true;
+        } else if (typeof sn.ballOn === 'number' && hasColor(sn.ballOn)) {
+          sn.colorsPhase = true;
+          sn.lastColor = false;
+        } else {
+          const low = colors.reduce((a, b) => (a.value <= b.value ? a : b));
+          sn.ballOn = low.value;
+          sn.colorsPhase = true;
+          sn.lastColor = false;
+        }
+      }
+      sn.redsLeft = reds;
+      sn.breakScore = 0;
+    }
+  } else {
+    if (!objectBalls.length) {
+      invalid = true;
+      reason = '残局不合法';
+    } else if (mode === '8ball') {
+      const eight = balls.find((b) => b.num === 8);
+      if (!eight || !eight.active) {
+        invalid = true;
+        reason = '残局不合法';
+      }
+    } else if (mode === '9ball' || mode === '10ball' || mode === '3ball' || mode === '6ball') {
+      const targetNum = mode === '10ball' ? 10 : mode === '6ball' ? 6 : mode === '3ball' ? 3 : 9;
+      const key = balls.find((b) => b.num === targetNum);
+      if (!key || !key.active) {
+        invalid = true;
+        reason = '残局不合法';
+      }
+    }
+  }
+  if (cueInactive || out.ballInHand) out.ballInHand = true;
+  if (invalid) return { ok: false, terminal: false, invalid: true, reason: '残局不合法', snap: out };
+  if (terminal) {
+    out.phase = 'over';
+    if (out.winner === null || out.winner === undefined) {
+      if (mode === 'snooker' && Array.isArray(out.players) && out.players.length === 2) {
+        const a = out.players[0].score || 0, b = out.players[1].score || 0;
+        out.winner = a === b ? -1 : (a > b ? 0 : 1);
+        out.overReason = out.winner === -1 ? '斯诺克平局' : '残局已结束';
+      } else {
+        out.overReason = reason;
+      }
+    }
+    return { ok: false, terminal: true, invalid: false, reason, snap: out };
+  }
+  if (out.phase === 'over' || (out.winner !== null && out.winner !== undefined)) {
+    return { ok: false, terminal: true, invalid: false, reason: '该帧对局已结束', snap: out };
+  }
+  out.phase = out.ballInHand ? 'ballInHand' : 'aim';
+  return { ok: true, terminal: false, invalid: false, reason: '', snap: out };
+}
+
+function ballEditName(b) {
+  if (!b) return '';
+  if (b.id === 0) return '白球';
+  if (b.type === 'red') return '红' + b.id;
+  if (b.type === 'color') {
+    return ({ yellow: '黄', green: '绿', brown: '棕', blue: '蓝', pink: '粉', black: '黑' })[b.colorName] || '彩';
+  }
+  return String(b.num || b.id);
+}
+
+function renderBallEditPalette() {
+  if (!G) return;
+  const host = $('#ballEditPalette');
+  if (host) {
+    host.innerHTML = G.balls.map((b) => `<button type="button" class="ball-edit-chip${b.active ? ' active' : ''}" data-ball-id="${b.id}" title="${b.active ? '点击移到袋里' : '点击放回台面'}">${esc(ballEditName(b))}</button>`).join('');
+  }
+  const count = $('#ballEditCount');
+  if (count) count.textContent = `${G.balls.filter((b) => b.active).length}/${G.balls.length} 球在台`;
+}
+
+function enterBallEdit() {
+  if (!REPLAY_STATE || !G || BALL_EDIT.active) return;
+  replayFreezeFrame();
+  BALL_EDIT.active = true;
+  BALL_EDIT.dragId = null;
+  BALL_EDIT.start = null;
+  BALL_EDIT.backup = replayClone(gameSnapshot());
+  paused = true;
+  document.body.classList.add('ball-edit-mode');
+  const bar = $('#ballEditBar');
+  if (bar) bar.hidden = false;
+  renderBallEditPalette();
+  updateHUD();
+}
+
+function leaveBallEdit(restore) {
+  if (!BALL_EDIT.active) return;
+  const backup = BALL_EDIT.backup;
+  BALL_EDIT.active = false;
+  BALL_EDIT.dragId = null;
+  BALL_EDIT.start = null;
+  BALL_EDIT.backup = null;
+  pointerActive = false;
+  document.body.classList.remove('ball-edit-mode');
+  const bar = $('#ballEditBar');
+  if (bar) bar.hidden = true;
+  if (restore && backup) replayShowSnapshot(backup);
+  updateHUD();
+}
+
+function toggleBallEditBall(id) {
+  if (!G || !BALL_EDIT.active) return;
+  const b = G.balls.find((x) => x.id === id);
+  if (!b) return;
+  if (b.active) {
+    b.active = false;
+    b.pocketed = true;
+    b.vx = 0; b.vy = 0;
+  } else {
+    b.active = true;
+    b.pocketed = false;
+    b.vx = 0; b.vy = 0;
+    const px = b.spotX != null ? b.spotX : (b.id === 0 ? TABLE.x + TABLE.w * 0.2 : TABLE.x + TABLE.w * 0.5);
+    const py = b.spotY != null ? b.spotY : TABLE.y + TABLE.h * 0.5;
+    const pos = findFreeSpot(px, py, G.R, b);
+    b.x = pos.x; b.y = pos.y;
+  }
+  renderBallEditPalette();
+  updateHUD();
+}
+
+function saveReplayEndgame() {
+  if (!REPLAY_STATE) return;
+  replayFreezeFrame();
+  const rawSnap = replayCurrentFrameSnapshot();
+  if (!rawSnap) { showToast('当前没有可保存的残局', true); return; }
+  const normalized = normalizeReplayPosition(rawSnap);
+  if (normalized.invalid) { showToast('残局不合法', true); return; }
+  const snap = normalized.snap || rawSnap;
+  const replay = REPLAY_STATE.replay;
+  const endgame = replayClone(replay) || {};
+  Object.assign(endgame, {
+    format: 'yigan-replay',
+    version: APP_VERSION,
+    createdAt: new Date().toISOString(),
+    kind: 'endgame',
+    mode: replay.mode,
+    opponent: replay.opponent,
+    difficulty: replay.difficulty,
+    R: G.R,
+    physics: { ...PHYS },
+    shellAI: { ...G.shellAI },
+    aiLevel: { ...G.aiLevel },
+    priceCurrency: S.priceCurrency === 'USD' ? 'USD' : 'CNY',
+    seats: (G.seats || replay.seats || []).map((x) => ({ ...x })),
+    players: (G.players || []).map((p) => ({ name: p.name, group: p.group, score: p.score, isAI: false })),
+    initial: snap,
+    shots: [],
+    pendingAi: [],
+    pendingSandbox: [],
+    apiCalls: [],
+    currentShot: null,
+    completed: false,
+    winner: null,
+    endedAt: null,
+    finalState: null,
+    finalized: true,
+    archiveName: '',
+    savedAt: '',
+  });
+  REPLAYS.push(endgame);
+  REPLAYS.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+  if (REPLAYS.length > 30) REPLAYS.splice(0, REPLAYS.length - 30);
+  archiveReplay(endgame);
+  REPLAY_STATE.list = replayListAll();
+  renderReplaySelect(REPLAY_STATE.replay);
+  showToast(normalized.terminal ? '已保存为单独残局（终局帧）' : '已保存为单独残局');
+}
+
+function startReplayContinuation(action = 'one') {
+  if (!REPLAY_STATE) return;
+  const choice = REPLAY_CONTINUE_CHOICE || 'human';
+  const replay = REPLAY_STATE.replay;
+  const mode = replay.mode || (G && G.mode);
+  if (choice.startsWith('cpp:')) {
+    const kind = choice.slice(4);
+    const cfg = WASM_BOTS[kind];
+    if (!cfg || (Array.isArray(cfg.modes) && !cfg.modes.includes(mode))) { showToast('该 C++ 模型不支持当前模式', true); return; }
+  } else if (choice.startsWith('llm:')) {
+    const id = choice.slice(4);
+    if (!(S.aiProfiles || []).some((p) => p.id === id)) { showToast('找不到该 LLM 配置', true); return; }
+  } else if (choice === 'custom' && !S.customAlgoLoaded) {
+    showToast('外部 C++ 未载入', true); return;
+  }
+  replayFreezeFrame();
+  const rawSnap = replayCurrentFrameSnapshot();
+  if (!rawSnap) { showToast('当前没有可继续的回放帧', true); return; }
+  const normalized = normalizeReplayPosition(rawSnap);
+  if (normalized.invalid) { showToast('残局不合法', true); return; }
+  if (!normalized.ok) { showToast(normalized.reason || '这一帧不能继续开打', true); return; }
+  const snap = normalized.snap;
+  if (snap.winner !== null && snap.winner !== undefined) { showToast('该位置对局已结束，不能继续开打', true); return; }
+  const g = liveGameFromReplaySnapshot(snap);
+  if (!g) { showToast('无法从回放建立对局', true); return; }
+  const swapped = normalizeReplayTakeover(g, snap);
+  if (BALL_EDIT.active) leaveBallEdit(false);
+  replayStopAnim();
+  REPLAY_STATE.playing = false;
+  $('#replayModal').classList.remove('show');
+  document.body.classList.remove('replay-mode');
+  REPLAY_ACTIVE = false;
+  REPLAY_STATE = null;
+  REPLAY_LIVE = null;
+  REPLAY_TINT = null;
+  hideReplayThinkUI();
+  REPLAY_THINK_MODE = null;
+  REPLAY_THINK_RESERVE = 0;
+  REPLAY_GUIDE = null;
+  paused = false;
+  tableCache = null;
+  clearTimeout(aiTimer);
+  aiToken++;
+  G = g;
+  RECORDER = null;
+  startReplayRecording(replay.mode, g.opponent, 'endgame-replay');
+  if (g.phase === 'ballInHand') prepareCueForHand();
+  if (g.phase === 'aim') {
+    const cue = cueBall();
+    const t = legalTargets()[0];
+    if (cue && t) g.aimAngle = Math.atan2(t.y - cue.y, t.x - cue.x);
+  }
+  if (choice !== 'human') {
+    if (action === 'continue') {
+      const ok = setTrusteeChoice(choice);
+      if (!ok) {
+        showToast('无法为这一杆设置 C++/LLM', true);
+        updateHUD();
+        return;
+      }
+      showToast((swapped ? '已自动换座，' : '') + '从回放继续，已托管：' + trusteeChoiceLabel(choice));
+    } else {
+      if (!applyReplayOneShot(g, choice)) {
+        showToast('无法为这一杆设置 C++/LLM', true);
+        updateHUD();
+        return;
+      }
+      showToast((swapped ? '已自动换座，' : '') + '本杆由模型代打，随后交回给你');
+      setTimeout(() => { if (G && REPLAY_ACTIVE === false) maybeAi(); }, 320);
+    }
+  } else {
+    showToast(swapped ? '已自动换座，从回放继续' : '已从回放继续');
+  }
+  resizeCanvas();
+  updateHUD();
+  updateCueDock();
+  updatePowerUI();
 }
 
 function replayTogglePlay() {
@@ -8631,12 +9425,7 @@ async function importReplayArchive() {
     closeModal('exportModal');
     if (REPLAY_ACTIVE && REPLAY_STATE) {
       REPLAY_STATE.list = replayListAll();
-      $('#replaySelect').innerHTML = REPLAY_STATE.list.map((r, i) => {
-        const d = new Date(r.createdAt);
-        const date = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-        return `<option value="${i}">${esc(date)} · ${esc(modeName(r.mode))} · ${r.shots.length}杆</option>`;
-      }).join('');
-      $('#replaySelect').value = String(REPLAY_STATE.list.length - 1);
+      renderReplaySelect(REPLAY_STATE.list[REPLAY_STATE.list.length - 1]);
       replayLoad(REPLAY_STATE.list[REPLAY_STATE.list.length - 1]);
     } else {
       openReplay();
@@ -8666,6 +9455,19 @@ function bindReplay() {
     const r = REPLAY_STATE.list[idx];
     if (r) { REPLAY_STATE.playing = false; replayStopAnim(); replayLoad(r); }
   });
+  $('#replayContinueModelPick').addEventListener('click', openReplayModelPicker);
+  $('#replayBallEdit').addEventListener('click', enterBallEdit);
+  $('#ballEditCancel').addEventListener('click', () => leaveBallEdit(true));
+  $('#ballEditDone').addEventListener('click', () => leaveBallEdit(false));
+  $('#ballEditPalette').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-ball-id]');
+    if (chip) toggleBallEditBall(Number(chip.dataset.ballId));
+  });
+  $('#replayClearCache').addEventListener('click', openClearReplayCacheConfirm);
+  $('#clearReplayConfirm').addEventListener('click', confirmClearReplayCache);
+  $('#replayContinueGo').addEventListener('click', () => startReplayContinuation('one'));
+  $('#replayContinueRun').addEventListener('click', () => startReplayContinuation('continue'));
+  $('#replaySaveEndgame').addEventListener('click', saveReplayEndgame);
   $('#replayGuide').addEventListener('click', () => {
     REPLAY_GUIDE_ENABLED = !REPLAY_GUIDE_ENABLED;
     $('#replayGuide').classList.toggle('active', REPLAY_GUIDE_ENABLED);
@@ -8695,7 +9497,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.15.13';
+const APP_VERSION = '3.1.5';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -9476,6 +10278,27 @@ function setAimFromPoint(p) {
 
 function onPointerDown(ev) {
   if (ev.button !== undefined && ev.button !== 0) return;
+  if (BALL_EDIT.active) {
+    if (!G) return;
+    if ($('#welcome').classList.contains('show')) return;
+    if ($$('.overlay.show').some((el) => el.id !== 'welcome' && el.id !== 'gameSelect')) return;
+    ev.preventDefault();
+    const p = canvasPoint(ev);
+    let best = null, bestD = Infinity;
+    for (const b of G.balls) {
+      if (!b.active) continue;
+      const d = Math.hypot(p.x - b.x, p.y - b.y);
+      if (d < bestD) { bestD = d; best = b; }
+    }
+    if (!best || bestD > G.R * 2.6) return;
+    pointerActive = true;
+    pointerId = ev.pointerId;
+    try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    BALL_EDIT.dragId = best.id;
+    BALL_EDIT.start = { x: best.x, y: best.y };
+    return;
+  }
+  if (REPLAY_ACTIVE) return;
   if (!G || paused || appSuspended || G.phase === 'over' || G.phase === 'shooting' || G.aiThinking) return;
   if (!isHumanTurn()) return;
   if (anyModalOpen() || $('#welcome').classList.contains('show')) return;
@@ -9502,7 +10325,19 @@ function onPointerDown(ev) {
 }
 
 function onPointerMove(ev) {
-  if (!pointerActive || !G) return;
+  if (!G) return;
+  if (BALL_EDIT.active && BALL_EDIT.dragId != null) {
+    const b = G.balls.find((x) => x.id === BALL_EDIT.dragId);
+    if (!b) return;
+    const p = canvasPoint(ev);
+    const R = G.R;
+    b.x = clamp(p.x, TABLE.x + R + 1, TABLE.x + TABLE.w - R - 1);
+    b.y = clamp(p.y, TABLE.y + R + 1, TABLE.y + TABLE.h - R - 1);
+    b.vx = 0; b.vy = 0;
+    return;
+  }
+  if (!pointerActive) return;
+  if (REPLAY_ACTIVE) return;
   if (G.draggingCue) {
     moveCueTo(canvasPoint(ev));
   } else if (G.phase === 'aim' && isHumanTurn() && !G.ballInHand) {
@@ -9511,7 +10346,23 @@ function onPointerMove(ev) {
 }
 
 function onPointerUp(ev) {
+  if (BALL_EDIT.active) {
+    if (G && BALL_EDIT.dragId != null) {
+      const b = G.balls.find((x) => x.id === BALL_EDIT.dragId);
+      if (b && BALL_EDIT.start && !validCuePosition(b.x, b.y, b)) {
+        b.x = BALL_EDIT.start.x; b.y = BALL_EDIT.start.y;
+        showToast('这个位置会压球或贴袋，换个位置', true);
+      }
+    }
+    BALL_EDIT.dragId = null;
+    BALL_EDIT.start = null;
+    pointerActive = false;
+    try { canvas.releasePointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    updateHUD();
+    return;
+  }
   if (!pointerActive || !G) return;
+  if (REPLAY_ACTIVE) { pointerActive = false; return; }
   pointerActive = false;
   try { canvas.releasePointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
   if (G.draggingCue) {
@@ -9564,7 +10415,7 @@ function adjustAim(delta) {
 
 /* ---------------- right-side cue dock ---------------- */
 function canUseCueDock() {
-  if (!G || paused || appSuspended) return false;
+  if (REPLAY_ACTIVE || !G || paused || appSuspended) return false;
   if ($('#welcome').classList.contains('show')) { $('#welcome').classList.remove('show'); $('#gameSelect').classList.add('show'); closeAllModals(); return true; }
   if (anyModalOpen()) return false;
   return G.phase === 'aim' && !G.ballInHand && !G.aiThinking && isHumanTurn();
@@ -9722,6 +10573,8 @@ function anyModalOpen() {
 }
 
 function closeAllModals() {
+  SEAT_PICKER_REPLAY = null;
+  SEAT_PICKER_TRUSTEE = null;
   $$('.overlay.show').forEach((el) => { if (el.id !== 'welcome' && el.id !== 'gameSelect') el.classList.remove('show'); });
 }
 
@@ -9739,10 +10592,16 @@ function openModal(id) {
 }
 
 function closeModal(id) {
+  if (id === 'seatTypeModal') { SEAT_PICKER_REPLAY = null; SEAT_PICKER_TRUSTEE = null; }
   const el = $('#' + id);
   if (el) el.classList.remove('show');
   const welcome = $('#welcome').classList.contains('show');
   if (!anyModalOpen() && !welcome) {
+    if (REPLAY_ACTIVE) {
+      paused = true;
+      updateHUD();
+      return;
+    }
     paused = false;
     updateHUD();
     if (G && G.phase !== 'over') maybeAi();
@@ -9786,6 +10645,10 @@ function seatThinkOptions() {
 
 let SEAT_TYPE_PICK_INDEX = 0;
 let SEAT_VENDOR_ACTIVE = 'deepseek';
+let SEAT_PICKER_REPLAY = null;
+let SEAT_PICKER_TRUSTEE = null;
+let REPLAY_CONTINUE_CHOICE = 'human';
+let BALL_EDIT = { active: false, dragId: null, start: null, backup: null };
 let SEAT_VENDOR_SCROLL = 0;
 
 function updateSeatTypeButton(index) {
@@ -9855,10 +10718,11 @@ function seatPickerGroups(index) {
 function renderSeatTypeList(index) {
   const list = $('#seatTypeList');
   if (!list) return;
-  const cur = $('#seat' + index + 'Type').value;
+  const cur = SEAT_PICKER_REPLAY ? seatValueFromReplayChoice(SEAT_PICKER_REPLAY.choice) : SEAT_PICKER_TRUSTEE ? seatValueFromReplayChoice(SEAT_PICKER_TRUSTEE.choice) : $('#seat' + index + 'Type').value;
   const oldTabs = list.querySelector('.vendor-tabs');
   if (oldTabs) SEAT_VENDOR_SCROLL = oldTabs.scrollLeft;
   const groups = seatPickerGroups(index);
+  if (SEAT_PICKER_TRUSTEE && groups[0] && groups[0].items && groups[0].items[0]) groups[0].items[0].name = '自己打（取消托管）';
   list.innerHTML = seatPickerGroupHtml(groups[0], cur)
     + cppVendorSectionHtml(cur)
     + groups.slice(1).map((group) => seatPickerGroupHtml(group, cur)).join('');
@@ -9876,6 +10740,7 @@ function renderSeatTypeList(index) {
     }
     const imp = ev.target.closest('[data-import]');
     if (imp) {
+      if (SEAT_PICKER_REPLAY || SEAT_PICKER_TRUSTEE) { showToast('这里不导入模型，请到座位设置里导入', true); return; }
       closeModal('seatTypeModal');
       importCustomAlgorithm(imp.dataset.import);
       return;
@@ -9883,6 +10748,25 @@ function renderSeatTypeList(index) {
     const b = ev.target.closest('[data-seat-value]');
     if (!b) return;
     const v = b.dataset.seatValue;
+    if (SEAT_PICKER_REPLAY) {
+      if (v === '__compile__' || v === '__more__') return;
+      const choice = replayChoiceFromSeatValue(v);
+      if (!choice) { showToast('该座位不能用于本杆代打', true); return; }
+      SEAT_PICKER_REPLAY.choice = choice;
+      REPLAY_CONTINUE_CHOICE = choice;
+      refreshReplayContinueModelButton();
+      closeModal('seatTypeModal');
+      return;
+    }
+    if (SEAT_PICKER_TRUSTEE) {
+      if (v === '__compile__' || v === '__more__') return;
+      const choice = replayChoiceFromSeatValue(v);
+      if (!choice) { showToast('该座位不能用于托管', true); return; }
+      if (!setTrusteeChoice(choice)) return;
+      SEAT_PICKER_TRUSTEE = null;
+      closeModal('seatTypeModal');
+      return;
+    }
     if (v === '__compile__') { closeModal('seatTypeModal'); pickCustomAlgo(); return; }
     const idx = index;
     const prevSeats = readSeatsFromUI();
@@ -9910,6 +10794,8 @@ function renderSeatTypeList(index) {
 }
 
 function openSeatTypePicker(index) {
+  SEAT_PICKER_REPLAY = null;
+  SEAT_PICKER_TRUSTEE = null;
   SEAT_TYPE_PICK_INDEX = index;
   const title = $('#seatTypeTitle');
   if (title) title.textContent = index === 0 ? '选择 P1' : '选择 P2';
@@ -10362,7 +11248,7 @@ async function importCustomAlgorithm(format) {
   if (!window.Android || typeof window.Android.pickOpenFile !== 'function') {
     showToast('文件选择接口不可用', true); return;
   }
-  const file = await pickOpenFile(CAPS.exe ? '.dll' : '*/*');
+  const file = await pickOpenFile('*/*');
   if (!file.ok) { if (file.error !== 'canceled') showToast('读取失败：' + (file.error || ''), true); return; }
   showToast(format === 'cpp' ? '已选择 C++ 源文件；当前设备需要先编译为 .so/.wasm 才能运行' : '已选择 wasm 文件；当前版本尚需配套运行胶水，先记录文件', true);
 }
@@ -10371,7 +11257,7 @@ async function pickCustomAlgo() {
   if (!window.Android || typeof window.Android.installCustomAlgo !== 'function') {
     showToast('自定义 C++ 算法不可用：当前环境缺少插件接口', true); return;
   }
-  const file = await pickOpenFile(CAPS.exe ? '.dll' : '*/*');
+  const file = await pickOpenFile('*/*');
   if (!file.ok) { if (file.error !== 'canceled') showToast('读取失败：' + (file.error || ''), true); return; }
   if (!file.b64) { showToast('文件为空或读取失败', true); return; }
   try {
@@ -10488,6 +11374,12 @@ function bindEvents() {
   canvas.addEventListener('pointermove', onPointerMove, { passive: false });
   canvas.addEventListener('pointerup', onPointerUp, { passive: false });
   canvas.addEventListener('pointercancel', (ev) => {
+    if (G && BALL_EDIT.dragId != null && BALL_EDIT.start) {
+      const b = G.balls.find((x) => x.id === BALL_EDIT.dragId);
+      if (b) { b.x = BALL_EDIT.start.x; b.y = BALL_EDIT.start.y; }
+    }
+    BALL_EDIT.dragId = null;
+    BALL_EDIT.start = null;
     if (G && G.draggingCue) {
       G.draggingCue = false;
       const lv = G.lastValidCue;
@@ -10608,6 +11500,11 @@ function bindEvents() {
   $('#roomBadge').addEventListener('click', () => openLanModal('host'));
   $('#adbLogBadge').addEventListener('click', openAdbModal);
   $('#sandboxBtn').addEventListener('click', enterPlayerSandbox);
+  $('#scoreboard').addEventListener('click', (e) => {
+    const card = e.target.closest('[data-trustee-seat]');
+    if (card) openTrusteePicker();
+  });
+  $('#menuTrustee').addEventListener('click', openTrusteePicker);
   $('#welcomeImport').addEventListener('click', importReplayArchive);
   $('#settingsHome').addEventListener('click', returnHome);
   $('#menuHome').addEventListener('click', returnHome);
