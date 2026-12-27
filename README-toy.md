@@ -160,7 +160,9 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 - 同步 APK v3.2.0：`index.html` 增加房间弹窗与菜单项占位（Toy 中保持隐藏），`style.css` 同步房间样式
 - Toy 横屏适配修正：方向判断优先使用 Toy 容器 viewport（`getContainerState` / `onContainerChange`），平台 `setContainerMode` 旋转后同步 `<meta viewport>` 宽度与 `--toy-vw/--toy-vh`，避免 WebView 布局视口滞后导致整页被放大、按钮被裁切；方向变化时同步 body/html 方向标记并重置弹层滚动
 - Toy 横屏矮视口（高度 ≤ 480px）紧凑布局：欢迎页隐藏玩法副标题、缩小座位行与按钮，7 个按钮单行显示；游戏选择页压缩卡片，全部内容保持一屏可见
-- `APP_VERSION` → `3.2.0`；Toy 渠道版 `TOY_VERSION` → `3.2.0.129`（累计修改次数）
+- Toy 横屏矮视口按钮溢出修复：覆盖全局 `.primary/.ghost` 的 `min-width:108px`，欢迎页 8 个按钮（含作者按钮、更多游戏）单行等宽自适应，不再撑爆卡片；`html.toy-short` 与窗口尺寸兜底同步（高度 ≤ 520px）
+- 冰壶大厅横屏适配：`toy-short` / 矮视口下压缩大厅卡片、模式与座位行、底部按钮；冰壶 `toy-curling-orient.js` 也改为优先调用 `setContainerMode`，手动转横屏后显示「恢复自动旋转」，失败时退回 CSS 旋转大厅并给「转回竖屏」；新增 `html[data-toy-orient="landscape"]` 容器方向兜底
+- `APP_VERSION` → `3.2.0`；Toy 渠道版 `TOY_VERSION` → `3.2.0.131`（累计修改次数）
 
 ## 模型分类（2.15 引入）
 

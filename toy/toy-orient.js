@@ -197,7 +197,7 @@
     /* 横屏手机可用高度往往只有 320~400px：用真实高度打 toy-short 标记，
        让欢迎页等弹层压缩到一屏内（不依赖可能滞后的媒体查询）。 */
     var vpSize = viewportSize();
-    var shortViewport = vpSize.h > 0 && vpSize.h <= 480;
+    var shortViewport = vpSize.h > 0 && vpSize.h <= 520;
     document.documentElement.classList.toggle('toy-short', shortViewport);
     document.body.classList.toggle('toy-short', shortViewport);
     document.body.classList.toggle('toy-portrait', portrait);

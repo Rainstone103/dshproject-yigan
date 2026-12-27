@@ -2034,3 +2034,15 @@ html.toy-short #gameSelect .game-card b { font-size: 17px; }
 html.toy-short #gameSelect .game-card small { font-size: 9px; }
 html.toy-short #gameSelect .game-select-foot { margin-top: 8px; gap: 6px; }
 html.toy-short #gameSelect .game-select-foot .ghost { height: 30px; font-size: 10px; }
+
+/* 横屏紧凑：覆盖全局 .primary/.ghost 的 min-width:108px，避免 8 个按钮横向撑爆卡片 */
+@media (orientation: landscape) and (max-height: 520px) {
+  #welcome .welcome-actions .primary,
+  #welcome .welcome-actions .ghost,
+  #welcome .welcome-actions #welcomeReplay { min-width: 0 !important; }
+  #welcome .welcome-card { overflow-x: hidden; }
+}
+html.toy-short #welcome .welcome-actions .primary,
+html.toy-short #welcome .welcome-actions .ghost,
+html.toy-short #welcome .welcome-actions #welcomeReplay { min-width: 0 !important; }
+html.toy-short #welcome .welcome-card { overflow-x: hidden; }

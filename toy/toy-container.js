@@ -108,6 +108,7 @@
         : ((w > 0 && h > 0) ? (h > w * 1.05) : (st.orientation === 'portrait'));
       if (haveVp) applyViewport(vp, realPortrait ? 'portrait' : 'landscape');
       root.setAttribute('data-toy-orient', realPortrait ? 'portrait' : 'landscape');
+      root.classList.toggle('toy-short', h > 0 && h <= 520);
       /* 容器尺寸/安全区/沉浸/方向变化后，WebView 的实际尺寸可能晚一点才稳定。
          多推几次 resize，让 game.js 重新计算 canvas 的缩放与留白。 */
       var sa = st.safeArea || {};
@@ -144,13 +145,20 @@
     }, 3000);
   }
 
+  function applyWindowShort() {
+    var h = window.innerHeight || root.clientHeight || 0;
+    root.classList.toggle('toy-short', h > 0 && h <= 520);
+  }
+
   function boot() {
+    applyWindowShort();
     readState();
     subscribe();
 
     // 视口尺寸变化（旋转屏幕 / 详情页展开）也重读一次
     try {
       window.addEventListener('resize', function () {
+        applyWindowShort();
         clearTimeout(boot._t);
         boot._t = setTimeout(readState, 250);
       });

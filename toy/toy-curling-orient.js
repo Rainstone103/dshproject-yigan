@@ -22,6 +22,11 @@
   var busy = false;
 
   function isPortrait() {
+    /* 容器视口优先（平台 setContainerMode 旋转后，媒体查询可能滞后） */
+    try {
+      var vp = window.ToyContainer && window.ToyContainer.viewport && window.ToyContainer.viewport();
+      if (vp && vp.width > 0 && vp.height > 0) return vp.height > vp.width * 1.05;
+    } catch (e) { /* ignore */ }
     if (window.matchMedia) return window.matchMedia('(orientation: portrait)').matches;
     return window.innerHeight > window.innerWidth;
   }
@@ -33,6 +38,24 @@
   }
 
   /* ---------- 尝试真横屏 ---------- */
+
+  function setContainerOrientation(mode) {
+    var t = window.toy;
+    if (!t || typeof t.setContainerMode !== 'function') return Promise.reject(new Error('setContainerMode 不可用'));
+    try { return Promise.resolve(t.setContainerMode({ orientation: mode })); }
+    catch (e) { return Promise.reject(e); }
+  }
+
+  function waitForLandscape(ms) {
+    return new Promise(function (resolve) {
+      var start = Date.now();
+      (function check() {
+        if (!isPortrait()) { resolve(true); return; }
+        if (Date.now() - start >= ms) { resolve(false); return; }
+        setTimeout(check, 80);
+      })();
+    });
+  }
 
   function lockOnly() {
     var so = screen.orientation;
@@ -118,33 +141,55 @@
       }
     }
 
-    fullscreenThenLock()
-      .then(function () { done(true); })
-      .catch(function () {
-        return lockOnly().then(function () { done(true); });
+    function fallbackLock() {
+      return fullscreenThenLock()
+        .catch(function () { return lockOnly(); })
+        .then(function () { return waitForLandscape(1400); });
+    }
+
+    setContainerOrientation('landscape')
+      .then(function () { return waitForLandscape(1400); })
+      .then(function (ok) { return ok ? true : fallbackLock(); })
+      .catch(function () { return fallbackLock(); })
+      .then(function (ok) {
+        if (ok) {
+          done(true);
+          showRotateBack('container');
+          return;
+        }
+        var r = rotateLobby(true);
+        done(r);
+        if (r) showRotateBack('css');
       })
       .catch(function () {
-        var ok = rotateLobby(true);
-        done(ok);
-        if (ok) showRotateBack();
+        var r = rotateLobby(true);
+        done(r);
+        if (r) showRotateBack('css');
       });
   }
 
-  /** 转了大厅后给一个「转回竖屏」按钮 */
-  function showRotateBack() {
+  /** 手动转横屏后给一个恢复按钮：容器模式恢复 auto，CSS 旋转则转回竖屏 */
+  function showRotateBack(kind) {
     var badge = document.getElementById('toyRotateBack');
-    if (badge) { badge.hidden = false; return; }
+    if (badge) {
+      badge.hidden = false;
+      badge.textContent = kind === 'container' ? '恢复自动旋转' : '转回竖屏';
+      badge.dataset.kind = kind || 'css';
+      return;
+    }
     badge = document.createElement('button');
     badge.id = 'toyRotateBack';
     badge.type = 'button';
-    badge.textContent = '转回竖屏';
+    badge.dataset.kind = kind || 'css';
+    badge.textContent = kind === 'container' ? '恢复自动旋转' : '转回竖屏';
     badge.style.cssText =
       'position:fixed;right:10px;bottom:10px;z-index:99998;' +
       'padding:7px 13px;border-radius:15px;font:600 11px system-ui;' +
       'color:#10141a;background:linear-gradient(180deg,#ffd86b,#f0b93a);border:0;' +
       'box-shadow:0 4px 14px rgba(0,0,0,.4);cursor:pointer';
     badge.addEventListener('click', function () {
-      rotateLobby(false);
+      if (badge.dataset.kind === 'container') setContainerOrientation('auto').catch(function () {});
+      else rotateLobby(false);
       badge.hidden = true;
     });
     document.body.appendChild(badge);
