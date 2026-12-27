@@ -996,7 +996,7 @@ function boot() {
     gateMarbles();
 
     var versionBtn = document.getElementById('versionTap');
-    if (versionBtn) versionBtn.textContent = 'v' + (window.TOY_VERSION || '2.15.13.122');
+    if (versionBtn) versionBtn.textContent = 'v' + (window.TOY_VERSION || '2.15.13.123');
 
     // 奖励状态变化：更新礼包按钮红点 + 重算打弹子入口封条
     // （不自动弹面板 —— 开屏不引导赞助）
@@ -1019,7 +1019,7 @@ function boot() {
       if (document.getElementById('welcomeOwner') || tries > 20) clearInterval(timer);
     }, 300);
 
-    addVersionBadge(window.TOY_VERSION || '2.15.13.122');
+    addVersionBadge(window.TOY_VERSION || '2.15.13.123');
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

@@ -1555,7 +1555,7 @@ html [hidden] {
   body.replay-mode .stage {
     margin-top: calc(56px + var(--toy-safe-top, 0px)) !important;
     width: calc(100vw - 50px) !important;
-    height: calc(100dvh - 56px - var(--replay-bottom, 156px) - var(--toy-safe-top, 0px) - var(--toy-safe-bottom, 0px)) !important;
+    height: calc(100dvh - 56px - var(--replay-bottom, 196px) - var(--toy-safe-top, 0px) - var(--toy-safe-bottom, 0px)) !important;
     max-height: none !important;
     flex: 0 0 auto !important;
   }
@@ -1665,9 +1665,13 @@ html [hidden] {
     order: 9;
     align-self: flex-start;
     display: inline-block;
+    height: 20px;
+    line-height: 14px;
     margin: auto 8px 4px;
     max-width: calc(100% - 16px);
-    white-space: normal;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 9px;
     padding: 3px 8px;
     border-radius: 6px;
@@ -1680,8 +1684,8 @@ html [hidden] {
     flex-direction: column;
     margin-top: 0;
     padding: 5px 8px calc(6px + var(--toy-safe-bottom, 0px));
-    max-height: 40dvh;
-    overflow-y: auto;
+    max-height: none;
+    overflow: hidden;
   }
 
   .replay-controls { gap: 4px; }
@@ -1698,13 +1702,17 @@ html [hidden] {
   }
   .replay-info {
     flex: 0 0 auto;
-    max-height: 14dvh;
+    height: 72px;
+    max-height: none;
+    overflow-y: auto;
     font-size: 8.5px;
     padding-right: 0;
   }
   .replay-trace {
     flex: 0 0 auto;
-    max-height: 16dvh;
+    height: 88px;
+    max-height: none;
+    overflow-y: auto;
     border-left: 0;
     border-top: 1px solid rgba(255,255,255,.07);
     padding-left: 0;
@@ -1713,14 +1721,23 @@ html [hidden] {
   }
 
   /* 成本浮层改为正常流末尾一行，不压住轨迹文字 */
+  /* A座/B座成本表：固定在球台右侧下方（右栏底部空白处），不压球台和文字 */
   body.replay-mode .replay-costs {
-    position: static;
-    align-self: flex-end;
-    margin-top: 3px;
-    padding: 2px 7px;
-    border-radius: 6px;
+    position: fixed;
+    right: 4px;
+    bottom: calc(var(--replay-bottom, 196px) + var(--toy-safe-bottom, 0px) + 6px);
+    z-index: 40;
+    align-self: auto;
+    height: auto;
+    line-height: 1.35;
+    margin: 0;
+    padding: 4px 6px;
+    border-radius: 8px;
     font-size: 8px;
+    white-space: nowrap;
+    pointer-events: none;
   }
+  body.replay-mode .replay-costs:empty { display: none; }
 
   /* 思考面板在竖屏占满宽度，别挤在左边 */
   .replay-think-panel {

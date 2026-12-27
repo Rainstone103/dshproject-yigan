@@ -360,7 +360,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '2.15.13.122';
+const TOY_VERSION = '2.15.13.123';
 const BASE_APK_VERSION = '2.15.13';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -5671,6 +5671,8 @@ function resizeCanvas() {
    * 旋转模式下世界宽高已对调，所以这道约束对两种朝向都成立。 */
   let scale = Math.min(availW / worldW, availH / worldH);
   scale = Math.max(0.2, scale);
+  /* Toy 竖屏对局：球台整体缩小到 90%，四周留一点呼吸空间；回放保持原尺寸。 */
+  if (portrait && !REPLAY_ACTIVE) scale *= 0.9;
   // 兜底：若因浮点误差或异常尺寸导致溢出，按实际需要再收一次
   if (worldW * scale > availW) scale = availW / worldW;
   if (worldH * scale > availH) scale = availH / worldH;
