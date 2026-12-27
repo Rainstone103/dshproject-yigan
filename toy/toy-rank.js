@@ -211,8 +211,14 @@
   function recordMatch(g) {
     if (!g || (g.winner !== 0 && g.winner !== 1)) return Promise.resolve(null);
     if (g.rankRecorded) return Promise.resolve(null);
-    var seat = g.seats && g.seats[1];
-    var kind = seat && String(seat.type || '').startsWith('bot-') ? String(seat.type).slice(4) : '';
+    /* 只统计「玩家 P1 对战 C++」的完整对局：
+       C++ 打 C++、C++ 打 LLM、LLM 打 LLM、玩家打 LLM 均不计入；
+       托管中座位已换成模型，同样不计入。 */
+    var seats = g.seats || [];
+    var s0 = seats[0], s1 = seats[1];
+    if (!s0 || s0.type !== 'human') return Promise.resolve(null);
+    if (Array.isArray(g.trustees) && g.trustees.some(function (t) { return t && t.active; })) return Promise.resolve(null);
+    var kind = s1 && String(s1.type || '').startsWith('bot-') ? String(s1.type).slice(4) : '';
     if (!kind || !(window.__billiards && window.__billiards.WASM_BOTS && window.__billiards.WASM_BOTS[kind])) return Promise.resolve(null);
     if (g.net || g.playerSandboxActive) return Promise.resolve(null);
     g.rankRecorded = true;
