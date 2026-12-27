@@ -1752,6 +1752,7 @@ function resolveShot() {
   else if (G.mode === '9ball' || G.mode === '10ball' || G.mode === '3ball' || G.mode === '6ball') resolveNineBall(potted, cuePotted);
   else if (G.mode === 'rotation') resolveRotation(potted, cuePotted);
   else resolveEightBall(potted, cuePotted);
+  if (G && G.replayOneShot) restoreReplayOneShotSeat();
   if (!SB) {
     if (!sandboxShot) {
       finishReplayShot({ first: replayFirst, potted });
@@ -2020,6 +2021,7 @@ function endShot({ continueTurn = false, foul = false, ballInHand = false, banne
   if (G.playerSandboxActive) { finishPlayerSandboxShot(); return; }
   if (G.net && G.net.role === 'guest' && G.net.localShot) lanGuestSendFinal();
   if (G.phase === 'over') return;
+  if (G.replayOneShot) restoreReplayOneShotSeat();
   maybeAi();
   if (G.net && G.net.role === 'host') lanQueueStateSoon();
   if (G.net && G.net.role === 'guest') lanApplyPendingGuestState();
@@ -3767,6 +3769,15 @@ async function aiTakeShot(token) {
     G.aiRetry = 0;
     shoot(true);
   } catch (e) {
+    if (G && G.replayOneShot) {
+      G.aiThinking = false;
+      G.aiRetry = 0;
+      G.phase = 'aim';
+      G.current = 0;
+      restoreReplayOneShotSeat();
+      updateHUD();
+      return;
+    }
     replayRecordAi({ type: 'error', error: String(e && e.message || e) });
     console.error(e);
     if (G) {
@@ -7112,10 +7123,11 @@ function replayClone(v) {
   try { return JSON.parse(JSON.stringify(v)); } catch (e) { return null; }
 }
 
-function startReplayRecording(mode, opponent) {
+function startReplayRecording(mode, opponent, kind = 'match') {
   if (!G || REPLAY_ACTIVE) return;
   RECORDER = {
     format: 'yigan-replay',
+    kind,
     version: APP_VERSION,
     createdAt: new Date().toISOString(),
     mode,
@@ -7473,7 +7485,7 @@ function replayArchiveStamp(replay) {
 }
 
 function archiveReplay(replay) {
-  if (!replay || !replay.shots || !replay.shots.length) return;
+  if (!replay || ((!replay.shots || !replay.shots.length) && replay.kind !== 'endgame')) return;
   if (replay.archiveName) return;
   const name = `yigan-replay-${replayArchiveStamp(replay)}-${Math.random().toString(36).slice(2, 6)}.json`;
   replay.archiveName = name;
@@ -7507,7 +7519,7 @@ function loadReplayArchives() {
           if (!text || text.startsWith('ERR')) continue;
           const r = JSON.parse(text);
           r.archiveName = item.name;
-          if (r.shots && r.shots.length) loaded.push(r);
+          if ((r.shots && r.shots.length) || r.kind === 'endgame') loaded.push(r);
         } catch (e) { /* skip corrupt */ }
       }
       REPLAY_ARCHIVE_DIR = window.Android.replayArchiveDir ? window.Android.replayArchiveDir() : '';
@@ -7517,7 +7529,7 @@ function loadReplayArchives() {
         try {
           const r = JSON.parse(item.json);
           r.archiveName = item.name;
-          if (r.shots && r.shots.length) loaded.push(r);
+          if ((r.shots && r.shots.length) || r.kind === 'endgame') loaded.push(r);
         } catch (e) {}
       }
     }
@@ -7549,6 +7561,63 @@ function replayListAll() {
   const list = REPLAYS.slice();
   if (RECORDER && RECORDER.shots.length && !list.includes(RECORDER)) list.push(RECORDER);
   return list;
+}
+
+function replayKindLabel(replay) {
+  const kind = replay && replay.kind;
+  if (kind === 'endgame') return '残局';
+  if (kind === 'endgame-replay') return '残局回放';
+  return '';
+}
+
+function replayDateText(replay) {
+  const d = new Date(replay.createdAt);
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function replayFullDateText(replay) {
+  const d = new Date(replay.createdAt);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function replayOptionText(replay) {
+  const label = replayKindLabel(replay);
+  const count = replay.kind === 'endgame' ? '残局' : `${(replay.shots || []).length}杆`;
+  return `${label ? label + ' · ' : ''}${replayDateText(replay)} · ${modeName(replay.mode)} · ${count}`;
+}
+
+function renderReplaySelect(selectedReplay) {
+  if (!REPLAY_STATE) return;
+  const sel = $('#replaySelect');
+  if (!sel) return;
+  const list = REPLAY_STATE.list || [];
+  sel.innerHTML = list.map((r, i) => `<option value="${i}">${esc(replayOptionText(r))}</option>`).join('');
+  let idx = selectedReplay ? list.indexOf(selectedReplay) : -1;
+  if (idx < 0) idx = list.length - 1;
+  sel.value = String(Math.max(0, idx));
+}
+
+function populateReplayContinueModels() {
+  if (!REPLAY_STATE) return;
+  const sel = $('#replayContinueModel');
+  if (!sel) return;
+  const mode = REPLAY_STATE.replay.mode || (G && G.mode) || '8ball';
+  const prev = sel.value;
+  let html = '<option value="human">我操作当前回合</option>';
+  const bots = Object.entries(WASM_BOTS).filter(([, cfg]) => cfg && !cfg.hidden && (!Array.isArray(cfg.modes) || cfg.modes.includes(mode)));
+  if (bots.length) {
+    html += '<optgroup label="C++ 模型">';
+    for (const [kind, cfg] of bots) html += `<option value="cpp:${esc(kind)}">C++ · ${esc(cfg.name)}</option>`;
+    html += '</optgroup>';
+  }
+  const profiles = S.aiProfiles || [];
+  if (profiles.length) {
+    html += '<optgroup label="LLM 模型">';
+    for (const p of profiles) html += `<option value="llm:${esc(p.id)}">LLM · ${esc(p.name || p.id)}</option>`;
+    html += '</optgroup>';
+  }
+  sel.innerHTML = html;
+  if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
 }
 
 function buildReplaySegments(replay, mode) {
@@ -7766,12 +7835,7 @@ function openReplay() {
   resizeCanvas();
   $('#replayModal').classList.add('show');
   $('#replaySound') && ($('#replaySound').textContent = '');
-  $('#replaySelect').innerHTML = list.map((r, i) => {
-    const d = new Date(r.createdAt);
-    const date = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    return `<option value="${i}">${esc(date)} · ${esc(modeName(r.mode))} · ${r.shots.length}杆</option>`;
-  }).join('');
-  $('#replaySelect').value = String(list.length - 1);
+  renderReplaySelect(list[list.length - 1]);
   $$('.replay-modes button').forEach((b) => b.classList.toggle('active', b.dataset.rmode === 'match'));
   replayLoad(list[list.length - 1]);
 }
@@ -7810,25 +7874,32 @@ function replayLoad(replay) {
   REPLAY_STATE.index = -1;
   REPLAY_STATE.playing = false;
   replayStopAnim();
-  const d = new Date(replay.createdAt);
-  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  $('#replayTitle').textContent = `${modeName(replay.mode)} · ${date}`;
+  const label = replayKindLabel(replay);
+  $('#replayTitle').textContent = `${label ? label + ' · ' : ''}${modeName(replay.mode)} · ${replayFullDateText(replay)}`;
   $('#replayRange').max = String(REPLAY_STATE.segments.length);
   $('#replayRange').value = '0';
   REPLAY_TINT = null;
   replayShowShot(-1, false);
   replayUpdateControls();
   beginReplayThinking(replay);
+  populateReplayContinueModels();
 }
 
 function replayGameFromSnapshot(snap) {
   if (!snap || !REPLAY_STATE) return null;
   const g = replayClone(REPLAY_STATE.base) || {};
+  const replay = REPLAY_STATE.replay || {};
   g.mode = snap.mode || g.mode;
   g.R = snap.R || g.R;
   g.balls = (snap.balls || []).map((b) => ({ ...b, vx: 0, vy: 0 }));
   g.balls.rackApexId = g.balls[0] ? g.balls[0].id : undefined;
   g.players = (snap.players || []).map((p) => ({ ...p, isAI: false }));
+  g.seats = (snap.seats || replay.seats || g.seats || []).map((s) => ({ ...s }));
+  if (g.seats.length) {
+    g.seatNames = computeSeatNames(g.seats);
+    g.opponent = seatsOpponent(g.seats);
+    g.players.forEach((p, i) => { p.isAI = !!g.seats[i] && (g.seats[i].type === 'local' || g.seats[i].type === 'ai' || g.seats[i].type === 'custom' || String(g.seats[i].type).startsWith('bot-')); });
+  }
   g.current = snap.current === 1 ? 1 : 0;
   g.winner = snap.winner === undefined ? null : snap.winner;
   g.overReason = snap.overReason || '';
@@ -8094,6 +8165,247 @@ function replayUpdateControls() {
   $('#replayPlay').textContent = REPLAY_STATE.playing ? 'Ⅱ' : '▶';
   $('#replayPrev').disabled = REPLAY_STATE.index < 0;
   $('#replayNext').disabled = REPLAY_STATE.index >= (REPLAY_STATE.segments || []).length - 1;
+}
+
+function replayFreezeFrame() {
+  if (!REPLAY_STATE) return;
+  if (REPLAY_STATE.playing) {
+    REPLAY_STATE.playing = false;
+    replayStopAnim();
+    replayUpdateControls();
+  }
+}
+
+function callbackSeatIsAI(seat) {
+  if (!seat) return false;
+  return seat.type === 'local' || seat.type === 'ai' || seat.type === 'custom' || String(seat.type).startsWith('bot-');
+}
+
+function replayCurrentFrameSnapshot() {
+  if (!REPLAY_STATE || !G) return null;
+  try { return replayClone(gameSnapshot()); } catch (e) { return null; }
+}
+
+function liveGameFromReplaySnapshot(snap) {
+  if (!snap || !REPLAY_STATE) return null;
+  const replay = REPLAY_STATE.replay || {};
+  const g = replayGameFromSnapshot(snap);
+  if (!g) return null;
+  g.replayMode = replay.mode || g.replayMode || g.mode;
+  g.seats = (snap.seats || replay.seats || g.seats || []).slice(0, 2).map((x) => ({ ...x }));
+  if (!g.seats[0]) g.seats[0] = { type: 'human', difficulty: g.difficulty || S.difficulty || 'normal', thinkLevel: 'none' };
+  if (!g.seats[1]) g.seats[1] = { type: 'human', difficulty: g.difficulty || S.difficulty || 'normal', thinkLevel: 'none' };
+  g.seatNames = computeSeatNames(g.seats);
+  g.opponent = seatsOpponent(g.seats);
+  g.players.forEach((p, i) => { p.isAI = callbackSeatIsAI(g.seats[i]); });
+  g.phase = (snap.winner !== null && snap.winner !== undefined) || snap.phase === 'over'
+    ? 'over'
+    : (snap.ballInHand ? 'ballInHand' : 'aim');
+  g.ballInHand = !!snap.ballInHand;
+  g.winner = snap.winner === undefined ? null : snap.winner;
+  g.overReason = snap.overReason || '';
+  g.breakShot = !!snap.breakShot;
+  g.openTable = !!snap.openTable;
+  g.snooker = snap.snooker ? { ...snap.snooker } : null;
+  g.log = Array.isArray(snap.log) ? snap.log.slice(-10) : [];
+  g.net = null;
+  g.aiThinking = false;
+  g.aiPlan = null;
+  g.aiRetry = 0;
+  g.aiSandboxUsed = [0, 0];
+  g.aiAdvancedUsed = [0, 0];
+  g.aiAdvancedMarks = [[], []];
+  g.playerSandboxUsed = [0, 0];
+  g.playerSandboxShotUsed = [0, 0];
+  g.apiConnFailures = [0, 0];
+  g.apiRespFailures = [0, 0];
+  g.apiFailureLog = [[], []];
+  g.playerCosts = [{ calls: 0, cost: {} }, { calls: 0, cost: {} }];
+  g.costStart = { ...(S.tokenUsage && S.tokenUsage.cost || {}) };
+  g.startedAt = Date.now();
+  g.current = snap.current === 1 ? 1 : 0;
+  g.aimAngle = 0;
+  g.fineDelta = 0;
+  g.power = 0.1;
+  g.lastFoul = '';
+  g.replayOneShot = null;
+  g.pottedThisShot = [];
+  g.firstContact = null;
+  g.resolvePending = false;
+  g.shotActive = false;
+  g.breakShot = !!snap.breakShot;
+  g.aiLevel = { 0: g.seats[0].difficulty || S.difficulty || 'normal', 1: g.seats[1].difficulty || S.difficulty || 'normal' };
+  return g;
+}
+
+function normalizeReplayTakeover(g, snap) {
+  if (!g) return false;
+  const wasOpponent = snap && snap.current === 1;
+  if (wasOpponent) {
+    const a = g.players[0], b = g.players[1];
+    const ag = a.group, bg = b.group, as = a.score, bs = b.score;
+    a.group = bg; b.group = ag;
+    a.score = bs; b.score = as;
+  }
+  g.current = 0;
+  g.seats[0] = { ...(g.seats[0] || {}), type: 'human', thinkLevel: 'none' };
+  delete g.seats[0].aiId;
+  g.seatNames = computeSeatNames(g.seats);
+  g.opponent = seatsOpponent(g.seats);
+  g.players[0].name = g.seatNames[0] || g.players[0].name;
+  g.players[1].name = g.seatNames[1] || g.players[1].name;
+  g.players[0].isAI = false;
+  g.players[1].isAI = callbackSeatIsAI(g.seats[1]);
+  return wasOpponent;
+}
+
+function applyReplayOneShot(g, choice) {
+  if (!g || !choice || choice === 'human') return false;
+  const original = { ...g.seats[0] };
+  let seat = null;
+  if (choice.startsWith('cpp:')) {
+    const kind = choice.slice(4);
+    const cfg = WASM_BOTS[kind];
+    if (!cfg || (Array.isArray(cfg.modes) && !cfg.modes.includes(g.replayMode))) return false;
+    seat = { ...original, type: 'bot-' + kind, thinkLevel: 'none' };
+  } else if (choice.startsWith('llm:')) {
+    const id = choice.slice(4);
+    const profile = (S.aiProfiles || []).find((p) => p.id === id);
+    if (!profile) return false;
+    seat = { ...original, type: 'ai', aiId: id, thinkLevel: 'low' };
+  }
+  if (!seat) return false;
+  g.seats[0] = seat;
+  g.seatNames = computeSeatNames(g.seats);
+  g.players[0].name = g.seatNames[0];
+  g.players[0].isAI = true;
+  g.replayOneShot = { seatIndex: 0, seat: original };
+  g.aiThinking = false;
+  g.aiRetry = 0;
+  updateHUD();
+  return true;
+}
+
+function restoreReplayOneShotSeat() {
+  if (!G || !G.replayOneShot) return false;
+  const os = G.replayOneShot;
+  G.replayOneShot = null;
+  if (G.seats && G.seats[os.seatIndex]) G.seats[os.seatIndex] = { ...os.seat };
+  if (G.seats) {
+    G.seatNames = computeSeatNames(G.seats);
+    G.players.forEach((p, i) => { p.isAI = callbackSeatIsAI(G.seats[i]); if (G.seatNames[i]) p.name = G.seatNames[i]; });
+  }
+  updateHUD();
+  showToast('本杆代打完成，继续由你操作');
+  return true;
+}
+
+function saveReplayEndgame() {
+  if (!REPLAY_STATE) return;
+  replayFreezeFrame();
+  const snap = replayCurrentFrameSnapshot();
+  if (!snap) { showToast('当前没有可保存的残局', true); return; }
+  const replay = REPLAY_STATE.replay;
+  const endgame = replayClone(replay) || {};
+  Object.assign(endgame, {
+    format: 'yigan-replay',
+    version: APP_VERSION,
+    createdAt: new Date().toISOString(),
+    kind: 'endgame',
+    mode: replay.mode,
+    opponent: replay.opponent,
+    difficulty: replay.difficulty,
+    R: G.R,
+    physics: { ...PHYS },
+    shellAI: { ...G.shellAI },
+    aiLevel: { ...G.aiLevel },
+    priceCurrency: S.priceCurrency === 'USD' ? 'USD' : 'CNY',
+    seats: (G.seats || replay.seats || []).map((x) => ({ ...x })),
+    players: (G.players || []).map((p) => ({ name: p.name, group: p.group, score: p.score, isAI: false })),
+    initial: snap,
+    shots: [],
+    pendingAi: [],
+    pendingSandbox: [],
+    apiCalls: [],
+    currentShot: null,
+    completed: false,
+    winner: null,
+    endedAt: null,
+    finalState: null,
+    finalized: true,
+    archiveName: '',
+    savedAt: '',
+  });
+  REPLAYS.push(endgame);
+  REPLAYS.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+  if (REPLAYS.length > 30) REPLAYS.splice(0, REPLAYS.length - 30);
+  archiveReplay(endgame);
+  REPLAY_STATE.list = replayListAll();
+  renderReplaySelect(REPLAY_STATE.replay);
+  showToast('已保存为单独残局');
+}
+
+function startReplayContinuation() {
+  if (!REPLAY_STATE) return;
+  const modelSel = $('#replayContinueModel');
+  const choice = (modelSel && modelSel.value) || 'human';
+  const replay = REPLAY_STATE.replay;
+  const mode = replay.mode || (G && G.mode);
+  if (choice.startsWith('cpp:')) {
+    const kind = choice.slice(4);
+    const cfg = WASM_BOTS[kind];
+    if (!cfg || (Array.isArray(cfg.modes) && !cfg.modes.includes(mode))) { showToast('该 C++ 模型不支持当前模式', true); return; }
+  } else if (choice.startsWith('llm:')) {
+    const id = choice.slice(4);
+    if (!(S.aiProfiles || []).some((p) => p.id === id)) { showToast('找不到该 LLM 配置', true); return; }
+  }
+  replayFreezeFrame();
+  const snap = replayCurrentFrameSnapshot();
+  if (!snap) { showToast('当前没有可继续的回放帧', true); return; }
+  if (snap.winner !== null && snap.winner !== undefined) { showToast('该位置对局已结束，不能继续开打', true); return; }
+  const g = liveGameFromReplaySnapshot(snap);
+  if (!g) { showToast('无法从回放建立对局', true); return; }
+  const swapped = normalizeReplayTakeover(g, snap);
+  replayStopAnim();
+  REPLAY_STATE.playing = false;
+  $('#replayModal').classList.remove('show');
+  document.body.classList.remove('replay-mode');
+  REPLAY_ACTIVE = false;
+  REPLAY_STATE = null;
+  REPLAY_LIVE = null;
+  REPLAY_TINT = null;
+  hideReplayThinkUI();
+  REPLAY_THINK_MODE = null;
+  REPLAY_THINK_RESERVE = 0;
+  REPLAY_GUIDE = null;
+  paused = false;
+  tableCache = null;
+  clearTimeout(aiTimer);
+  aiToken++;
+  G = g;
+  RECORDER = null;
+  startReplayRecording(replay.mode, g.opponent, 'endgame-replay');
+  if (g.phase === 'ballInHand') prepareCueForHand();
+  if (g.phase === 'aim') {
+    const cue = cueBall();
+    const t = legalTargets()[0];
+    if (cue && t) g.aimAngle = Math.atan2(t.y - cue.y, t.x - cue.x);
+  }
+  if (choice !== 'human') {
+    if (!applyReplayOneShot(g, choice)) {
+      showToast('无法为这一杆设置 C++/LLM', true);
+      updateHUD();
+      return;
+    }
+    showToast((swapped ? '已自动换座，' : '') + '本杆由模型代打，随后交回给你');
+    setTimeout(() => { if (G && REPLAY_ACTIVE === false) maybeAi(); }, 320);
+  } else {
+    showToast(swapped ? '已自动换座，从回放继续' : '已从回放继续');
+  }
+  resizeCanvas();
+  updateHUD();
+  updateCueDock();
+  updatePowerUI();
 }
 
 function replayTogglePlay() {
@@ -8393,12 +8705,7 @@ async function importReplayArchive() {
     closeModal('exportModal');
     if (REPLAY_ACTIVE && REPLAY_STATE) {
       REPLAY_STATE.list = replayListAll();
-      $('#replaySelect').innerHTML = REPLAY_STATE.list.map((r, i) => {
-        const d = new Date(r.createdAt);
-        const date = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-        return `<option value="${i}">${esc(date)} · ${esc(modeName(r.mode))} · ${r.shots.length}杆</option>`;
-      }).join('');
-      $('#replaySelect').value = String(REPLAY_STATE.list.length - 1);
+      renderReplaySelect(REPLAY_STATE.list[REPLAY_STATE.list.length - 1]);
       replayLoad(REPLAY_STATE.list[REPLAY_STATE.list.length - 1]);
     } else {
       openReplay();
@@ -8428,6 +8735,8 @@ function bindReplay() {
     const r = REPLAY_STATE.list[idx];
     if (r) { REPLAY_STATE.playing = false; replayStopAnim(); replayLoad(r); }
   });
+  $('#replayContinueGo').addEventListener('click', startReplayContinuation);
+  $('#replaySaveEndgame').addEventListener('click', saveReplayEndgame);
   $('#replayGuide').addEventListener('click', () => {
     REPLAY_GUIDE_ENABLED = !REPLAY_GUIDE_ENABLED;
     $('#replayGuide').classList.toggle('active', REPLAY_GUIDE_ENABLED);
@@ -8457,7 +8766,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '2.15.13';
+const APP_VERSION = '3.0.1';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
