@@ -748,6 +748,7 @@ body.replay-mode #aiBadge{display:none!important}
 .replay-modes button{height:23px;padding:0 8px;border-radius:3px;font-size:9px;color:#7f9386;background:transparent}
 .replay-modes button.active{background:rgba(227,193,115,.16);color:var(--gold)}
 #replayExport{height:25px;padding:0 9px;font-size:9px;color:var(--gold);border:1px solid rgba(227,193,115,.25);border-radius:4px;background:rgba(227,193,115,.06)}
+#replayClearCache{height:25px;padding:0 9px;font-size:9px;color:#d5b8b0;border-color:rgba(213,184,176,.22);background:rgba(213,184,176,.05)}
 .replay-model-pick{display:flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0;max-width:300px;height:25px;padding:0 22px 0 7px;border-radius:4px;border:1px solid rgba(255,255,255,.09);background:#101813;color:#b9c8bd;font-size:9px;text-align:left;position:relative;overflow:hidden}
 .replay-model-pick .rmp-avatar{width:18px;height:18px;border-radius:50%;object-fit:cover;flex:0 0 auto}
 .replay-model-pick .rmp-avatar.text{display:inline-flex;align-items:center;justify-content:center;background:#18251d;color:#d8e5db;font-size:8px;font-weight:700}
