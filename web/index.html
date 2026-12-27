@@ -181,6 +181,7 @@
       <button id="menuTrustee" hidden><span>AI</span><b>托管</b><small id="menuTrusteeNote">选择 C++/LLM 代打</small></button>
       <button id="menuRules"><span>?</span><b>玩法说明</b><small>八球与斯诺克规则</small></button>
       <button id="menuLan"><span>⇄</span><b>多人联机</b><small>选择联机协议</small></button>
+      <button id="menuRoom" hidden><span>◉</span><b>房间与座位</b><small>换人、托管、观众入座</small></button>
       <button id="menuReplay" hidden><span>▶</span><b>回放</b><small>最近的对局</small></button>
       <button id="menuTerm" hidden><span>$</span><b>开发者终端</b><small>$shell · #root</small></button>
       <button id="menuHome"><span>⌂</span><b>返回主菜单</b><small>回到游戏选择</small></button>
@@ -305,7 +306,7 @@
         <h3>关于</h3>
         <div class="about-row">
           <span>一杆清台</span>
-          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v3.1.5</button>
+          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v3.2.0</button>
           <span id="devState">开发者模式未开启</span>
         </div>
         <button type="button" id="devOpenTerm" class="ghost dev-open" hidden>打开 $shell</button>
@@ -420,6 +421,20 @@
 </div>
 
 <!-- 局域网联机 -->
+<div class="overlay" id="roomModal">
+  <div class="modal protocol-modal room-modal">
+    <div class="modal-head"><div><div class="eyebrow">ROOM</div><h2>房间与座位</h2></div><button class="x" data-close="roomModal">✕</button></div>
+    <div class="settings-scroll">
+      <div class="field" id="roomRuleWrap"><span>入座与换座规则</span><select id="roomRule"></select></div>
+      <p class="fineprint" id="roomRuleNote"></p>
+      <div id="roomSeats" class="room-seats"></div>
+      <div id="roomClients" class="room-clients"></div>
+      <div id="roomPending" class="room-pending"></div>
+    </div>
+    <div class="modal-actions"><button class="ghost" data-close="roomModal">关闭</button></div>
+  </div>
+</div>
+
 <div class="overlay" id="lanModal">
   <div class="modal lan">
     <div class="modal-head">
