@@ -1220,16 +1220,10 @@ function trusteeSeatForChoice(choice, base) {
 }
 
 function updateTrusteeUI() {
-  const btn = $('#btnTrustee');
   const menu = $('#menuTrustee');
   const note = $('#menuTrusteeNote');
   const active = !!(G && G.trustee && G.trustee.active);
   const show = !!(G && !REPLAY_ACTIVE && !SB && G.phase !== 'over' && G.phase !== 'shooting' && !isLanGame() && trusteeSeatIndex() >= 0 && !$('#welcome').classList.contains('show'));
-  if (btn) {
-    btn.hidden = !show;
-    btn.textContent = active ? '托管中' : '托管';
-    btn.classList.toggle('active', active);
-  }
   if (menu) menu.hidden = !show;
   if (note) note.textContent = active ? '托管中 · ' + trusteeChoiceLabel(G.trustee.choice) : '选择 C++/LLM 代打';
 }
@@ -1410,10 +1404,13 @@ function updateHUD() {
   $('#modeTag').textContent = modeTag();
   $('#ruleTag').textContent = modeShortTag();
   const board = $('#scoreboard');
+  const trusteeSeat = trusteeSeatIndex();
   board.innerHTML = G.players.map((p, i) => {
     const active = G.current === i && G.phase !== 'over';
     const isAi = isAI(i);
     const isLocal = G.net ? i === G.net.localPlayer : i === 0;
+    const trusteeActive = !!(G.trustee && G.trustee.active && G.trustee.seatIndex === i);
+    const trusteeClickable = i === trusteeSeat && !REPLAY_ACTIVE && !SB && G.phase !== 'over' && G.phase !== 'shooting';
     let tag = '', chips = '', big = '', small = '';
     if (G.mode === '8ball') {
       if (p.group) tag = `<span class="ptag ${p.group}">${shortGroup(p.group)}</span>`;
@@ -1449,10 +1446,10 @@ function updateHUD() {
       big = String(p.score);
       small = '分';
     }
-    return `<div class="pcard ${active ? 'active' : ''} ${isAi ? 'ai' : ''} ${G.winner === i ? 'winner' : ''}">
+    return `<div class="pcard ${active ? 'active' : ''} ${isAi ? 'ai' : ''} ${G.winner === i ? 'winner' : ''}${trusteeClickable ? ' trustee-seat' : ''}"${trusteeClickable ? ` data-trustee-seat="${i}"` : ''}>
       <div class="pava">${avatarForSeat(G.seats[i]) ? `<img src="${avatarForSeat(G.seats[i])}" alt="">` : (isAi ? avatarTextForSeat(G.seats[i]) : isLocal ? '你' : (i === 0 ? 'P1' : 'P2'))}</div>
       <div class="pmain">
-        <div class="ptop"><b>${esc(p.name)}</b>${tag}</div>
+        <div class="ptop"><b>${esc(p.name)}</b>${tag}${(trusteeActive || trusteeClickable) ? `<span class="ptag trustee-tag${trusteeActive ? ' active' : ''}" title="${trusteeActive ? '点击更换托管模型或取消托管' : '点击托管'} ">${trusteeActive ? '托管中' : '托管'}</span>` : ''}</div>
         <div class="pballs">${chips}</div>
       </div>
       <div class="pnum"><b>${big}</b><small>${small}</small><span class="pcost" data-player="${i}"></span></div>
@@ -9220,7 +9217,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '3.1.3';
+const APP_VERSION = '3.1.4';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -11223,7 +11220,10 @@ function bindEvents() {
   $('#roomBadge').addEventListener('click', () => openLanModal('host'));
   $('#adbLogBadge').addEventListener('click', openAdbModal);
   $('#sandboxBtn').addEventListener('click', enterPlayerSandbox);
-  $('#btnTrustee').addEventListener('click', openTrusteePicker);
+  $('#scoreboard').addEventListener('click', (e) => {
+    const card = e.target.closest('[data-trustee-seat]');
+    if (card) openTrusteePicker();
+  });
   $('#menuTrustee').addEventListener('click', openTrusteePicker);
   $('#welcomeImport').addEventListener('click', importReplayArchive);
   $('#settingsHome').addEventListener('click', returnHome);
