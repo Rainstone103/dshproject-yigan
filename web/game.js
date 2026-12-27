@@ -11248,7 +11248,7 @@ async function importCustomAlgorithm(format) {
   if (!window.Android || typeof window.Android.pickOpenFile !== 'function') {
     showToast('文件选择接口不可用', true); return;
   }
-  const file = await pickOpenFile('*/*');
+  const file = await pickOpenFile(CAPS.exe ? '.dll' : '*/*');
   if (!file.ok) { if (file.error !== 'canceled') showToast('读取失败：' + (file.error || ''), true); return; }
   showToast(format === 'cpp' ? '已选择 C++ 源文件；当前设备需要先编译为 .so/.wasm 才能运行' : '已选择 wasm 文件；当前版本尚需配套运行胶水，先记录文件', true);
 }

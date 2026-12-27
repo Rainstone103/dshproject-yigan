@@ -261,7 +261,7 @@ if (!css.includes('.lan-usb-info')) {
 }
 
 /* ---------- 滚动条：细、暗、半透明（EXE/WebView2 默认亮灰滚动条太突兀） ---------- */
-if (!css.includes('::-webkit-scrollbar')) {
+if (!css.includes('slim dark scrollbars')) {
   const cnl = css.includes(NL) ? NL : '\n';
   const sb = [
     '/* slim dark scrollbars */',
