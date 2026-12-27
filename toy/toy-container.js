@@ -30,6 +30,8 @@
   var lastLayoutKey = '';
   var unsub = null;
   var pollTimer = 0;
+  var lastViewport = { width: 0, height: 0 };
+  var lastMetaWidth = 0;
 
   /* 把 safeArea 写进 CSS 变量。
    * 值同时以 px 形式给出，方便 calc() 直接参与运算。 */
@@ -57,6 +59,33 @@
     else root.removeAttribute('data-toy-inset-bottom');
   }
 
+  /* 容器给出的可用视口（CSS px）。它比 window.innerWidth/innerHeight 更可信：
+   * 平台 setContainerMode 旋转/全屏时，WebView 的布局视口可能晚一拍才更新，
+   * 甚至停在旧方向；直接按容器视口同步 <meta viewport> 与 CSS 变量。 */
+  function applyViewport(vp, orientation) {
+    if (!vp) return false;
+    var w = Math.round(Number(vp.width) || 0);
+    var h = Math.round(Number(vp.height) || 0);
+    if (!(w > 0 && h > 0)) return false;
+    lastViewport = { width: w, height: h };
+    root.style.setProperty('--toy-vw', w + 'px');
+    root.style.setProperty('--toy-vh', h + 'px');
+    /* 只有和当前窗口尺寸明显不符时才改写 meta —— 正常方向下 width=device-width 就够。
+       旋转后布局视口卡在旧尺寸时，改写 width 会把布局视口拉到容器实际宽度，
+       避免整页被 WebView 放大、按钮被挤出屏幕。 */
+    var iw = window.innerWidth || 0;
+    var ih = window.innerHeight || 0;
+    var orientMismatch = (orientation === 'landscape' && ih > iw * 1.05) || (orientation === 'portrait' && iw > ih * 1.05);
+    if (Math.abs(iw - w) > 2 || orientMismatch) {
+      var meta = document.querySelector('meta[name="viewport"]');
+      if (meta && lastMetaWidth !== w) {
+        lastMetaWidth = w;
+        meta.setAttribute('content', 'width=' + w + ',initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover');
+      }
+    }
+    return true;
+  }
+
   /* 读一次容器状态。失败就静默返回 null。 */
   function readState() {
     var t = global.toy;
@@ -67,16 +96,20 @@
       // 沉浸模式：横屏游戏可以让出更多空间
       if (st.immersive) root.setAttribute('data-toy-immersive', '1');
       else root.removeAttribute('data-toy-immersive');
-      /* 方向以实际可视尺寸为准，不直接采信 SDK 的 orientation ——
-       * 手机强制横屏时 SDK 可能仍报 portrait，但容器已经是横的了，
-       * 采信它会让布局停在竖屏。 */
-      var w = window.innerWidth || root.clientWidth || 0;
-      var h = window.innerHeight || root.clientHeight || 0;
-      var realPortrait = (w > 0 && h > 0) ? (h > w * 1.05) : (st.orientation === 'portrait');
-            root.setAttribute('data-toy-orient', realPortrait ? 'portrait' : 'landscape');
+      /* 方向优先采信容器 viewport（平台旋转/全屏后的真实可用尺寸），
+         其次才用窗口尺寸，最后才用 SDK 的 orientation 字段。 */
+      var vp = st.viewport || {};
+      var vpW = Number(vp.width) || 0;
+      var vpH = Number(vp.height) || 0;
+      var haveVp = vpW > 0 && vpH > 0;
+      var w = haveVp ? vpW : (window.innerWidth || root.clientWidth || 0);
+      var h = haveVp ? vpH : (window.innerHeight || root.clientHeight || 0);
+      var realPortrait = haveVp ? (vpH > vpW * 1.05)
+        : ((w > 0 && h > 0) ? (h > w * 1.05) : (st.orientation === 'portrait'));
+      if (haveVp) applyViewport(vp, realPortrait ? 'portrait' : 'landscape');
+      root.setAttribute('data-toy-orient', realPortrait ? 'portrait' : 'landscape');
       /* 容器尺寸/安全区/沉浸/方向变化后，WebView 的实际尺寸可能晚一点才稳定。
          多推几次 resize，让 game.js 重新计算 canvas 的缩放与留白。 */
-      var vp = st.viewport || {};
       var sa = st.safeArea || {};
       var layoutKey = [w, h, vp.width || 0, vp.height || 0, realPortrait ? 1 : 0, st.immersive ? 1 : 0, sa.top || 0, sa.bottom || 0, sa.left || 0, sa.right || 0].join(',');
       if (layoutKey !== lastLayoutKey) {
@@ -85,7 +118,7 @@
         if (window.ToyOrient && typeof window.ToyOrient.refresh === 'function') {
           try { window.ToyOrient.refresh(); } catch (e) {}
         }
-        [0, 80, 350, 900].forEach(function (d) {
+        [0, 80, 350, 900, 1500].forEach(function (d) {
           setTimeout(function () {
             try { window.dispatchEvent(new Event('resize')); } catch (e) {}
           }, d);
@@ -142,6 +175,7 @@
 
   global.ToyContainer = {
     refresh: readState,
+    viewport: function () { return lastViewport; },
     applySafeArea: applySafeArea,
     stop: function () {
       if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }

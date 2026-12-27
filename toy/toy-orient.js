@@ -22,6 +22,12 @@
   /* 是否竖屏。以实际可视尺寸为准（和 game.js 的 h > w * 1.05 保持同一口径），
      matchMedia 只作为拿不到尺寸时的兜底。 */
   function isPortrait() {
+    /* 容器视口（SDK getContainerState().viewport）优先：
+       平台旋转/全屏后它比 window.innerWidth/innerHeight 更早、更准。 */
+    try {
+      var vp = window.ToyContainer && window.ToyContainer.viewport && window.ToyContainer.viewport();
+      if (vp && vp.width > 0 && vp.height > 0) return vp.height > vp.width * 1.05;
+    } catch (e) { /* ignore */ }
     var w = window.innerWidth || document.documentElement.clientWidth || 0;
     var h = window.innerHeight || document.documentElement.clientHeight || 0;
     if (w > 0 && h > 0) return h > w * 1.05;
@@ -168,9 +174,32 @@
 
   /* ---------- 方向标记 + 立即重排 ---------- */
 
+  function resetOverlayScroll() {
+    try {
+      var list = document.querySelectorAll('.welcome-card, .game-select-card, .settings-scroll, .modal, .replay-panel, .seat-type-list');
+      for (var i = 0; i < list.length; i++) list[i].scrollTop = 0;
+    } catch (e) { /* ignore */ }
+  }
+
+  function viewportSize() {
+    try {
+      var vp = window.ToyContainer && window.ToyContainer.viewport && window.ToyContainer.viewport();
+      if (vp && vp.width > 0 && vp.height > 0) return { w: vp.width, h: vp.height };
+    } catch (e) { /* ignore */ }
+    return { w: window.innerWidth || document.documentElement.clientWidth || 0, h: window.innerHeight || document.documentElement.clientHeight || 0 };
+  }
+
   function applyOrientationClass() {
     var portrait = isPortrait();
+    var prevOrient = lastOrient;
     lastOrient = portrait ? 'portrait' : 'landscape';
+    if (prevOrient && prevOrient !== lastOrient) resetOverlayScroll();
+    /* 横屏手机可用高度往往只有 320~400px：用真实高度打 toy-short 标记，
+       让欢迎页等弹层压缩到一屏内（不依赖可能滞后的媒体查询）。 */
+    var vpSize = viewportSize();
+    var shortViewport = vpSize.h > 0 && vpSize.h <= 480;
+    document.documentElement.classList.toggle('toy-short', shortViewport);
+    document.body.classList.toggle('toy-short', shortViewport);
     document.body.classList.toggle('toy-portrait', portrait);
     document.body.classList.toggle('toy-landscape', !portrait);
     document.body.classList.toggle('toy-touch', isTouch());

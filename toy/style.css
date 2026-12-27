@@ -31,7 +31,7 @@ button,input,select{font:inherit;color:inherit;outline:none;border:none;backgrou
 button{cursor:pointer}
 button:disabled{cursor:default}
 .app{
-  display:flex;height:100vh;height:100dvh;width:100vw;
+  display:flex;height:100vh;height:var(--toy-vh,100dvh);width:var(--toy-vw,100vw);
   padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);
 }
 
@@ -1903,3 +1903,134 @@ html [hidden] {
 .room-btn.danger{color:#e1a69c;border-color:rgba(225,166,156,.25)}
 .room-empty{font-size:10px;color:#6f8376;padding:6px 2px}
 #roomRuleWrap[hidden]{display:none!important}
+
+/* ============================================================
+   v3.2.0.129 横屏矮视口：欢迎页/游戏选择页压缩到一屏内
+   横屏手机可用高度通常只有 320~400px，原尺寸会把底部按钮挤出可视区。
+   ============================================================ */
+@media (orientation: landscape) and (max-height: 480px) {
+  #welcome .welcome-card {
+    padding: 10px 18px 8px;
+    max-height: calc(100dvh - 10px);
+  }
+  #welcome .welcome-card h1 { font-size: 26px; margin: 0 0 2px; }
+  #welcome .welcome-card .sub { font-size: 9px; margin-bottom: 6px; }
+  #welcome .welcome-block { margin: 5px 0; }
+  #welcome .welcome-block > label { margin-bottom: 3px; }
+  #welcome .mode-seg { gap: 4px; }
+  #welcome .segment button { padding: 4px 6px; }
+  #welcome .segment button b { font-size: 10px; }
+  #welcome .segment button small { display: none; }
+  #welcome .seat-setup { gap: 3px; }
+  #welcome .seat-row { gap: 4px; }
+  #welcome .seat-row select,
+  #welcome .seat-row .seat-type-btn { height: 28px; font-size: 10px; border-radius: 8px; padding: 0 6px; }
+  #welcome .seat-tag { font-size: 10px; flex-basis: 22px; }
+  #welcome .api-note { margin-top: 3px; font-size: 8px; min-height: 0; }
+  #welcome .welcome-actions {
+    margin-top: 6px;
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+  #welcome .welcome-actions .primary,
+  #welcome .welcome-actions .ghost {
+    height: 30px;
+    font-size: 10px;
+    letter-spacing: 0;
+    padding: 0 6px;
+  }
+  #welcome .welcome-actions .primary { flex: 1 1 auto; max-width: none; }
+
+  #gameSelect .game-select-card { padding: 14px 18px 12px; }
+  #gameSelect .game-select-card h1 { font-size: 24px; margin: 0 0 4px; }
+  #gameSelect .game-select-card p { font-size: 10px; margin-bottom: 10px; }
+  #gameSelect .game-cards { gap: 8px; }
+  #gameSelect .game-card { min-height: 74px; padding: 10px 12px; border-radius: 14px; }
+  #gameSelect .game-card b { font-size: 17px; }
+  #gameSelect .game-card small { font-size: 9px; }
+  #gameSelect .game-select-foot { margin-top: 8px; gap: 6px; }
+  #gameSelect .game-select-foot .ghost { height: 30px; font-size: 10px; }
+}
+
+/* ============================================================
+   容器方向兜底：以 JS 同步的 data-toy-orient 为准，
+   即使 WebView 的媒体查询暂时还停留在旧方向，也按容器实际方向布局。
+   ============================================================ */
+html[data-toy-orient="landscape"] .app {
+  flex-direction: row !important;
+  height: var(--toy-vh, 100dvh) !important;
+  width: var(--toy-vw, 100vw) !important;
+  overflow: hidden;
+}
+html[data-toy-orient="landscape"] .app > .stage {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  width: auto !important;
+  height: 100% !important;
+}
+html[data-toy-orient="landscape"] .app > .panel {
+  width: clamp(190px, 23.5vw, 252px) !important;
+  max-width: none !important;
+  height: 100% !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  border-left: 1px solid rgba(255,255,255,.06) !important;
+  border-top: 0 !important;
+  box-shadow: none !important;
+  padding: 8px 10px 8px 12px !important;
+  flex: 0 0 auto !important;
+}
+html[data-toy-orient="landscape"] .app > .panel .scoreboard {
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+}
+html[data-toy-orient="landscape"] .app > .panel .scoreboard > .pcard {
+  flex: 0 0 auto !important;
+  max-width: 100% !important;
+}
+html[data-toy-orient="landscape"] .mode-seg {
+  grid-template-columns: repeat(8, 1fr) !important;
+}
+html[data-toy-orient="landscape"] #gameSelect .game-cards {
+  grid-template-columns: repeat(3, 1fr) !important;
+}
+/* 同上紧凑规则：不依赖媒体查询，按容器真实高度（toy-short）生效 */
+html.toy-short #welcome .welcome-card {
+    padding: 10px 18px 8px;
+    max-height: calc(100dvh - 10px);
+  }
+html.toy-short #welcome .welcome-card h1 { font-size: 26px; margin: 0 0 2px; }
+html.toy-short #welcome .welcome-card .sub { font-size: 9px; margin-bottom: 6px; }
+html.toy-short #welcome .welcome-block { margin: 5px 0; }
+html.toy-short #welcome .welcome-block > label { margin-bottom: 3px; }
+html.toy-short #welcome .mode-seg { gap: 4px; }
+html.toy-short #welcome .segment button { padding: 4px 6px; }
+html.toy-short #welcome .segment button b { font-size: 10px; }
+html.toy-short #welcome .segment button small { display: none; }
+html.toy-short #welcome .seat-setup { gap: 3px; }
+html.toy-short #welcome .seat-row { gap: 4px; }
+html.toy-short #welcome .seat-row select, #welcome .seat-row .seat-type-btn { height: 28px; font-size: 10px; border-radius: 8px; padding: 0 6px; }
+html.toy-short #welcome .seat-tag { font-size: 10px; flex-basis: 22px; }
+html.toy-short #welcome .api-note { margin-top: 3px; font-size: 8px; min-height: 0; }
+html.toy-short #welcome .welcome-actions {
+    margin-top: 6px;
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+html.toy-short #welcome .welcome-actions .primary, #welcome .welcome-actions .ghost {
+    height: 30px;
+    font-size: 10px;
+    letter-spacing: 0;
+    padding: 0 6px;
+  }
+html.toy-short #welcome .welcome-actions .primary { flex: 1 1 auto; max-width: none; }
+html.toy-short #gameSelect .game-select-card { padding: 14px 18px 12px; }
+html.toy-short #gameSelect .game-select-card h1 { font-size: 24px; margin: 0 0 4px; }
+html.toy-short #gameSelect .game-select-card p { font-size: 10px; margin-bottom: 10px; }
+html.toy-short #gameSelect .game-cards { gap: 8px; }
+html.toy-short #gameSelect .game-card { min-height: 74px; padding: 10px 12px; border-radius: 14px; }
+html.toy-short #gameSelect .game-card b { font-size: 17px; }
+html.toy-short #gameSelect .game-card small { font-size: 9px; }
+html.toy-short #gameSelect .game-select-foot { margin-top: 8px; gap: 6px; }
+html.toy-short #gameSelect .game-select-foot .ghost { height: 30px; font-size: 10px; }

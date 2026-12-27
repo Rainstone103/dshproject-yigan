@@ -158,7 +158,9 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 - 同步 APK v3.2.0：`G.trustees` 写入局面快照与回放还原（回放按原有逻辑重置为未托管）
 - 同步 APK v3.2.0：联机协议 3.2（多客户端房间、5 档入座/换座规则、观众入座申请、跨端配对码多客户端、蓝牙两人托管）属于上游 LAN / 跨端 / 蓝牙能力，Toy 版不开放联机，未移植；仅同步本地座位更换与托管改动
 - 同步 APK v3.2.0：`index.html` 增加房间弹窗与菜单项占位（Toy 中保持隐藏），`style.css` 同步房间样式
-- `APP_VERSION` → `3.2.0`；Toy 渠道版 `TOY_VERSION` → `3.2.0.128`（累计修改次数）
+- Toy 横屏适配修正：方向判断优先使用 Toy 容器 viewport（`getContainerState` / `onContainerChange`），平台 `setContainerMode` 旋转后同步 `<meta viewport>` 宽度与 `--toy-vw/--toy-vh`，避免 WebView 布局视口滞后导致整页被放大、按钮被裁切；方向变化时同步 body/html 方向标记并重置弹层滚动
+- Toy 横屏矮视口（高度 ≤ 480px）紧凑布局：欢迎页隐藏玩法副标题、缩小座位行与按钮，7 个按钮单行显示；游戏选择页压缩卡片，全部内容保持一屏可见
+- `APP_VERSION` → `3.2.0`；Toy 渠道版 `TOY_VERSION` → `3.2.0.129`（累计修改次数）
 
 ## 模型分类（2.15 引入）
 
