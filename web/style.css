@@ -65,6 +65,10 @@ button:disabled{cursor:default}
 .icon-btn.off svg .mute{opacity:1}
 .icon-btn.off{color:#5c6b62;opacity:.65}
 .icon-btn.on{border-color:rgba(227,193,115,.38);color:var(--gold)}
+.hud-pill{height:32px;padding:0 11px;border-radius:10px;border:1px solid var(--line2);background:rgba(8,20,15,.86);color:#c8d6cd;font-size:10px;letter-spacing:.06em;white-space:nowrap}
+.hud-pill:active{transform:scale(.95)}
+.hud-pill.active{border-color:rgba(227,193,115,.5);color:var(--gold);background:rgba(227,193,115,.12)}
+body.replay-mode .hud-pill{display:none!important}
 
 .banner{
   position:absolute;top:48px;left:50%;transform:translate(-50%,-8px);
@@ -976,6 +980,7 @@ body{font-family:system-ui,"Noto Sans SC","Roboto",sans-serif;color:var(--md-on-
 .ghost:active{background:rgba(227,193,115,.08)}
 .ghost:disabled,.primary:disabled{opacity:.38}
 .icon-btn{width:40px;height:40px;border-radius:20px;background:var(--md-surface-2);border:0;color:var(--md-on-surface-variant)}
+.hud-pill{height:40px;border-radius:20px;background:var(--md-surface-2);border:0;color:var(--md-on-surface-variant);font-size:11px}
 .icon-btn:active{background:var(--md-surface-3)}
 .field select,.field input{
   height:40px;border-radius:4px 4px 0 0;border:0;border-bottom:1px solid var(--md-outline);
