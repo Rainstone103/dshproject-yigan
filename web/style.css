@@ -732,7 +732,7 @@ body.replay-mode #aiBadge{display:none!important}
 }
 .replay-overlay.show{display:flex}
 .replay-top{
-  pointer-events:auto;display:flex;align-items:center;gap:9px;padding:7px 10px;
+  pointer-events:auto;display:flex;align-items:center;flex-wrap:wrap;gap:9px;padding:7px 10px;
   background:linear-gradient(180deg,rgba(7,15,11,.96),rgba(7,15,11,.86));
   border-bottom:1px solid rgba(227,193,115,.13);
 }
@@ -744,6 +744,9 @@ body.replay-mode #aiBadge{display:none!important}
 .replay-modes button{height:23px;padding:0 8px;border-radius:3px;font-size:9px;color:#7f9386;background:transparent}
 .replay-modes button.active{background:rgba(227,193,115,.16);color:var(--gold)}
 #replayExport{height:25px;padding:0 9px;font-size:9px;color:var(--gold);border:1px solid rgba(227,193,115,.25);border-radius:4px;background:rgba(227,193,115,.06)}
+#replayContinueModel{max-width:170px;height:25px;font-size:9px;background:#101813;color:#b9c8bd;border:1px solid rgba(255,255,255,.09);border-radius:4px;padding:0 5px}
+.replay-action{height:25px;padding:0 8px;font-size:9px;color:#d6e2d9;border:1px solid rgba(255,255,255,.12);border-radius:4px;background:#111a14}
+.replay-action:active{filter:brightness(1.15)}
 .replay-x{width:26px;height:26px;border-color:rgba(255,255,255,.12);color:#8da095;background:#111a14}
 .replay-transparent{flex:1;min-height:0;pointer-events:none}
 .replay-panel{
