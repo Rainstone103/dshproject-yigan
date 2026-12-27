@@ -360,7 +360,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '3.2.0.132';
+const TOY_VERSION = '3.2.0.134';
 const BASE_APK_VERSION = '3.2.0';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -7202,6 +7202,8 @@ function replayClone(v) {
 function gameSnapshot() {
   if (!G) return null;
   return {
+    mode: G.mode,
+    R: G.R,
     balls: (G.balls || []).map((b) => ({
       id: b.id,
       num: b.num,
@@ -7212,12 +7214,19 @@ function gameSnapshot() {
       vy: b.vy || 0,
       active: b.active !== false,
       pocketed: !!b.pocketed,
+      /* 斯诺克彩球必须保留 colorName / value / spotX / spotY，
+         否则回放与保存残局时彩球会变灰、目标球判定也会失效。 */
+      colorName: b.colorName,
+      value: b.value,
+      spotX: b.spotX,
+      spotY: b.spotY,
     })),
     players: (G.players || []).map((p) => ({
       name: p.name,
       group: p.group,
       score: p.score,
     })),
+    physics: { ...PHYS },
     seats: G.seats ? G.seats.map((s) => ({ ...s })) : undefined,
     trustees: Array.isArray(G.trustees) ? G.trustees.map((t) => t ? { ...t, originalSeat: t.originalSeat ? { ...t.originalSeat } : null } : null) : [null, null],
     current: G.current,
