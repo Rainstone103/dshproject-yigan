@@ -7595,30 +7595,92 @@ function renderReplaySelect(selectedReplay) {
   let idx = selectedReplay ? list.indexOf(selectedReplay) : -1;
   if (idx < 0) idx = list.length - 1;
   sel.value = String(Math.max(0, idx));
+  if (typeof window.refreshSelectLabels === 'function') window.refreshSelectLabels();
 }
 
-function populateReplayContinueModels() {
-  if (!REPLAY_STATE) return;
-  const sel = $('#replayContinueModel');
-  if (!sel) return;
-  const mode = REPLAY_STATE.replay.mode || (G && G.mode) || '8ball';
-  const prev = sel.value;
-  let html = '<option value="human">我操作当前回合</option>';
-  const bots = Object.entries(WASM_BOTS).filter(([, cfg]) => cfg && !cfg.hidden && (!Array.isArray(cfg.modes) || cfg.modes.includes(mode)));
-  if (bots.length) {
-    html += '<optgroup label="C++ 模型">';
-    for (const [kind, cfg] of bots) html += `<option value="cpp:${esc(kind)}">C++ · ${esc(cfg.name)}</option>`;
-    html += '</optgroup>';
-  }
-  const profiles = S.aiProfiles || [];
-  if (profiles.length) {
-    html += '<optgroup label="LLM 模型">';
-    for (const p of profiles) html += `<option value="llm:${esc(p.id)}">LLM · ${esc(p.name || p.id)}</option>`;
-    html += '</optgroup>';
-  }
-  sel.innerHTML = html;
-  if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+function seatValueFromReplayChoice(choice) {
+  if (!choice || choice === 'human') return 'human';
+  if (choice === 'local' || choice === 'custom') return choice;
+  if (choice.startsWith('cpp:')) return 'bot-' + choice.slice(4);
+  if (choice.startsWith('llm:')) return 'ai:' + choice.slice(4);
+  return '';
 }
+
+function replayChoiceFromSeatValue(value) {
+  if (value === 'human' || value === 'local' || value === 'custom') return value;
+  if (String(value).startsWith('bot-')) return 'cpp:' + String(value).slice(4);
+  if (String(value).startsWith('ai:')) return 'llm:' + String(value).slice(3);
+  return '';
+}
+
+function replayChoiceLabel(choice) {
+  if (!choice || choice === 'human') return '我操作当前回合';
+  if (choice === 'local') return '内置算法';
+  if (choice === 'custom') return '外部 C++';
+  if (choice.startsWith('cpp:')) {
+    const cfg = WASM_BOTS[choice.slice(4)];
+    return 'C++ · ' + ((cfg && cfg.name) || choice.slice(4));
+  }
+  if (choice.startsWith('llm:')) {
+    const id = choice.slice(4);
+    const p = (S.aiProfiles || []).find((x) => x.id === id);
+    return 'LLM · ' + ((p && (p.name || p.id)) || id);
+  }
+  return '我操作当前回合';
+}
+
+function refreshReplayContinueModelButton() {
+  const btn = $('#replayContinueModelPick');
+  if (!btn) return;
+  const mode = REPLAY_STATE && REPLAY_STATE.replay ? (REPLAY_STATE.replay.mode || '8ball') : '8ball';
+  let choice = REPLAY_CONTINUE_CHOICE || 'human';
+  if (choice.startsWith('cpp:')) {
+    const kind = choice.slice(4);
+    const cfg = WASM_BOTS[kind];
+    if (!cfg || (Array.isArray(cfg.modes) && !cfg.modes.includes(mode))) choice = 'human';
+  } else if (choice.startsWith('llm:')) {
+    const id = choice.slice(4);
+    if (!(S.aiProfiles || []).some((p) => p.id === id)) choice = 'human';
+  } else if (choice === 'custom' && !S.customAlgoLoaded) {
+    choice = 'human';
+  } else if (!['human', 'local', 'custom'].includes(choice)) {
+    choice = 'human';
+  }
+  REPLAY_CONTINUE_CHOICE = choice;
+  const seatValue = seatValueFromReplayChoice(choice);
+  const seat = seatValue === 'human' ? { type: 'human' } : seatValue.startsWith('bot-') ? { type: seatValue } : seatValue === 'local' ? { type: 'local' } : seatValue === 'custom' ? { type: 'custom' } : { type: 'ai', aiId: seatValue.slice(3) };
+  const img = avatarForSeat(seat);
+  const av = img ? `<img class="rmp-avatar" src="${esc(img)}" alt="">` : `<span class="rmp-avatar text">${esc(avatarTextForSeat(seat))}</span>`;
+  btn.innerHTML = av + `<span id="replayContinueModelLabel">${esc(replayChoiceLabel(choice))}</span><span class="rmp-caret">▾</span>`;
+}
+
+function openReplayModelPicker() {
+  if (!REPLAY_STATE) return;
+  SEAT_PICKER_REPLAY = { choice: REPLAY_CONTINUE_CHOICE || 'human' };
+  const title = $('#seatTypeTitle');
+  if (title) title.textContent = '本杆由谁打';
+  const cur = seatValueFromReplayChoice(SEAT_PICKER_REPLAY.choice);
+  if (String(cur).startsWith('bot-')) {
+    const vid = CPP_VENDOR_BY_BOT[String(cur).slice(4)];
+    if (vid) SEAT_VENDOR_ACTIVE = vid;
+  } else if (cur === 'local' || cur === 'custom') {
+    SEAT_VENDOR_ACTIVE = 'builtin';
+  }
+  renderSeatTypeList(0);
+  const tabsEl = $('#seatTypeList .vendor-tabs');
+  const activeTab = tabsEl && tabsEl.querySelector('.vendor-tab.active');
+  if (tabsEl && activeTab) {
+    const tr = tabsEl.getBoundingClientRect(), ar = activeTab.getBoundingClientRect();
+    if (ar.left < tr.left || ar.right > tr.right) {
+      tabsEl.scrollLeft = Math.max(0, tabsEl.scrollLeft + ar.left - tr.left - 12);
+      SEAT_VENDOR_SCROLL = tabsEl.scrollLeft;
+    }
+  }
+  paused = true;
+  const modal = $('#seatTypeModal');
+  if (modal) modal.classList.add('show');
+}
+
 
 function buildReplaySegments(replay, mode) {
   const segs = [];
@@ -7869,6 +7931,7 @@ function closeReplay() {
 
 function replayLoad(replay) {
   if (!REPLAY_STATE || !replay) return;
+  REPLAY_CONTINUE_CHOICE = 'human';
   REPLAY_STATE.replay = replay;
   REPLAY_STATE.segments = buildReplaySegments(replay, REPLAY_STATE.mode);
   REPLAY_STATE.index = -1;
@@ -7882,7 +7945,7 @@ function replayLoad(replay) {
   replayShowShot(-1, false);
   replayUpdateControls();
   beginReplayThinking(replay);
-  populateReplayContinueModels();
+  refreshReplayContinueModelButton();
 }
 
 function replayGameFromSnapshot(snap) {
@@ -8263,7 +8326,12 @@ function applyReplayOneShot(g, choice) {
   if (!g || !choice || choice === 'human') return false;
   const original = { ...g.seats[0] };
   let seat = null;
-  if (choice.startsWith('cpp:')) {
+  if (choice === 'local') {
+    seat = { ...original, type: 'local', thinkLevel: 'none' };
+  } else if (choice === 'custom') {
+    if (!S.customAlgoLoaded) return false;
+    seat = { ...original, type: 'custom', thinkLevel: 'none' };
+  } else if (choice.startsWith('cpp:')) {
     const kind = choice.slice(4);
     const cfg = WASM_BOTS[kind];
     if (!cfg || (Array.isArray(cfg.modes) && !cfg.modes.includes(g.replayMode))) return false;
@@ -8347,8 +8415,7 @@ function saveReplayEndgame() {
 
 function startReplayContinuation() {
   if (!REPLAY_STATE) return;
-  const modelSel = $('#replayContinueModel');
-  const choice = (modelSel && modelSel.value) || 'human';
+  const choice = REPLAY_CONTINUE_CHOICE || 'human';
   const replay = REPLAY_STATE.replay;
   const mode = replay.mode || (G && G.mode);
   if (choice.startsWith('cpp:')) {
@@ -8358,6 +8425,8 @@ function startReplayContinuation() {
   } else if (choice.startsWith('llm:')) {
     const id = choice.slice(4);
     if (!(S.aiProfiles || []).some((p) => p.id === id)) { showToast('找不到该 LLM 配置', true); return; }
+  } else if (choice === 'custom' && !S.customAlgoLoaded) {
+    showToast('外部 C++ 未载入', true); return;
   }
   replayFreezeFrame();
   const snap = replayCurrentFrameSnapshot();
@@ -8735,6 +8804,7 @@ function bindReplay() {
     const r = REPLAY_STATE.list[idx];
     if (r) { REPLAY_STATE.playing = false; replayStopAnim(); replayLoad(r); }
   });
+  $('#replayContinueModelPick').addEventListener('click', openReplayModelPicker);
   $('#replayContinueGo').addEventListener('click', startReplayContinuation);
   $('#replaySaveEndgame').addEventListener('click', saveReplayEndgame);
   $('#replayGuide').addEventListener('click', () => {
@@ -8766,7 +8836,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '3.0.1';
+const APP_VERSION = '3.0.2';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -9793,6 +9863,7 @@ function anyModalOpen() {
 }
 
 function closeAllModals() {
+  SEAT_PICKER_REPLAY = null;
   $$('.overlay.show').forEach((el) => { if (el.id !== 'welcome' && el.id !== 'gameSelect') el.classList.remove('show'); });
 }
 
@@ -9810,6 +9881,7 @@ function openModal(id) {
 }
 
 function closeModal(id) {
+  if (id === 'seatTypeModal') SEAT_PICKER_REPLAY = null;
   const el = $('#' + id);
   if (el) el.classList.remove('show');
   const welcome = $('#welcome').classList.contains('show');
@@ -9857,6 +9929,8 @@ function seatThinkOptions() {
 
 let SEAT_TYPE_PICK_INDEX = 0;
 let SEAT_VENDOR_ACTIVE = 'deepseek';
+let SEAT_PICKER_REPLAY = null;
+let REPLAY_CONTINUE_CHOICE = 'human';
 let SEAT_VENDOR_SCROLL = 0;
 
 function updateSeatTypeButton(index) {
@@ -9926,7 +10000,7 @@ function seatPickerGroups(index) {
 function renderSeatTypeList(index) {
   const list = $('#seatTypeList');
   if (!list) return;
-  const cur = $('#seat' + index + 'Type').value;
+  const cur = SEAT_PICKER_REPLAY ? seatValueFromReplayChoice(SEAT_PICKER_REPLAY.choice) : $('#seat' + index + 'Type').value;
   const oldTabs = list.querySelector('.vendor-tabs');
   if (oldTabs) SEAT_VENDOR_SCROLL = oldTabs.scrollLeft;
   const groups = seatPickerGroups(index);
@@ -9947,6 +10021,7 @@ function renderSeatTypeList(index) {
     }
     const imp = ev.target.closest('[data-import]');
     if (imp) {
+      if (SEAT_PICKER_REPLAY) { showToast('回放代打不在这里导入模型', true); return; }
       closeModal('seatTypeModal');
       importCustomAlgorithm(imp.dataset.import);
       return;
@@ -9954,6 +10029,16 @@ function renderSeatTypeList(index) {
     const b = ev.target.closest('[data-seat-value]');
     if (!b) return;
     const v = b.dataset.seatValue;
+    if (SEAT_PICKER_REPLAY) {
+      if (v === '__compile__' || v === '__more__') return;
+      const choice = replayChoiceFromSeatValue(v);
+      if (!choice) { showToast('该座位不能用于本杆代打', true); return; }
+      SEAT_PICKER_REPLAY.choice = choice;
+      REPLAY_CONTINUE_CHOICE = choice;
+      refreshReplayContinueModelButton();
+      closeModal('seatTypeModal');
+      return;
+    }
     if (v === '__compile__') { closeModal('seatTypeModal'); pickCustomAlgo(); return; }
     const idx = index;
     const prevSeats = readSeatsFromUI();
@@ -9981,6 +10066,7 @@ function renderSeatTypeList(index) {
 }
 
 function openSeatTypePicker(index) {
+  SEAT_PICKER_REPLAY = null;
   SEAT_TYPE_PICK_INDEX = index;
   const title = $('#seatTypeTitle');
   if (title) title.textContent = index === 0 ? '选择 P1' : '选择 P2';
