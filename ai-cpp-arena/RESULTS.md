@@ -84,6 +84,53 @@
 （gpt63/gpt63new、seedcode/seedcode_new 两对为历史 198 局，因此这 4 人实打 5148 局）
 
 新增早期模型：DeepSeek V4 Pro、Qwen4 35B-a3b、Kimi K2.5、Qwen Long、Qwen3.5 Flash、Qwen3.5 397B-a17b。
+# 2.7.0 轮 · 36 人混跑最终榜（含 Workbuddy AutoMax 完整版，每对 25 局/模式 × 6 = 150 局，630 对，94,596 局）
+
+选手 36 人 · CSV 630 / 630 对 · 总局数 94596 / 94500
+
+名次 选手                          胜    负    平    胜率
+1   GPT-6.3 Astra (old)          4867   428     3  91.9%   (实打 5298, 应打 5250)
+2   GPT-6.3 Astra NEW            4778   517     3  90.2%   (实打 5298, 应打 5250)
+3   GPT6.2 Sol                   4719   529     2  89.9%
+4   Workbuddy AutoMax（完整版）       4701   545     4  89.5%
+5   MiMo V2.6                    4101  1137    12  78.1%
+6   Gemini 4 Neon                4022  1000   228  76.6%
+7   MiniMax M2.7                 3859  1358    33  73.5%
+8   Gemini 4 Helium              3782  1359   109  72.0%
+9   MiniMax M4                   3521  1718    11  67.1%
+10  HY4.1                        3451  1780    19  65.7%
+11  Kimi K3.2                    3387  1713   150  64.5%
+12  STEP5 (阶跃)                   3194  2013    43  60.8%
+13  DeepSeek V4 Pro（较早期）         3150  2078    22  60.0%
+14  Baidu Ernie 5.5              3096  2146     8  59.0%
+15  Doubao SeedCode NEW          3032  2249    17  57.2%   (实打 5298, 应打 5250)
+16  Doubao SeedCode (old)        2872  2411    15  54.2%   (实打 5298, 应打 5250)
+17  Qwen4 Max                    2806  2405    39  53.4%
+18  Qwen3.8 Flash High           2804  2400    46  53.4%
+19  DeepSeek v4.1 High (official) 2472  2738    40  47.1%
+20  HY4                          2211  2916   123  42.1%
+21  GPT6 Luna                    1963  3140   147  37.4%
+22  Qwen4 35B-a3b（开源）            1923  3105   222  36.6%
+23  Claude Haiku 5.5             1761  3291   198  33.5%
+24  GLM 5.4                      1744  3431    75  33.2%
+25  Doubao Seed 2.1              1668  3418   164  31.8%
+26  Gemini 4 Hydrogen            1641  3442   167  31.3%
+27  Grok 4.7                     1573  3502   175  30.0%
+28  Workbuddy AutoFast           1568  3387   295  29.9%
+29  Doubao Seed 2.2              1476  3566   208  28.1%
+30  DeepSeek v4.1 Low            1468  3383   399  28.0%
+31  Muse Spark 1.3               1327  3703   220  25.3%
+32  Qwen3.7 Flash                1097  3844   309  20.9%
+33  Kimi K2.5（早期）                 581  4212   457  11.1%
+34  Qwen Long（早期）                 507  4293   450   9.7%
+35  Qwen3.5 Flash（早期）             466  4301   483   8.9%
+36  Qwen3.5 397B-a17b（开源版）        250  4380   620   4.8%
+
+战绩按模式（胜场）
+模式      DeepSeek v  DeepSeek v  MiniMax M4  MiniMax M2  MiMo V2.6   Doubao See  Doubao See  Doubao See  Doubao See  STEP5 (阶跃)  HY4         HY4.1       GLM 5.4     GPT-6.3 As  GPT-6.3 As  GPT6.2 Sol  GPT6 Luna   Gemini 4 N  Gemini 4 H  Gemini 4 H  Kimi K3.2   Qwen4 Max   Muse Spark  Claude Hai  Baidu Erni  Workbuddy   Grok 4.7    Qwen3.7 Fl  Qwen3.8 Fl  Qwen Long（  DeepSeek V  Qwen4 35B-  Kimi K2.5（  Qwen3.5 Fl  Qwen3.5 39  Workbuddy   
+
+（gpt63/gpt63new、seedcode/seedcode_new 两对为历史 198 局，因此这 4 人实打 5298 局）
+Workbuddy AutoMax 完整版（89.5%，第 4 名）vs autoFast（29.9%，第 28 名）。
 # 2.7.0 轮比赛结果
 
 引擎：2.7.0 物理（`engine/yigan_sim.h`）
