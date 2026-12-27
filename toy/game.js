@@ -360,8 +360,8 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '3.1.5.127';
-const BASE_APK_VERSION = '3.1.5';
+const TOY_VERSION = '3.2.0.128';
+const BASE_APK_VERSION = '3.2.0';
 window.TOY_VERSION = TOY_VERSION;
 
 /* 奖励开关：由 toy-bridge.js 填充，未加载时全部锁定 */
@@ -634,7 +634,7 @@ let AI_THINK_OVERRIDE = null;
 let AI_SHOT_LIMIT_OVERRIDE = null;
 let PHYS_ACC = 0;
 const PHYS_STEP = 1 / 240;
-const LAN_NET_VERSION = '1.5.11';
+const LAN_NET_VERSION = '3.2';
 let RECORDER = null;
 let REPLAYS = [];
 let REPLAY_ACTIVE = false;
@@ -889,7 +889,7 @@ function isOfficialProfile(p) {
 }
 function isHumanTurn() {
   if (!G) return false;
-  if (G.net) return !!G.net.connected && G.current === G.net.localPlayer && !G.net.pendingShot;
+  if (G.net) return !!G.net.connected && G.net.localPlayer >= 0 && G.current === G.net.localPlayer && !G.net.pendingShot && !(trusteeAt(G.current) && trusteeAt(G.current).active);
   return !isAI(G.current);
 }
 function cueBall() { return G ? G.balls.find((b) => b.id === 0) : null; }
@@ -1258,6 +1258,7 @@ function newGame(opts = {}) {
   const p1Name = seatNames[1];
   G = {
     mode, replayMode: requestedMode, opponent, difficulty: seats[1].difficulty || S.difficulty, R,
+    trustees: [null, null],
     balls,
     seats,
     seatNames,
@@ -1615,11 +1616,13 @@ function sandboxResultSummary(first, potted, cuePotted, foul, foulReason, scores
 }
 
 
+function trusteeAt(seat) {
+  return G && Array.isArray(G.trustees) ? G.trustees[seat] : null;
+}
+
 function trusteeSeatIndex() {
   if (!G || SB || REPLAY_ACTIVE || isLanGame()) return -1;
-  if (G.trustee && G.trustee.active) return G.trustee.seatIndex;
-  if (G.seats && G.seats[0] && G.seats[0].type === 'human') return 0;
-  return -1;
+  return 0;
 }
 
 function trusteeChoiceLabel(choice) {
@@ -1665,25 +1668,69 @@ function trusteeSeatForChoice(choice, base) {
 function updateTrusteeUI() {
   const menu = $('#menuTrustee');
   const note = $('#menuTrusteeNote');
-  const active = !!(G && G.trustee && G.trustee.active);
-  const show = !!(G && !REPLAY_ACTIVE && !SB && G.phase !== 'over' && G.phase !== 'shooting' && !isLanGame() && trusteeSeatIndex() >= 0 && !$('#welcome').classList.contains('show'));
+  const t = trusteeAt(0);
+  const active = !!(t && t.active);
+  const show = !!(G && !REPLAY_ACTIVE && !SB && G.phase !== 'over' && G.phase !== 'shooting' && !isLanGame() && !$('#welcome').classList.contains('show'));
   if (menu) menu.hidden = !show;
-  if (note) note.textContent = active ? '托管中 · ' + trusteeChoiceLabel(G.trustee.choice) : '选择 C++/LLM 代打';
+  if (note) note.textContent = active ? '托管中 · ' + trusteeChoiceLabel(t.choice) : '选择 C++/LLM 代打';
 }
 
-function setTrusteeChoice(choice) {
+function openSeatCard(seatIndex) {
+  if (!G || REPLAY_ACTIVE || SB) return;
+  if (isLanGame()) {
+    if (G.net && lanSeatOfClient(localNetId()) < 0) {
+      openRoomModal();
+      return;
+    }
+    openTrusteePicker(seatIndex);
+    return;
+  }
+  openTrusteePicker(seatIndex);
+}
+
+function setTrusteeChoice(choice, seatIndex = trusteeSeatIndex()) {
   if (!G || REPLAY_ACTIVE || SB) return false;
+  const idx = seatIndex === 0 || seatIndex === 1 ? seatIndex : -1;
+  if (idx < 0) { showToast('请选择要更换的座位', true); return false; }
+  if (isLanGame()) {
+    if (choice === 'human') {
+      if (!trusteeAt(idx) || !trusteeAt(idx).active) return true;
+      if (!lanMayCancelTrustee(localNetId(), idx)) { showToast('你不能取消这个托管', true); return false; }
+      lanRequestRoomAction({ type: 'trustee-cancel', seat: idx });
+      return true;
+    }
+    if (!lanMayTrustee(localNetId())) { showToast('当前规则不允许你托管', true); return false; }
+    if (G.phase === 'over') return false;
+    const res = lanRequestRoomAction({ type: 'trustee', seat: idx, choice, label: trusteeChoiceLabel(choice) });
+    if (G.net.role === 'host') {
+      // local host action is synchronous
+    }
+    return true;
+  }
   if (choice === 'human') {
-    if (G.trustee && G.trustee.active) stopTrustee();
+    const t = trusteeAt(idx);
+    if (t && t.active) return stopTrustee(idx);
+    if (isLanGame()) return false;
+    const old = G.seats[idx] || {};
+    if (!Array.isArray(G.trustees)) G.trustees = [null, null];
+    G.trustees[idx] = null;
+    G.seats[idx] = { ...old, type: 'human', thinkLevel: 'none' };
+    delete G.seats[idx].aiId;
+    G.seatNames = computeSeatNames(G.seats);
+    if (G.seatNames[idx]) G.players[idx].name = G.seatNames[idx];
+    G.players[idx].isAI = false;
+    G.opponent = seatsOpponent(G.seats);
+    G.lastShownTurn = null;
+    updateHUD();
+    showToast(idx === 0 ? '已切回自己打' : '已切回玩家');
     return true;
   }
   if (choice.startsWith('cpp:') && cppCoinLocked(choice.slice(4))) { showToast('该 C++ 模型需投币解锁', true); return false; }
-  if (isLanGame() || G.phase === 'over') return false;
-  const idx = trusteeSeatIndex();
-  if (idx < 0) { showToast('当前没有可托管的本地玩家', true); return false; }
-  const existing = G.trustee && G.trustee.active && G.trustee.seatIndex === idx ? G.trustee : null;
-  const base = existing ? existing.originalSeat : G.seats[idx];
-  if (!base || base.type !== 'human') { showToast('当前不是本地玩家席位，不能托管', true); return false; }
+  if (G.phase === 'over') return false;
+  if (isLanGame()) return false;
+  const existing = trusteeAt(idx);
+  const base = existing && existing.active ? existing.originalSeat : G.seats[idx];
+  if (!base) return false;
   const seat = trusteeSeatForChoice(choice, base);
   if (!seat) { showToast('这个模型不能用于当前模式', true); return false; }
   clearTimeout(aiTimer);
@@ -1692,52 +1739,55 @@ function setTrusteeChoice(choice) {
   G.aiPlan = null;
   G.aiRetry = 0;
   G.seats[idx] = seat;
-  G.trustee = { active: true, choice, seatIndex: idx, originalSeat: { ...base } };
+  if (!Array.isArray(G.trustees)) G.trustees = [null, null];
+  G.trustees[idx] = { active: true, choice, seatIndex: idx, owner: 'local', originalSeat: { ...base } };
   G.seatNames = computeSeatNames(G.seats);
   if (G.seatNames[idx]) G.players[idx].name = G.seatNames[idx];
   G.players[idx].isAI = true;
   G.opponent = seatsOpponent(G.seats);
   G.lastShownTurn = null;
   updateHUD();
-  showToast('已托管：' + trusteeChoiceLabel(choice));
+  showToast((idx === 0 ? '' : 'P2 ') + '已更换为 ' + trusteeChoiceLabel(choice));
   if (!paused && G.current === idx && G.phase !== 'over' && G.phase !== 'shooting') maybeAi();
   return true;
 }
 
-function stopTrustee() {
-  if (!G || !G.trustee || !G.trustee.active) return false;
-  const t = G.trustee;
+function stopTrustee(seatIndex = trusteeSeatIndex()) {
+  const t = trusteeAt(seatIndex);
+  if (!G || !t || !t.active) return false;
   clearTimeout(aiTimer);
   aiToken++;
   G.aiThinking = false;
   G.aiPlan = null;
   G.aiRetry = 0;
-  G.trustee = null;
-  G.seats[t.seatIndex] = { ...t.originalSeat };
+  G.trustees[seatIndex] = null;
+  G.seats[seatIndex] = { ...t.originalSeat };
   G.seatNames = computeSeatNames(G.seats);
-  if (G.seatNames[t.seatIndex]) G.players[t.seatIndex].name = G.seatNames[t.seatIndex];
-  G.players[t.seatIndex].isAI = false;
+  if (G.seatNames[seatIndex]) G.players[seatIndex].name = G.seatNames[seatIndex];
+  G.players[seatIndex].isAI = isAI(seatIndex);
   G.opponent = seatsOpponent(G.seats);
   G.lastShownTurn = null;
   updateHUD();
-  showToast('已取消托管，自己打');
+  showToast('已取消托管，恢复原座位');
   return true;
 }
 
-function openTrusteePicker() {
+function openTrusteePicker(seatIndex = trusteeSeatIndex()) {
   if (!G || REPLAY_ACTIVE || SB) return;
-  if (isLanGame()) { showToast('联网对局暂不支持托管', true); return; }
   if (G.phase === 'over' || G.phase === 'shooting') return;
-  if (trusteeSeatIndex() < 0) { showToast('当前没有可托管的本地玩家', true); return; }
+  if (isLanGame() && !lanMayTrustee(localNetId())) { showToast('当前规则不允许你托管', true); return; }
+  const idx = seatIndex === 0 || seatIndex === 1 ? seatIndex : -1;
+  if (idx < 0) return;
+  const t = trusteeAt(idx);
   clearTimeout(aiTimer);
   aiToken++;
   if (G.aiThinking) G.aiThinking = false;
   G.aiPlan = null;
   updateHUD();
   SEAT_PICKER_REPLAY = null;
-  SEAT_PICKER_TRUSTEE = { choice: G.trustee && G.trustee.active ? G.trustee.choice : 'human' };
+  SEAT_PICKER_TRUSTEE = { choice: t && t.active ? t.choice : 'human', seatIndex: idx, online: !!G.net };
   const title = $('#seatTypeTitle');
-  if (title) title.textContent = '选择托管模型';
+  if (title) title.textContent = idx === 0 ? '更换 P1 座位' : '更换 P2 座位';
   const cur = seatValueFromReplayChoice(SEAT_PICKER_TRUSTEE.choice);
   if (String(cur).startsWith('bot-')) {
     const vid = CPP_VENDOR_BY_BOT[String(cur).slice(4)];
@@ -1745,7 +1795,7 @@ function openTrusteePicker() {
   } else if (cur === 'local' || cur === 'custom') {
     SEAT_VENDOR_ACTIVE = 'builtin';
   }
-  renderSeatTypeList(0);
+  renderSeatTypeList(idx);
   const tabsEl = $('#seatTypeList .vendor-tabs');
   const activeTab = tabsEl && tabsEl.querySelector('.vendor-tab.active');
   if (tabsEl && activeTab) {
@@ -1756,6 +1806,7 @@ function openTrusteePicker() {
   const modal = $('#seatTypeModal');
   if (modal) modal.classList.add('show');
 }
+
 
 function enterPlayerSandbox() {
   if (PLAYER_SANDBOX) { cancelPlayerSandbox(); return; }
@@ -1863,13 +1914,12 @@ function updateHUD() {
   $('#modeTag').textContent = modeTag();
   $('#ruleTag').textContent = modeShortTag();
   const board = $('#scoreboard');
-  const trusteeSeat = trusteeSeatIndex();
   board.innerHTML = G.players.map((p, i) => {
     const active = G.current === i && G.phase !== 'over';
     const isAi = isAI(i);
     const isLocal = G.net ? i === G.net.localPlayer : i === 0;
-    const trusteeActive = !!(G.trustee && G.trustee.active && G.trustee.seatIndex === i);
-    const trusteeClickable = i === trusteeSeat && !REPLAY_ACTIVE && !SB && G.phase !== 'over' && G.phase !== 'shooting';
+    const trusteeActive = !!(trusteeAt(i) && trusteeAt(i).active);
+    const trusteeClickable = (!!G.net || !isLanGame()) && !REPLAY_ACTIVE && !SB && G.phase !== 'over' && G.phase !== 'shooting';
     let tag = '', chips = '', big = '', small = '';
     if (G.mode === '8ball') {
       if (p.group) tag = `<span class="ptag ${p.group}">${shortGroup(p.group)}</span>`;
@@ -1969,17 +2019,18 @@ function updateHUD() {
   if (fbBtn) fbBtn.hidden = !((G.ballInHand || G.freeBallDrag) && isHumanTurn() && G.phase !== 'shooting' && G.phase !== 'over');
   $('#hintBar').classList.toggle('hide', G.phase === 'shooting' || G.aiThinking || G.phase === 'over');
   if (G.net && G.net.pendingShot) $('#hintBar').textContent = '等待主机确认击球…';
+  else if (G.net && G.net.localPlayer < 0) $('#hintBar').textContent = '观战中 · 等待入座或等待击球';
   else if (G.net && G.current !== G.net.localPlayer) $('#hintBar').textContent = '等待对方击球…';
   else if (G.ballInHand && isHumanTurn()) $('#hintBar').textContent = '拖动白球到合法位置，然后瞄准击球';
   else if (G.freeBallDrag && isHumanTurn()) $('#hintBar').textContent = '自由球：点白球可继续拖动调整，点其他地方瞄准';
   else if (G.aiThinking) $('#hintBar').textContent = 'AI 正在计算走位…';
-  else if (G.trustee && G.trustee.active && G.current === G.trustee.seatIndex) $('#hintBar').textContent = '托管中 · ' + ((G.players[G.current] && G.players[G.current].name) || 'AI') + ' 代打';
+  else if (trusteeAt(G.current) && trusteeAt(G.current).active) $('#hintBar').textContent = '托管中 · ' + ((G.players[G.current] && G.players[G.current].name) || 'AI') + ' 代打';
   else $('#hintBar').textContent = '拖动桌面瞄准 · 右侧球杆下滑击球';
   if (G.phase !== 'over' && !REPLAY_ACTIVE && !$('#welcome').classList.contains('show') && G.lastShownTurn !== G.current) {
     G.lastShownTurn = G.current;
     const myTurn = G.net ? G.current === G.net.localPlayer : G.current === 0;
     const who = (G.players[G.current] && G.players[G.current].name) || '对手';
-    const trusteeTurn = !!(G.trustee && G.trustee.active && G.current === G.trustee.seatIndex);
+    const trusteeTurn = !!(trusteeAt(G.current) && trusteeAt(G.current).active);
     if (trusteeTurn) showBanner('托管回合', `${who} 代打`, '', 1100);
     else showBanner(myTurn ? '你的回合' : `${who} 的回合`, myTurn ? '请击球' : '等待对方击球', myTurn ? 'good' : '', 1100);
     updatePowerUI();
@@ -3519,13 +3570,15 @@ function validCuePosition(x, y, ignore) {
 
 function maybeAi() {
   if (SB || REPLAY_ACTIVE || !G || G.phase === 'over' || paused) return;
-  if (!isAI(G.current)) return;
+  const canAuto = isLanGame() ? lanClientMayAuto(G.current) : isAI(G.current);
+  if (!canAuto) return;
   if (G.phase !== 'aim' && G.phase !== 'ballInHand') return;
   clearTimeout(aiTimer);
   const token = ++aiToken;
   aiTimer = setTimeout(() => {
     if (!G || token !== aiToken || paused) return;
-    if (!isAI(G.current) || G.phase === 'over' || G.phase === 'shooting') return;
+    const canAutoNow = isLanGame() ? lanClientMayAuto(G.current) : isAI(G.current);
+    if (!canAutoNow || G.phase === 'over' || G.phase === 'shooting') return;
     aiTakeShot(token);
   }, 620);
 }
@@ -6970,6 +7023,10 @@ const LAN = {
   grabLocked: { 0: false, 1: false },
   hostSeat: 0,
   clientId: 'host',
+  room: null,
+  seatRule: 2,
+  pending: [],
+  shownPending: '',
   sandboxEnabled: true,
   sandboxPerTurn: 5,
   sandboxPerShot: 3,
@@ -7160,6 +7217,8 @@ function gameSnapshot() {
       group: p.group,
       score: p.score,
     })),
+    seats: G.seats ? G.seats.map((s) => ({ ...s })) : undefined,
+    trustees: Array.isArray(G.trustees) ? G.trustees.map((t) => t ? { ...t, originalSeat: t.originalSeat ? { ...t.originalSeat } : null } : null) : [null, null],
     current: G.current,
     phase: G.phase,
     winner: G.winner,
@@ -7178,6 +7237,8 @@ function gameSnapshot() {
     log: Array.isArray(G.log) ? G.log.slice(-40) : [],
   };
 }
+
+
 
 /* 把快照写回 G —— 回放时逐杆还原用 */
 function applyGameSnapshot(snap) {
@@ -8155,6 +8216,7 @@ function replayGameFromSnapshot(snap) {
     g.opponent = seatsOpponent(g.seats);
     g.players.forEach((p, i) => { p.isAI = !!g.seats[i] && (g.seats[i].type === 'local' || g.seats[i].type === 'ai' || g.seats[i].type === 'custom' || String(g.seats[i].type).startsWith('bot-')); });
   }
+  g.trustees = [null, null];
   g.current = snap.current === 1 ? 1 : 0;
   g.winner = snap.winner === undefined ? null : snap.winner;
   g.overReason = snap.overReason || '';
@@ -8517,7 +8579,7 @@ function liveGameFromReplaySnapshot(snap) {
   g.power = 0.1;
   g.lastFoul = '';
   g.replayOneShot = null;
-  g.trustee = null;
+  g.trustees = [null, null];
   g.pottedThisShot = [];
   g.firstContact = null;
   g.resolvePending = false;
@@ -9325,7 +9387,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '3.1.5';
+const APP_VERSION = '3.2.0';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -10864,7 +10926,7 @@ function renderSeatTypeList(index) {
   const oldTabs = list.querySelector('.vendor-tabs');
   if (oldTabs) SEAT_VENDOR_SCROLL = oldTabs.scrollLeft;
   const groups = seatPickerGroups(index);
-  if (SEAT_PICKER_TRUSTEE && groups[0] && groups[0].items && groups[0].items[0]) groups[0].items[0].name = '自己打（取消托管）';
+  if (SEAT_PICKER_TRUSTEE && groups[0] && groups[0].items && groups[0].items[0]) groups[0].items[0].name = trusteeAt(SEAT_PICKER_TRUSTEE.seatIndex) ? '自己打（取消托管）' : '本地玩家';
   list.innerHTML = groups[0] ? `<div class="seat-type-group"><div class="seat-type-head">${esc(groups[0].title)}</div>${groups[0].items.map((it) => seatPickerItemHtml(it, cur)).join('')}</div>` : '';
   list.innerHTML += cppVendorSectionHtml(cur);
   list.innerHTML += groups.slice(1).map((group) => `<div class="seat-type-group"><div class="seat-type-head">${esc(group.title)}</div>${group.items.map((it) => seatPickerItemHtml(it, cur)).join('')}</div>`).join('');
@@ -10897,7 +10959,7 @@ function renderSeatTypeList(index) {
         if (v === '__compile__' || v === '__more__') return;
         const choice = replayChoiceFromSeatValue(v);
         if (!choice) { showToast('该座位不能用于托管', true); return; }
-        if (!setTrusteeChoice(choice)) return;
+        if (!setTrusteeChoice(choice, SEAT_PICKER_TRUSTEE.seatIndex)) return;
         SEAT_PICKER_TRUSTEE = null;
         closeModal('seatTypeModal');
         return;
@@ -11738,9 +11800,9 @@ const _roomBadge = $('#roomBadge'); if (_roomBadge) _roomBadge.addEventListener(
   const _score = $('#scoreboard');
   if (_score) _score.addEventListener('click', (e) => {
     const card = e.target.closest('[data-trustee-seat]');
-    if (card) openTrusteePicker();
+    if (card) openSeatCard(Number(card.dataset.trusteeSeat));
   });
-  if ($('#menuTrustee')) $('#menuTrustee').addEventListener('click', openTrusteePicker);
+  if ($('#menuTrustee')) $('#menuTrustee').addEventListener('click', () => openTrusteePicker(0));
   $('#settingsHome').addEventListener('click', returnHome);
   $('#welcomeSettings').addEventListener('click', openSettings);
 
