@@ -7904,6 +7904,7 @@ function openReplay() {
 
 function closeReplay() {
   if (!REPLAY_ACTIVE) return;
+  if (BALL_EDIT.active) leaveBallEdit(false);
   replayStopAnim();
   REPLAY_STATE.playing = false;
   $('#replayModal').classList.remove('show');
@@ -7931,6 +7932,7 @@ function closeReplay() {
 
 function replayLoad(replay) {
   if (!REPLAY_STATE || !replay) return;
+  if (BALL_EDIT.active) leaveBallEdit(true);
   REPLAY_CONTINUE_CHOICE = 'human';
   REPLAY_STATE.replay = replay;
   REPLAY_STATE.segments = buildReplaySegments(replay, REPLAY_STATE.mode);
@@ -8006,8 +8008,8 @@ function replayShowFrame(frame) {
   const map = new Map((frame.balls || []).map((b) => [b[0], b]));
   for (const b of G.balls) {
     const f = map.get(b.id);
-    if (!f) { b.active = false; continue; }
-    b.active = true;
+    if (!f) { if (b.active) b.pocketed = true; b.active = false; b.vx = 0; b.vy = 0; continue; }
+    b.active = true; b.pocketed = false;
     b.x = f[1];
     b.y = f[2];
     b.vx = 0; b.vy = 0;
@@ -8368,11 +8370,183 @@ function restoreReplayOneShotSeat() {
   return true;
 }
 
+function normalizeReplayPosition(snap) {
+  if (!snap) return { ok: false, terminal: false, invalid: true, reason: '残局不合法', snap: null };
+  const out = replayClone(snap) || {};
+  const balls = out.balls || (out.balls = []);
+  for (const b of balls) {
+    if (!b.active) b.pocketed = true;
+    b.vx = 0; b.vy = 0;
+  }
+  const objectBalls = balls.filter((b) => b.id !== 0 && b.active);
+  const cue = balls.find((b) => b.id === 0);
+  const cueInactive = !cue || !cue.active;
+  const mode = out.mode || '8ball';
+  let terminal = false;
+  let invalid = false;
+  let reason = '';
+  if (mode === 'snooker') {
+    const sn = out.snooker || (out.snooker = { ballOn: 'red', redsLeft: 15, colorsPhase: false, lastColor: false, breakScore: 0, bestBreak: 0 });
+    const reds = objectBalls.filter((b) => b.type === 'red').length;
+    const colors = objectBalls.filter((b) => b.type === 'color');
+    if (!reds && !colors.length) {
+      invalid = true;
+      reason = '残局不合法';
+      sn.ballOn = null;
+      sn.colorsPhase = true;
+      sn.lastColor = false;
+    } else {
+      if (reds > 0) {
+        if (!(sn.ballOn === 'red' || (sn.ballOn === 'color' && colors.length))) sn.ballOn = 'red';
+        sn.colorsPhase = false;
+        sn.lastColor = false;
+      } else {
+        const hasColor = (v) => colors.some((b) => b.value === v);
+        if (sn.ballOn === null || sn.ballOn === undefined || sn.ballOn === 'red') {
+          const low = colors.reduce((a, b) => (a.value <= b.value ? a : b));
+          sn.ballOn = low.value;
+          sn.colorsPhase = true;
+          sn.lastColor = false;
+        } else if (sn.ballOn === 'color') {
+          sn.ballOn = 'last-color';
+          sn.colorsPhase = false;
+          sn.lastColor = true;
+        } else if (sn.ballOn === 'last-color') {
+          sn.colorsPhase = false;
+          sn.lastColor = true;
+        } else if (typeof sn.ballOn === 'number' && hasColor(sn.ballOn)) {
+          sn.colorsPhase = true;
+          sn.lastColor = false;
+        } else {
+          const low = colors.reduce((a, b) => (a.value <= b.value ? a : b));
+          sn.ballOn = low.value;
+          sn.colorsPhase = true;
+          sn.lastColor = false;
+        }
+      }
+      sn.redsLeft = reds;
+      sn.breakScore = 0;
+    }
+  } else {
+    if (!objectBalls.length) {
+      invalid = true;
+      reason = '残局不合法';
+    } else if (mode === '8ball') {
+      const eight = balls.find((b) => b.num === 8);
+      if (!eight || !eight.active) {
+        invalid = true;
+        reason = '残局不合法';
+      }
+    } else if (mode === '9ball' || mode === '10ball' || mode === '3ball' || mode === '6ball') {
+      const targetNum = mode === '10ball' ? 10 : mode === '6ball' ? 6 : mode === '3ball' ? 3 : 9;
+      const key = balls.find((b) => b.num === targetNum);
+      if (!key || !key.active) {
+        invalid = true;
+        reason = '残局不合法';
+      }
+    }
+  }
+  if (cueInactive || out.ballInHand) out.ballInHand = true;
+  if (invalid) return { ok: false, terminal: false, invalid: true, reason: '残局不合法', snap: out };
+  if (terminal) {
+    out.phase = 'over';
+    if (out.winner === null || out.winner === undefined) {
+      if (mode === 'snooker' && Array.isArray(out.players) && out.players.length === 2) {
+        const a = out.players[0].score || 0, b = out.players[1].score || 0;
+        out.winner = a === b ? -1 : (a > b ? 0 : 1);
+        out.overReason = out.winner === -1 ? '斯诺克平局' : '残局已结束';
+      } else {
+        out.overReason = reason;
+      }
+    }
+    return { ok: false, terminal: true, invalid: false, reason, snap: out };
+  }
+  if (out.phase === 'over' || (out.winner !== null && out.winner !== undefined)) {
+    return { ok: false, terminal: true, invalid: false, reason: '该帧对局已结束', snap: out };
+  }
+  out.phase = out.ballInHand ? 'ballInHand' : 'aim';
+  return { ok: true, terminal: false, invalid: false, reason: '', snap: out };
+}
+
+function ballEditName(b) {
+  if (!b) return '';
+  if (b.id === 0) return '白球';
+  if (b.type === 'red') return '红' + b.id;
+  if (b.type === 'color') {
+    return ({ yellow: '黄', green: '绿', brown: '棕', blue: '蓝', pink: '粉', black: '黑' })[b.colorName] || '彩';
+  }
+  return String(b.num || b.id);
+}
+
+function renderBallEditPalette() {
+  if (!G) return;
+  const host = $('#ballEditPalette');
+  if (host) {
+    host.innerHTML = G.balls.map((b) => `<button type="button" class="ball-edit-chip${b.active ? ' active' : ''}" data-ball-id="${b.id}" title="${b.active ? '点击移到袋里' : '点击放回台面'}">${esc(ballEditName(b))}</button>`).join('');
+  }
+  const count = $('#ballEditCount');
+  if (count) count.textContent = `${G.balls.filter((b) => b.active).length}/${G.balls.length} 球在台`;
+}
+
+function enterBallEdit() {
+  if (!REPLAY_STATE || !G || BALL_EDIT.active) return;
+  replayFreezeFrame();
+  BALL_EDIT.active = true;
+  BALL_EDIT.dragId = null;
+  BALL_EDIT.start = null;
+  BALL_EDIT.backup = replayClone(gameSnapshot());
+  paused = true;
+  document.body.classList.add('ball-edit-mode');
+  const bar = $('#ballEditBar');
+  if (bar) bar.hidden = false;
+  renderBallEditPalette();
+  updateHUD();
+}
+
+function leaveBallEdit(restore) {
+  if (!BALL_EDIT.active) return;
+  const backup = BALL_EDIT.backup;
+  BALL_EDIT.active = false;
+  BALL_EDIT.dragId = null;
+  BALL_EDIT.start = null;
+  BALL_EDIT.backup = null;
+  pointerActive = false;
+  document.body.classList.remove('ball-edit-mode');
+  const bar = $('#ballEditBar');
+  if (bar) bar.hidden = true;
+  if (restore && backup) replayShowSnapshot(backup);
+  updateHUD();
+}
+
+function toggleBallEditBall(id) {
+  if (!G || !BALL_EDIT.active) return;
+  const b = G.balls.find((x) => x.id === id);
+  if (!b) return;
+  if (b.active) {
+    b.active = false;
+    b.pocketed = true;
+    b.vx = 0; b.vy = 0;
+  } else {
+    b.active = true;
+    b.pocketed = false;
+    b.vx = 0; b.vy = 0;
+    const px = b.spotX != null ? b.spotX : (b.id === 0 ? TABLE.x + TABLE.w * 0.2 : TABLE.x + TABLE.w * 0.5);
+    const py = b.spotY != null ? b.spotY : TABLE.y + TABLE.h * 0.5;
+    const pos = findFreeSpot(px, py, G.R, b);
+    b.x = pos.x; b.y = pos.y;
+  }
+  renderBallEditPalette();
+  updateHUD();
+}
+
 function saveReplayEndgame() {
   if (!REPLAY_STATE) return;
   replayFreezeFrame();
-  const snap = replayCurrentFrameSnapshot();
-  if (!snap) { showToast('当前没有可保存的残局', true); return; }
+  const rawSnap = replayCurrentFrameSnapshot();
+  if (!rawSnap) { showToast('当前没有可保存的残局', true); return; }
+  const normalized = normalizeReplayPosition(rawSnap);
+  if (normalized.invalid) { showToast('残局不合法', true); return; }
+  const snap = normalized.snap || rawSnap;
   const replay = REPLAY_STATE.replay;
   const endgame = replayClone(replay) || {};
   Object.assign(endgame, {
@@ -8410,7 +8584,7 @@ function saveReplayEndgame() {
   archiveReplay(endgame);
   REPLAY_STATE.list = replayListAll();
   renderReplaySelect(REPLAY_STATE.replay);
-  showToast('已保存为单独残局');
+  showToast(normalized.terminal ? '已保存为单独残局（终局帧）' : '已保存为单独残局');
 }
 
 function startReplayContinuation() {
@@ -8429,12 +8603,17 @@ function startReplayContinuation() {
     showToast('外部 C++ 未载入', true); return;
   }
   replayFreezeFrame();
-  const snap = replayCurrentFrameSnapshot();
-  if (!snap) { showToast('当前没有可继续的回放帧', true); return; }
+  const rawSnap = replayCurrentFrameSnapshot();
+  if (!rawSnap) { showToast('当前没有可继续的回放帧', true); return; }
+  const normalized = normalizeReplayPosition(rawSnap);
+  if (normalized.invalid) { showToast('残局不合法', true); return; }
+  if (!normalized.ok) { showToast(normalized.reason || '这一帧不能继续开打', true); return; }
+  const snap = normalized.snap;
   if (snap.winner !== null && snap.winner !== undefined) { showToast('该位置对局已结束，不能继续开打', true); return; }
   const g = liveGameFromReplaySnapshot(snap);
   if (!g) { showToast('无法从回放建立对局', true); return; }
   const swapped = normalizeReplayTakeover(g, snap);
+  if (BALL_EDIT.active) leaveBallEdit(false);
   replayStopAnim();
   REPLAY_STATE.playing = false;
   $('#replayModal').classList.remove('show');
@@ -8805,6 +8984,13 @@ function bindReplay() {
     if (r) { REPLAY_STATE.playing = false; replayStopAnim(); replayLoad(r); }
   });
   $('#replayContinueModelPick').addEventListener('click', openReplayModelPicker);
+  $('#replayBallEdit').addEventListener('click', enterBallEdit);
+  $('#ballEditCancel').addEventListener('click', () => leaveBallEdit(true));
+  $('#ballEditDone').addEventListener('click', () => leaveBallEdit(false));
+  $('#ballEditPalette').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-ball-id]');
+    if (chip) toggleBallEditBall(Number(chip.dataset.ballId));
+  });
   $('#replayContinueGo').addEventListener('click', startReplayContinuation);
   $('#replaySaveEndgame').addEventListener('click', saveReplayEndgame);
   $('#replayGuide').addEventListener('click', () => {
@@ -8836,7 +9022,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '3.0.2';
+const APP_VERSION = '3.1.1';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -9617,6 +9803,26 @@ function setAimFromPoint(p) {
 
 function onPointerDown(ev) {
   if (ev.button !== undefined && ev.button !== 0) return;
+  if (BALL_EDIT.active) {
+    if (!G) return;
+    if ($('#welcome').classList.contains('show')) return;
+    if ($$('.overlay.show').some((el) => el.id !== 'welcome' && el.id !== 'gameSelect')) return;
+    ev.preventDefault();
+    const p = canvasPoint(ev);
+    let best = null, bestD = Infinity;
+    for (const b of G.balls) {
+      if (!b.active) continue;
+      const d = Math.hypot(p.x - b.x, p.y - b.y);
+      if (d < bestD) { bestD = d; best = b; }
+    }
+    if (!best || bestD > G.R * 2.6) return;
+    pointerActive = true;
+    pointerId = ev.pointerId;
+    try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    BALL_EDIT.dragId = best.id;
+    BALL_EDIT.start = { x: best.x, y: best.y };
+    return;
+  }
   if (!G || paused || appSuspended || G.phase === 'over' || G.phase === 'shooting' || G.aiThinking) return;
   if (!isHumanTurn()) return;
   if (anyModalOpen() || $('#welcome').classList.contains('show')) return;
@@ -9643,7 +9849,18 @@ function onPointerDown(ev) {
 }
 
 function onPointerMove(ev) {
-  if (!pointerActive || !G) return;
+  if (!G) return;
+  if (BALL_EDIT.active && BALL_EDIT.dragId != null) {
+    const b = G.balls.find((x) => x.id === BALL_EDIT.dragId);
+    if (!b) return;
+    const p = canvasPoint(ev);
+    const R = G.R;
+    b.x = clamp(p.x, TABLE.x + R + 1, TABLE.x + TABLE.w - R - 1);
+    b.y = clamp(p.y, TABLE.y + R + 1, TABLE.y + TABLE.h - R - 1);
+    b.vx = 0; b.vy = 0;
+    return;
+  }
+  if (!pointerActive) return;
   if (G.draggingCue) {
     moveCueTo(canvasPoint(ev));
   } else if (G.phase === 'aim' && isHumanTurn() && !G.ballInHand) {
@@ -9652,6 +9869,21 @@ function onPointerMove(ev) {
 }
 
 function onPointerUp(ev) {
+  if (BALL_EDIT.active) {
+    if (G && BALL_EDIT.dragId != null) {
+      const b = G.balls.find((x) => x.id === BALL_EDIT.dragId);
+      if (b && BALL_EDIT.start && !validCuePosition(b.x, b.y, b)) {
+        b.x = BALL_EDIT.start.x; b.y = BALL_EDIT.start.y;
+        showToast('这个位置会压球或贴袋，换个位置', true);
+      }
+    }
+    BALL_EDIT.dragId = null;
+    BALL_EDIT.start = null;
+    pointerActive = false;
+    try { canvas.releasePointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    updateHUD();
+    return;
+  }
   if (!pointerActive || !G) return;
   pointerActive = false;
   try { canvas.releasePointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
@@ -9931,6 +10163,7 @@ let SEAT_TYPE_PICK_INDEX = 0;
 let SEAT_VENDOR_ACTIVE = 'deepseek';
 let SEAT_PICKER_REPLAY = null;
 let REPLAY_CONTINUE_CHOICE = 'human';
+let BALL_EDIT = { active: false, dragId: null, start: null, backup: null };
 let SEAT_VENDOR_SCROLL = 0;
 
 function updateSeatTypeButton(index) {
@@ -10645,6 +10878,12 @@ function bindEvents() {
   canvas.addEventListener('pointermove', onPointerMove, { passive: false });
   canvas.addEventListener('pointerup', onPointerUp, { passive: false });
   canvas.addEventListener('pointercancel', (ev) => {
+    if (G && BALL_EDIT.dragId != null && BALL_EDIT.start) {
+      const b = G.balls.find((x) => x.id === BALL_EDIT.dragId);
+      if (b) { b.x = BALL_EDIT.start.x; b.y = BALL_EDIT.start.y; }
+    }
+    BALL_EDIT.dragId = null;
+    BALL_EDIT.start = null;
     if (G && G.draggingCue) {
       G.draggingCue = false;
       const lv = G.lastValidCue;
