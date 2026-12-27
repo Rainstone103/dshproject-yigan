@@ -7693,6 +7693,46 @@ function loadReplayArchives() {
   updateReplayUI();
 }
 
+function openClearReplayCacheConfirm() {
+  if (!REPLAY_ACTIVE && !REPLAYS.length && !(RECORDER && RECORDER.shots.length)) {
+    showToast('没有可清理的回放缓存');
+    return;
+  }
+  openModal('clearReplayModal');
+}
+
+function clearReplayCache() {
+  let ok = true;
+  try {
+    if (window.Android && typeof window.Android.clearReplayArchives === 'function') {
+      const res = window.Android.clearReplayArchives();
+      if (res && String(res).startsWith('ERR')) ok = false;
+    } else if (window.Android && typeof window.Android.listReplayArchives === 'function') {
+      const arr = JSON.parse(window.Android.listReplayArchives() || '[]');
+      for (const item of arr) {
+        if (item && item.name && typeof window.Android.deleteReplayArchive === 'function') {
+          const res = window.Android.deleteReplayArchive(item.name);
+          if (res && String(res).startsWith('ERR')) ok = false;
+        }
+      }
+    }
+  } catch (e) { ok = false; }
+  try { localStorage.removeItem('yigan_replay_archives_v1'); } catch (e) { /* ignore */ }
+  REPLAYS.length = 0;
+  if (RECORDER && RECORDER.finalized) RECORDER = null;
+  REPLAY_ARCHIVE_DIR = '';
+  updateReplayUI();
+  showToast(ok ? '回放缓存已清理' : '回放缓存已清理，部分文件删除失败', !ok);
+}
+
+function confirmClearReplayCache() {
+  const wasReplay = REPLAY_ACTIVE;
+  closeModal('clearReplayModal');
+  clearReplayCache();
+  if (wasReplay) closeReplay();
+  else updateReplayUI();
+}
+
 function updateReplayUI() {
   const btn = $('#menuReplay');
   if (!btn) return;
@@ -9185,6 +9225,8 @@ function bindReplay() {
     const chip = e.target.closest('[data-ball-id]');
     if (chip) toggleBallEditBall(Number(chip.dataset.ballId));
   });
+  $('#replayClearCache').addEventListener('click', openClearReplayCacheConfirm);
+  $('#clearReplayConfirm').addEventListener('click', confirmClearReplayCache);
   $('#replayContinueGo').addEventListener('click', () => startReplayContinuation('one'));
   $('#replayContinueRun').addEventListener('click', () => startReplayContinuation('continue'));
   $('#replaySaveEndgame').addEventListener('click', saveReplayEndgame);
@@ -9217,7 +9259,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '3.1.4';
+const APP_VERSION = '3.1.5';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
