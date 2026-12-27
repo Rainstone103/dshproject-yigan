@@ -980,6 +980,46 @@ function notifyNewbie() {
   } catch (e) { /* ignore */ }
 }
 
+/* 更多游戏：跳转到「花雨桐的toys合集」Toy 首页（hub-toy）。
+   站内跳转必须走 toy.navigate；没有 SDK 时在普通网页里直接访问。 */
+var MORE_GAMES_SLUG = 'hub-toy';
+function openMoreGames() {
+  try {
+    if (window.toy && typeof window.toy.navigate === 'function') {
+      var p = window.toy.navigate({ type: 'toy', id: MORE_GAMES_SLUG });
+      if (p && typeof p.catch === 'function') {
+        p.catch(function (e) {
+          console.warn('[ToyUI] navigate hub-toy 失败:', e && e.message);
+          if (window.ToyBridge && window.ToyBridge.inContainer) toast('无法跳转，请在 B站 App 内打开后重试');
+        });
+      }
+      return;
+    }
+  } catch (e) { console.warn('[ToyUI] navigate hub-toy 异常:', e && e.message); }
+  if (window.ToyBridge && window.ToyBridge.inContainer) { toast('请在 B站 App 内打开后点击「更多游戏」'); return; }
+  try { location.href = 'https://www.bilibili.com/toy/' + MORE_GAMES_SLUG + '/index.html'; } catch (e) {}
+}
+function addMoreGamesButton() {
+  var foot = document.querySelector('#gameSelect .game-select-foot');
+  if (foot && !foot.querySelector('.toy-more-games')) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.id = 'gameSelectMoreGames'; b.className = 'ghost toy-more-games';
+    b.textContent = T('更多游戏');
+    b.addEventListener('click', openMoreGames);
+    foot.appendChild(b);
+  }
+  var actions = document.querySelector('#welcome .welcome-actions');
+  if (actions && !actions.querySelector('.toy-more-games')) {
+    var w = document.createElement('button');
+    w.type = 'button'; w.id = 'welcomeMoreGames'; w.className = 'ghost toy-more-games';
+    w.textContent = T('更多游戏');
+    w.addEventListener('click', openMoreGames);
+    var homeBtn = document.getElementById('welcomeHome');
+    if (homeBtn && homeBtn.parentNode === actions) actions.insertBefore(w, homeBtn);
+    else actions.appendChild(w);
+  }
+}
+
 function boot() {
     lockFreeInputs();
     gateMultiplayer();
@@ -994,9 +1034,10 @@ function boot() {
     gateGiftButton();
     gateOwnerButton();
     gateMarbles();
+    addMoreGamesButton();
 
     var versionBtn = document.getElementById('versionTap');
-    if (versionBtn) versionBtn.textContent = 'v' + (window.TOY_VERSION || '3.1.5.124');
+    if (versionBtn) versionBtn.textContent = 'v' + (window.TOY_VERSION || '3.1.5.125');
 
     // 奖励状态变化：更新礼包按钮红点 + 重算打弹子入口封条
     // （不自动弹面板 —— 开屏不引导赞助）
@@ -1019,7 +1060,7 @@ function boot() {
       if (document.getElementById('welcomeOwner') || tries > 20) clearInterval(timer);
     }, 300);
 
-    addVersionBadge(window.TOY_VERSION || '3.1.5.124');
+    addVersionBadge(window.TOY_VERSION || '3.1.5.125');
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

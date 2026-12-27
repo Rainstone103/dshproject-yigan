@@ -1883,3 +1883,6 @@ html [hidden] {
 *::-webkit-scrollbar-thumb:hover { background: rgba(227,193,115,.5); }
 *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 *::-webkit-scrollbar-corner { background: transparent; }
+
+.game-select-foot{gap:8px;flex-wrap:wrap}
+.toy-more-games{color:var(--gold);border-color:rgba(227,193,115,.32)}
