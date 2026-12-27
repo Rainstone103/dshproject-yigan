@@ -139,7 +139,7 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 - 新手体验（Toy 自实现）：首次进入起 1 小时内开放桌球系统除内置 C++ 模型外的全部功能 —— 玩家沙箱、白球完整延长线、超长辅助线（更长/对标）、`$shell` 与回放、挥杆力度 ×1.5、充电档配额与充电专属权益；1 小时后自动恢复真实三连/充电状态
 - Toy 端 C++ 模型投币门禁：`gpt-astra`（GPT6.3）、`gpt62sol`（GPT6.2）、`qwen4`（Qwen4 Max）的选用权限为投币解锁；`qwen4-35b`（Qwen4 35B-a3b）不在此列；新手体验不覆盖内置模型
 - 辅助线模式与上述投币门禁已接入 Toy 奖励/配额系统
-- 同步 APK v3.1.5：许可证改为 MITNC-1.1（本 Toy 分支仍沿用本仓库 MITNC-1.0 说明）
+- 同步 APK v3.1.5：许可证改为 MITNC-1.1；本 Toy 分支同步切换（LICENSE 与上游一致，随发布包附带）
 - 同步 APK v3.1.5：回放顶栏新增「清理缓存」；清空回放/残局缓存，不中断当前录制
 - 同步 APK v3.1.4：托管入口改为点击自己的记分板卡片（显示「托管」「托管中」），不再占用顶栏
 - 同步 APK v3.1.3：残局校验检测台面球是否已进入袋口捕获范围（如黑八停在袋口内按已进袋处理，提示「残局不合法」）
@@ -151,7 +151,7 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 - Toy 托管/回放中的 C++ 选择同样走投币门禁（GPT6.3、GPT6.2、Qwen4 Max 仍封条）；LLM 外部接口仍整组封锁；官方模型仍可选择
 - Toy 竖屏回放：3.1.5 新工具条固定一行高度横向滚动，清理缓存按钮放入右侧竖排栏，球台尺寸保持稳定
 - Toy 首页（游戏选择页）与一杆清台大厅新增「更多游戏」按钮，点击通过 toy.navigate 跳转到「花雨桐的toys合集」Toy 首页（hub-toy）
-- `APP_VERSION` → `3.1.5`；Toy 渠道版 `TOY_VERSION` → `3.1.5.125`（累计修改次数）
+- `APP_VERSION` → `3.1.5`；Toy 渠道版 `TOY_VERSION` → `3.1.5.126`（累计修改次数）
 
 ## 模型分类（2.15 引入）
 
@@ -210,22 +210,22 @@ Toy 版有几处是平台硬约束，移植时踩过的坑：
 
 ## 许可证
 
-### MITNC-1.0（MIT + NO CLAUDE）
+### MITNC-1.1（MIT + No Capture）
 
-本分支的 `toy/` 目录以 **MITNC-1.0** 授权，完整条款见 [LICENSE](LICENSE)，SPDX 标识为 `LicenseRef-MITNC-1.0`。
+本分支（含 `toy/`）与上游 3.1.5 同步采用 **MIT + No Capture License（MITNC-1.1）**，完整条款见 [LICENSE](LICENSE)，SPDX 标识为 `LicenseRef-MITNC-1.1`；发布包内一并附带 `LICENSE`。这是 **source-available（源可用）** 许可，不是 OSI 认可的开源许可。
 
-- **允许**：任何人（排除方除外）免费使用、复制、修改、合并、发布、分发、再授权及商用；只需保留版权声明、许可文本和 NO CLAUDE 排除条款。
-- **限制**：**Anthropic, PBC 及其关联方**（包括 Claude / Claude Code 等产品）不获得任何版权或专利授权，不得访问、复制、抓取、训练、评测、蒸馏、分发或以其他方式使用该作品；被许可人也不得向排除方再授权或提供该作品。
-- **违约与恢复**：违反排除条款会自动终止违约方的授权；非故意违约在收到书面通知后 30 日内补救可恢复。条款不可执行部分不影响其余条款效力。
-- **免责**：按「现状」提供，不作任何明示或暗示担保。
+- **允许**：任何非 Excluded Party 可免费使用、复制、修改、合并、发布、分发、再授权及商用；须保留版权声明、完整许可文本（含第 1、2 节）、SPDX 标识与署名信息。Covered Artifact（作品、其重要部分/直接修改，以及包含或衍生自它的数据集、合成训练语料、基准、微调权重等）继续受本许可约束。
+- **限制（No Capture）**：若某实体（含其控制集团）在公开的第三方作品上训练/后训练/委托训练通用或基础 AI 模型，且该模型、模型家族或后续版本存在以下行为，则属于 **Excluded Party**：① 以政策、分类器或能力上限阻止或实质削弱合法的科研、软件、防御安全或 AI/ML 研究，同时对内部或特权模型不设限制；② 将通用前沿模型或能力档位仅提供给邀请制、受审查、政府选定或专属合作伙伴群体，而不以可实际获得、非歧视性的公开条款向公众提供同等能力。Excluded Party 不获得版权、专利、数据库或其他授权；其抓取、训练、后训练、蒸馏、评测、合成数据生成、分发和使用均被禁止；合规许可方也不得向其再授权或提供 Covered Artifact。
+- **安全港**：公开释放无限制权重、仅针对违法内容或武器的窄口径防护、法律强制要求、最长 90 天的一次性非商用预发布测试、纯内部模型/非商用学术评审检查点/单一客户垂直模型/窄防御项目，以及公开条款下的定价、配额或客观产能排队等，不触发排除。
+- **第三方 AI 服务**：合规的独立许可方为自身非排除目的可将 Covered Artifact 发送给第三方 AI 服务，但该服务只能做临时会话级推理、瞬态提示缓存和法定安全/滥用日志，不得超范围留存或用于其他排除用途。
+- **状态变化与终止**：实体成为 Excluded Party 时其权利立即终止；连续 30 天公开可验证地纠正全部触发行为后可恢复（不追溯此前合规副本的侵权）。违反第 1 或第 2 节即终止授权；非故意违约在书面通知后 30 天内补救可恢复。条款不可执行部分不影响其余条款效力。
+- **免责**：按「现状」提供，不作任何明示或暗示担保；作者不对任何索赔或损害承担责任。
 
-> 注：MITNC-1.0 是 **source-available**（源可用）许可，不是 OSI 认可的开源许可（OSI 开源定义禁止针对特定组织施加限制）。公开托管本仓库本身不构成违约。
-
-上游目录（`algo/`、`android/`、`tools/`、`web/`）沿用其原有授权。
+> 注：MITNC-1.1 是 **source-available** 许可，公开托管本仓库本身不构成违约。它是针对「No Capture」行为的限制，与旧版 MITNC-1.0 的 NO CLAUDE 条款不同。
 
 ### 第三方素材（MIT License）
 
-`toy/avatars/` 中以下头像裁切、参考自 [chen-006/meow-ai-arena](https://github.com/chen-006/meow-ai-arena)（MIT License），**按对方仓库的 MIT 协议执行，不受 MITNC-1.0 的 NO CLAUDE 条款约束**：
+`toy/avatars/` 中以下头像裁切、参考自 [chen-006/meow-ai-arena](https://github.com/chen-006/meow-ai-arena)（MIT License），**按对方仓库的 MIT 协议执行，不受 MITNC-1.1 的 Excluded Party / No Capture 条款约束**：
 
 | 本仓库文件 | 来源 |
 |---|---|
@@ -236,6 +236,6 @@ Toy 版有几处是平台硬约束，移植时踩过的坑：
 | `qwen.webp`（Qwen3 系列） | `art/v2/portraits_small/Qwen_小.png`（裁切） |
 | `qwen-large.webp`（Qwen4） | `art/v2/expressions/Qwen/头像.png` |
 
-再分发上述图片时，须保留 MIT 版权声明与许可文本：[THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt](THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt)。完整署名与其余素材来源见 [CREDITS.md](CREDITS.md)。
+发布包内附带 `LICENSE`（MITNC-1.1）。再分发上述图片时，须保留 MIT 版权声明与许可文本：[THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt](THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt)。完整署名与其余素材来源见 [CREDITS.md](CREDITS.md)。
 
 > Toy 页面内不嵌入外部链接（静态检查限制），因此署名写在仓库文档中；发布包内一并附带 `CREDITS.md` 与 `THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt`，头像均为转换后的 WebP，仍按上述 MIT 协议使用。

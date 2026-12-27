@@ -1,6 +1,6 @@
 > **分支说明**：当前分支 `Btoy-version(Channel_Version)` 是 **B站 Toy 渠道版**，把本项目移植到 Bilibili Toy 平台。
 > Android 主线请看 [`main`](../../tree/main) 分支；渠道版说明见 [README-toy.md](README-toy.md)。
-> 渠道版代码位于 `toy/` 目录，以 **MITNC-1.0** 授权（见 [LICENSE](LICENSE)）。
+> 渠道版代码位于 `toy/` 目录；本分支与上游 3.1.5 同步采用 **MITNC-1.1**（见 [LICENSE](LICENSE)）。
 
 ---
 
@@ -164,4 +164,4 @@ adb install -r -d <新版本.apk>
 
 部分头像裁切、参考自 [chen-006/meow-ai-arena](https://github.com/chen-006/meow-ai-arena)（MIT License），按该仓库 MIT 协议执行；明细见 [CREDITS.md](CREDITS.md)，许可文本见 [THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt](THIRD_PARTY_LICENSES/meow-ai-arena-MIT.txt)。
 
-本仓库 `toy/` 目录另以 **MITNC-1.0（MIT + NO CLAUDE）** 授权，说明见 [README-toy.md](README-toy.md#许可证) 与 [LICENSE](LICENSE)。
+本仓库（含 `toy/`）与上游 3.1.5 同步采用 **MITNC-1.1（MIT + No Capture）** 授权，说明见 [README-toy.md](README-toy.md#许可证) 与 [LICENSE](LICENSE)。
