@@ -1163,6 +1163,22 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String clearReplayArchives() {
+            try {
+                File dir = replayDir();
+                File[] files = dir.listFiles();
+                if (files != null) {
+                    for (File f : files) {
+                        if (f.isFile()) f.delete();
+                    }
+                }
+                return "OK";
+            } catch (Exception e) {
+                return "ERR:" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
         public String replayArchiveDir() {
             return replayDir().getAbsolutePath();
         }
