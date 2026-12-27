@@ -1787,9 +1787,12 @@ html [hidden] {
    C++ 模型选择：2.15 引入的厂商分类横向标签
    ============================================================ */
 .cpp-vendor-group{margin-top:2px}
-.vendor-tabs{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:4px 16px 10px;white-space:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
-.vendor-tabs::-webkit-scrollbar{height:4px}
-.vendor-tabs::-webkit-scrollbar-thumb{background:rgba(227,193,115,.35);border-radius:2px}
+.vendor-tabs{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:4px 16px 10px;white-space:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:rgba(227,193,115,.32) transparent}
+.vendor-tabs::-webkit-scrollbar{height:6px;background:transparent}
+.vendor-tabs::-webkit-scrollbar-track{background:transparent}
+.vendor-tabs::-webkit-scrollbar-thumb{background:rgba(227,193,115,.28);border-radius:999px}
+.vendor-tabs::-webkit-scrollbar-thumb:hover{background:rgba(227,193,115,.5)}
+.vendor-tabs::-webkit-scrollbar-button{display:none;width:0;height:0}
 .vendor-tab{flex:0 0 auto;min-width:74px;display:flex;flex-direction:column;align-items:center;gap:3px;border:0;border-radius:14px;background:transparent;color:var(--md-on-surface-variant);padding:5px 4px;text-align:center}
 .vendor-tab:active{background:var(--md-surface-2)}
 .vendor-tab.active{background:rgba(227,193,115,.1);color:var(--md-primary)}
@@ -1799,3 +1802,15 @@ html [hidden] {
 .vendor-sub{font-size:8px;opacity:.62;line-height:1.1;max-width:82px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vendor-models{display:flex;flex-direction:column;gap:2px;padding:0 8px}
 .seat-type-item>span:not(.seat-avatar){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ============================================================
+   Material Design overlay 滚动条
+   轨道透明、滑块细圆角、无箭头按钮；覆盖所有弹窗与列表。
+   ============================================================ */
+* { scrollbar-width: thin; scrollbar-color: rgba(227,193,115,.32) transparent; }
+*::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(227,193,115,.28); border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(227,193,115,.5); }
+*::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+*::-webkit-scrollbar-corner { background: transparent; }
