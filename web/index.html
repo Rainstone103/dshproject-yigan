@@ -305,7 +305,7 @@
         <h3>关于</h3>
         <div class="about-row">
           <span>一杆清台</span>
-          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v3.1.4</button>
+          <button type="button" id="versionTap" title="连续点击 7 次开启开发者模式">v3.1.5</button>
           <span id="devState">开发者模式未开启</span>
         </div>
         <button type="button" id="devOpenTerm" class="ghost dev-open" hidden>打开 $shell</button>
@@ -541,6 +541,17 @@
   </div>
 </div>
 
+<div class="overlay" id="clearReplayModal">
+  <div class="modal small">
+    <div class="modal-head"><div><div class="eyebrow">CACHE</div><h2>清理回放缓存</h2></div><button class="x" data-close="clearReplayModal">✕</button></div>
+    <p class="fineprint">将删除所有已保存的回放和残局缓存文件，清空回放列表。当前正在进行、尚未结束的对局录制不会中断。</p>
+    <div class="modal-actions">
+      <button class="ghost" data-close="clearReplayModal">取消</button>
+      <button class="primary" id="clearReplayConfirm">确认清理</button>
+    </div>
+  </div>
+</div>
+
 <!-- 回放 -->
 <div class="replay-overlay" id="replayModal">
   <div class="replay-top">
@@ -554,6 +565,7 @@
       <button data-rmode="thinking">对局+沙箱</button>
     </div>
     <button id="replayGuide" class="active" title="显示击球辅助线">辅助线</button>
+    <button id="replayClearCache" class="replay-action" title="清理已保存的回放和残局缓存">清理缓存</button>
     <button id="replayExport">导出 JSON</button>
     <button class="x replay-x" id="replayClose">✕</button>
   </div>
