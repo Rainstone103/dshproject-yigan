@@ -360,7 +360,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '2.15.13.121';
+const TOY_VERSION = '2.15.13.122';
 const BASE_APK_VERSION = '2.15.13';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -9894,13 +9894,12 @@ function cppVendorSectionHtml(cur) {
     ];
     if (S.customAlgoLoaded) list.push({ value: 'custom', name: '外部 C++ .so', sub: S.customAlgoName || '已载入' });
     list.push({ value: '__more__', name: '敬请期待更多内置算法', sub: '', disabled: true });
-    /* 编译 C++ .so 在 Toy 容器里不可用：需要原生动态库加载，
-       网页沙箱没有这个能力，拉红条说明而不是简单置灰。 */
+    /* 编译 C++ .so 在 Toy 容器里不可用：既不能加载原生动态库，
+       也不能上传外部文件；引导玩家向作者投稿模型 / 算法。 */
     list.push({
-      value: '__compile__', name: '编译 C++ >>>', sub: '载入 .so',
+      value: '__compile__', name: '编译 C++ >>>', sub: '外部文件',
       sealed: 'red',
-      sealTip: '网页版无法加载 .so',
-      sealHint: '需要安装安卓 App 版',
+      sealTip: '无法上传外部文件，请向作者投稿',
     });
     items = list.map((it) => seatPickerItemHtml(it, cur)).join('');
   } else {
