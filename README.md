@@ -2,7 +2,7 @@
 
 一个基于 Android WebView + HTML5 Canvas 的 2D 物理游戏合集。  
 应用包名：`com.dsh.billiards`  
-当前版本：**3.2.0**（versionCode 212）  
+当前版本：**3.2.1**（versionCode 213）  
 Android：minSdk 24 / targetSdk 34
 
 ## 游戏
@@ -107,7 +107,7 @@ tools/
 产物：
 
 ```text
-dist/一杆清台-v3.2.0.apk
+dist/一杆清台-v3.2.1.apk
 ```
 
 脚本默认使用：
@@ -175,6 +175,8 @@ adb install -r -d <新版本.apk>
 - C++ 座位选择按厂商横向滚动分组；厂商条保留滚动位置。最左「内置」页包含「自定义 cpp/so/wasm」「内置算法」以及导入 cpp / wasm / .so 三个入口。混元与 Workbuddy 归在 workbuddy 同一组。
 
 - Qwen-C++ 1.0 已从可选 C++ 模型中撤下。
+
+- 新增 GLM5.3 Flash、Kimi K2.7 Code、MiMo V2.6 Pro high、DeepSeek V4.1 Flash 1017 xhigh 四个 C++ 模型，来源为上游 `AI-cpp-beating2.7` 分支 12-28 交卷。
 
 - 导入 cpp 时会提示下载 C++ 编译器：CppPlaygroundSelfHosted（Clang 23.1.1，支持 C++17 / C++23 / C++26），预估 47MB；提供 GitHub、镜像站和暂不下载。清华镜像暂未收录，镜像按钮使用 ghproxy。
 
@@ -244,6 +246,8 @@ adb install -r -d <新版本.apk>
 - 3.1.4 托管入口改为直接点击自己的记分板：卡片上显示「托管」/「托管中」，点击后可选择 C++/LLM 或选「自己打」取消；不再占用顶栏。
 
 - 3.1.5 回放顶栏新增「清理缓存」：确认后删除已保存的回放/残局缓存文件和回放列表；当前未结束的对局录制不中断。
+
+- 3.2.1 新增 4 个上游 C++ 模型：GLM5.3 Flash、Kimi K2.7 Code、MiMo V2.6 Pro high、DeepSeek V4.1 Flash 1017 xhigh。
 
 - 3.2.0 联机协议 3.2：
   - 点击座位可更换 C++/LLM/托管；本地两人座位都可点。
