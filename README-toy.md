@@ -105,7 +105,7 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 
 ## 上游同步
 
-本分支基于上游 **v2.7.0**，已同步到 **v3.2.0**：
+本分支基于上游 **v2.7.0**，已同步到 **v3.2.1**：
 
 - C++ 算法：`WASM_BOTS` 扩到 10 个（新增 GLM-C++ 5.4 low、GPT-6.3 Astra-C++ 2.7 low；DeepSeek 分 high / low）
 - 座位：切换玩法保留座位设置；选择器选中后立即写回 `S.seats`
@@ -182,7 +182,8 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 - 修复斯诺克回放与保存残局时彩球不显示：`gameSnapshot()` 补齐 `colorName / value / spotX / spotY` 以及顶层 `mode / R / physics`，彩球颜色与斯诺克目标球判定恢复正常
 - 横屏矮视口隐藏不支持的回放导出按钮，避免封条遮住「清理缓存」
 - 修复斯诺克记分板托管标记：只有 P1（自己）平时显示「托管」入口，托管中的座位显示「托管中」，P2 不再常驻误导性的「托管」标签；斯诺克去掉重复的「你 / AI」标签，人类玩家无头像时显示 P1 / P2 避免与名字重复
-- `APP_VERSION` → `3.2.0`；Toy 渠道版 `TOY_VERSION` → `3.2.0.138`（累计修改次数）
+- 同步 APK v3.2.1：新增 4 个上游 `AI-cpp-beating2.7` 分支 12-28 交卷 C++ 模型（GLM5.3 Flash、Kimi K2.7 Code、MiMo V2.6 Pro high、DeepSeek V4.1 Flash 1017 xhigh），含头像映射、厂商分类、原生自由球与分档；排行榜基础胜率同步
+- `APP_VERSION` → `3.2.1`；Toy 渠道版 `TOY_VERSION` → `3.2.1.139`（累计修改次数）
 
 ## 模型分类（2.15 引入）
 

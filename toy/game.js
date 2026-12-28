@@ -271,20 +271,20 @@ return '';
 function avatarForSeat(seat) {
 if (!seat) return '';
 if (seat.type === 'local') return 'avatars/local.webp';
-if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low' || seat.type === 'bot-deepseek-v4pro') return 'avatars/deepseek.webp';
+if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low' || seat.type === 'bot-deepseek-v4pro' || seat.type === 'bot-deepseek-v4.1-flash-1017-xhigh') return 'avatars/deepseek.webp';
 if (seat.type === 'bot-qwen') return 'avatars/qwen.webp';
 if (seat.type === 'bot-ernie55') return 'avatars/ernie.webp';
 if (seat.type === 'bot-hy4' || seat.type === 'bot-hy41') return 'avatars/hunyuan.webp';
 if (seat.type === 'bot-muse13') return 'avatars/muse.webp';
 if (seat.type === 'bot-minimax' || seat.type === 'bot-minimax27') return 'avatars/minimax.webp';
 if (seat.type === 'bot-doubao') return 'avatars/doubao.webp';
-if (seat.type === 'bot-mimo') return 'avatars/mimo.webp';
+if (seat.type === 'bot-mimo' || seat.type === 'bot-mimo-v2.6-pro-high') return 'avatars/mimo.webp';
 if (seat.type === 'bot-step5') return 'avatars/stepfun.webp';
-if (seat.type === 'bot-glm') return 'avatars/glm.webp';
+if (seat.type === 'bot-glm' || seat.type === 'bot-glm53flash') return 'avatars/glm.webp';
 if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new' || seat.type === 'bot-gpt6-luna') return 'avatars/gpt.webp';
 if (seat.type === 'bot-gemini4' || seat.type === 'bot-gemini4-helium' || seat.type === 'bot-gemini4-neon') return 'avatars/gemini.webp';
 if (seat.type === 'bot-gpt62sol') return 'avatars/gpt.webp';
-if (seat.type === 'bot-kimi' || seat.type === 'bot-kimi-k2.5') return 'avatars/kimi.webp';
+if (seat.type === 'bot-kimi' || seat.type === 'bot-kimi-k2.5' || seat.type === 'bot-kimi-k2.7-code') return 'avatars/kimi.webp';
 if (seat.type === 'bot-qwen4' || seat.type === 'bot-qwen4-35b') return 'avatars/qwen-large.webp';
 if (seat.type === 'bot-qwen37' || seat.type === 'bot-qwen38' || seat.type === 'bot-qwen35flash' || seat.type === 'bot-qwen35-397b' || seat.type === 'bot-qwen-long') return 'avatars/qwen.webp';
 if (seat.type === 'bot-grok47') return 'avatars/grok.webp';
@@ -303,13 +303,16 @@ if (seat.type === 'human') return '你';
 if (seat.type === 'local') return 'AI';
 if (seat.type === 'custom') return 'C++';
 if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low') return 'DS';
+  if (seat.type === 'bot-deepseek-v4.1-flash-1017-xhigh') return 'D17';
 if (seat.type === 'bot-minimax') return 'MM';
 if (seat.type === 'bot-qwen') return 'QW';
 if (seat.type === 'bot-mimo') return 'MI';
+  if (seat.type === 'bot-mimo-v2.6-pro-high') return 'MP';
 if (seat.type === 'bot-doubao') return 'DB';
 if (seat.type === 'bot-hy4') return 'HY';
 if (seat.type === 'bot-step5') return 'S5';
 if (seat.type === 'bot-glm') return 'GL';
+  if (seat.type === 'bot-glm53flash') return 'G53';
 if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new') return 'G6';
 if (seat.type === 'bot-gpt6-luna') return 'L6';
 if (seat.type === 'bot-gemini4') return 'GM';
@@ -324,6 +327,7 @@ if (seat.type === 'bot-gpt62sol') return 'G2';
 if (seat.type === 'bot-hy41') return 'H4';
 if (seat.type === 'bot-ernie55') return 'BE';
 if (seat.type === 'bot-kimi') return 'KM';
+  if (seat.type === 'bot-kimi-k2.7-code') return 'K27';
 if (seat.type === 'bot-qwen4') return 'Q4';
 if (seat.type === 'bot-doubao-2.2') return 'D2';
 if (seat.type === 'bot-doubao-code') return 'DC';
@@ -360,7 +364,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '3.2.0.138';
+const TOY_VERSION = '3.2.1.139';
 const BASE_APK_VERSION = '3.2.0';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -760,19 +764,23 @@ const WASM_BOTS = {
   'qwen4-35b': { name: 'Qwen4 35B-a3b cpp 2.7', factory: 'createQwen435bBot', modes: CPP_SUPPORTED_MODES },
   'qwen35flash': { name: 'Qwen3.5 Flash cpp 2.7', factory: 'createQwen35FlashBot', modes: CPP_SUPPORTED_MODES },
   'qwen35-397b': { name: 'Qwen3.5 397B-a17b cpp 2.7', factory: 'createQwen35397bBot', modes: CPP_SUPPORTED_MODES },
+  glm53flash: { name: 'GLM5.3 Flash cpp 2.7', factory: 'createGlm53FlashBot', modes: CPP_SUPPORTED_MODES },
+  'kimi-k2.7-code': { name: 'Kimi K2.7 Code cpp 2.7', factory: 'createKimiK27CodeBot', modes: CPP_SUPPORTED_MODES },
+  'mimo-v2.6-pro-high': { name: 'MiMo V2.6 Pro high cpp 2.7', factory: 'createMimoV26ProHighBot', modes: CPP_SUPPORTED_MODES },
+  'deepseek-v4.1-flash-1017-xhigh': { name: 'DeepSeek V4.1 Flash 1017 xhigh cpp 2.7', factory: 'createDeepseekV41Flash1017XhighBot', modes: CPP_SUPPORTED_MODES },
 };
 const CPP_VENDORS = [
   { id: 'builtin', name: '内置', sub: 'local', avatar: 'avatars/local.webp' },
-  { id: 'deepseek', name: '深度求索', sub: 'deepseek', avatar: 'avatars/deepseek.webp', bots: ['deepseek-v4pro', 'deepseek', 'deepseek-low'] },
+  { id: 'deepseek', name: '深度求索', sub: 'deepseek', avatar: 'avatars/deepseek.webp', bots: ['deepseek-v4.1-flash-1017-xhigh', 'deepseek-v4pro', 'deepseek', 'deepseek-low'] },
   { id: 'qwen', name: '阿里云', sub: 'qwen', avatar: 'avatars/qwen-large.webp', bots: ['qwen4', 'qwen4-35b', 'qwen38', 'qwen37', 'qwen35flash', 'qwen35-397b', 'qwen-long'] },
-  { id: 'moonshot', name: '月之暗面', sub: 'kimi', avatar: 'avatars/kimi.webp', bots: ['kimi', 'kimi-k2.5'] },
+  { id: 'moonshot', name: '月之暗面', sub: 'kimi', avatar: 'avatars/kimi.webp', bots: ['kimi', 'kimi-k2.7-code', 'kimi-k2.5'] },
   { id: 'minimax', name: '稀宇科技', sub: 'minimax', avatar: 'avatars/minimax.webp', bots: ['minimax27', 'minimax'] },
   { id: 'doubao', name: '字节跳动', sub: 'doubao', avatar: 'avatars/doubao.webp', bots: ['seedcode', 'doubao-2.2', 'doubao', 'doubao-code'] },
   { id: 'claude', name: 'Anthropic', sub: 'claude', avatar: 'avatars/claude-large.webp', bots: ['claude55'] },
   { id: 'gemini', name: 'Google', sub: 'gemini', avatar: 'avatars/gemini.webp', bots: ['gemini4-helium', 'gemini4-neon', 'gemini4'] },
   { id: 'gpt', name: 'OpenAI', sub: 'gpt', avatar: 'avatars/gpt.webp', bots: ['gpt62sol', 'gpt6-luna', 'gpt-astra'] },
-  { id: 'glm', name: '智谱', sub: 'glm', avatar: 'avatars/glm.webp', bots: ['glm'] },
-  { id: 'mimo', name: '小米', sub: 'mimo', avatar: 'avatars/mimo.webp', bots: ['mimo'] },
+  { id: 'glm', name: '智谱', sub: 'glm', avatar: 'avatars/glm.webp', bots: ['glm', 'glm53flash'] },
+  { id: 'mimo', name: '小米', sub: 'mimo', avatar: 'avatars/mimo.webp', bots: ['mimo', 'mimo-v2.6-pro-high'] },
   { id: 'step', name: '阶跃星辰', sub: 'step', avatar: 'avatars/stepfun.webp', bots: ['step5'] },
   { id: 'ernie', name: '百度', sub: 'ernie', avatar: 'avatars/ernie.webp', bots: ['ernie55'] },
   { id: 'tencent', name: 'workbuddy', sub: '混元', avatar: 'avatars/hunyuan.webp', bots: ['workbuddy-max', 'workbuddy-fast', 'hy41', 'hy4'] },
@@ -3974,11 +3982,15 @@ const NATIVE_CPP_FREEFALL = {
   'qwen-long': { kind: 'qwen-long', label: 'Qwen Long' },
   qwen35flash: { kind: 'qwen35flash', label: 'Qwen3.5 Flash' },
   'qwen35-397b': { kind: 'qwen35-397b', label: 'Qwen3.5 397B-a17b' },
+  'deepseek-v4.1-flash-1017-xhigh': { kind: 'deepseek-v4.1-flash-1017-xhigh', label: 'DeepSeek V4.1 Flash 1017 xhigh' },
+  glm53flash: { kind: 'glm53flash', label: 'GLM5.3 Flash' },
+  'kimi-k2.7-code': { kind: 'kimi-k2.7-code', label: 'Kimi K2.7 Code' },
+  'mimo-v2.6-pro-high': { kind: 'mimo-v2.6-pro-high', label: 'MiMo V2.6 Pro high' },
 };
 const CPP_FREEFALL_TIERS = [
-  ['gpt6-luna', 'gpt61', 'qwen4', 'gpt62sol', 'minimax31', 'hy41'],
+  ['gpt6-luna', 'gpt61', 'qwen4', 'gpt62sol', 'minimax31', 'hy41', 'deepseek-v4.1-flash-1017-xhigh'],
   ['gemini4', 'kimi', 'ernie55', 'workbuddy-max', 'minimax27'],
-  ['1214', 'qwen38', 'seedcode'],
+  ['1214', 'qwen38', 'seedcode', 'glm53flash', 'kimi-k2.7-code', 'mimo-v2.6-pro-high'],
   ['doubao-2.2', '1017', 'grok47', 'qwen37'],
 ];
 const CPP_FREEFALL_FINAL = ['gpt61', 'gpt6-luna'];
@@ -4014,6 +4026,10 @@ const NATIVE_CPP_FREEFALL_BY_SEAT = {
   'qwen-long': 'qwen-long',
   qwen35flash: 'qwen35flash',
   'qwen35-397b': 'qwen35-397b',
+  'deepseek-v4.1-flash-1017-xhigh': 'deepseek-v4.1-flash-1017-xhigh',
+  glm53flash: 'glm53flash',
+  'kimi-k2.7-code': 'kimi-k2.7-code',
+  'mimo-v2.6-pro-high': 'mimo-v2.6-pro-high',
 };
 
 function cppNativeFreefallState(cands, feedback, sandbox) {
@@ -9404,7 +9420,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '3.2.0';
+const APP_VERSION = '3.2.1';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
