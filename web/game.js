@@ -559,19 +559,19 @@ const WASM_BOTS = {
 };
 const CPP_VENDORS = [
   { id: 'builtin', name: '内置', sub: 'local', avatar: 'avatars/local.png' },
-  { id: 'deepseek', name: '深度求索', sub: 'deepseek', avatar: 'avatars/deepseek.png', bots: ['deepseek-v4.1-flash-1017-xhigh', 'deepseek-v4pro', 'deepseek', 'deepseek-low'] },
+  { id: 'deepseek', name: '深度求索', sub: 'deepseek', avatar: 'avatars/deepseek.png', bots: ['deepseek-v4.1-flash-1017-xhigh', 'deepseek', 'deepseek-low', 'deepseek-v4pro'] },
   { id: 'qwen', name: '阿里云', sub: 'qwen', avatar: 'avatars/qwen-large.png', bots: ['qwen4', 'qwen4-35b', 'qwen38', 'qwen37', 'qwen35flash', 'qwen35-397b', 'qwen-long'] },
   { id: 'moonshot', name: '月之暗面', sub: 'kimi', avatar: 'avatars/kimi.png', bots: ['kimi', 'kimi-k2.7-code', 'kimi-k2.5'] },
-  { id: 'minimax', name: '稀宇科技', sub: 'minimax', avatar: 'avatars/minimax.png', bots: ['minimax31flash', 'minimax27', 'minimax'] },
+  { id: 'minimax', name: '稀宇科技', sub: 'minimax', avatar: 'avatars/minimax.png', bots: ['minimax', 'minimax31flash', 'minimax27'] },
   { id: 'doubao', name: '字节跳动', sub: 'doubao', avatar: 'avatars/doubao.png', bots: ['seedcode', 'doubao-2.2', 'doubao', 'doubao-code'] },
   { id: 'claude', name: 'Anthropic', sub: 'claude', avatar: 'avatars/claude-large.png', bots: ['claude55'] },
   { id: 'gemini', name: 'Google', sub: 'gemini', avatar: 'avatars/gemini.png', bots: ['gemini4-helium', 'gemini4-neon', 'gemini4'] },
-  { id: 'gpt', name: 'OpenAI', sub: 'gpt', avatar: 'avatars/gpt.png', bots: ['gpt62sol', 'gpt6-luna', 'gpt-astra'] },
+  { id: 'gpt', name: 'OpenAI', sub: 'gpt', avatar: 'avatars/gpt.png', bots: ['gpt-astra', 'gpt62sol', 'gpt6-luna'] },
   { id: 'glm', name: '智谱', sub: 'glm', avatar: 'avatars/glm.png', bots: ['glm', 'glm53flash'] },
-  { id: 'mimo', name: '小米', sub: 'mimo', avatar: 'avatars/mimo.png', bots: ['mimo', 'mimo-v2.6-pro-high'] },
+  { id: 'mimo', name: '小米', sub: 'mimo', avatar: 'avatars/mimo.png', bots: ['mimo-v2.6-pro-high', 'mimo'] },
   { id: 'step', name: '阶跃星辰', sub: 'step', avatar: 'avatars/stepfun.png', bots: ['step5'] },
   { id: 'ernie', name: '百度', sub: 'ernie', avatar: 'avatars/ernie.png', bots: ['ernie55'] },
-  { id: 'tencent', name: 'workbuddy', sub: '混元', avatar: 'avatars/hunyuan.png', bots: ['workbuddy-max', 'workbuddy-fast', 'hy41', 'hy4'] },
+  { id: 'tencent', name: 'workbuddy', sub: '混元', avatar: 'avatars/hunyuan.png', bots: ['hy41', 'hy4', 'workbuddy-max', 'workbuddy-fast'] },
   { id: 'xai', name: 'xAI', sub: 'grok', avatar: 'avatars/grok.png', bots: ['grok47'] },
   { id: 'muse', name: 'Meta', sub: 'muse', avatar: 'avatars/muse.png', bots: ['muse13'] },
 ];
@@ -3595,7 +3595,6 @@ const NATIVE_CPP_FREEFALL = {
   qwen35flash: { kind: 'qwen35flash', label: 'Qwen3.5 Flash' },
   'qwen35-397b': { kind: 'qwen35-397b', label: 'Qwen3.5 397B-a17b' },
   'deepseek-v4.1-flash-1017-xhigh': { kind: 'deepseek-v4.1-flash-1017-xhigh', label: 'DeepSeek V4.1 Flash 1017 xhigh' },
-  glm53flash: { kind: 'glm53flash', label: 'GLM5.3 Flash' },
   'kimi-k2.7-code': { kind: 'kimi-k2.7-code', label: 'Kimi K2.7 Code' },
   'mimo-v2.6-pro-high': { kind: 'mimo-v2.6-pro-high', label: 'MiMo V2.6 Pro high' },
   minimax31flash: { kind: 'minimax31flash', label: 'MiniMax M3.1 Flash' },
@@ -3603,7 +3602,7 @@ const NATIVE_CPP_FREEFALL = {
 const CPP_FREEFALL_TIERS = [
   ['gpt6-luna', 'gpt61', 'qwen4', 'gpt62sol', 'minimax31', 'hy41', 'deepseek-v4.1-flash-1017-xhigh'],
   ['gemini4', 'kimi', 'ernie55', 'workbuddy-max', 'minimax27', 'minimax31flash'],
-  ['1214', 'qwen38', 'seedcode', 'glm53flash', 'kimi-k2.7-code', 'mimo-v2.6-pro-high'],
+  ['1214', 'qwen38', 'seedcode', 'kimi-k2.7-code', 'mimo-v2.6-pro-high'],
   ['doubao-2.2', '1017', 'grok47', 'qwen37'],
 ];
 const CPP_FREEFALL_FINAL = ['gpt61', 'gpt6-luna'];
@@ -3638,7 +3637,6 @@ const NATIVE_CPP_FREEFALL_BY_SEAT = {
   qwen35flash: 'qwen35flash',
   'qwen35-397b': 'qwen35-397b',
   'deepseek-v4.1-flash-1017-xhigh': 'deepseek-v4.1-flash-1017-xhigh',
-  glm53flash: 'glm53flash',
   'kimi-k2.7-code': 'kimi-k2.7-code',
   'mimo-v2.6-pro-high': 'mimo-v2.6-pro-high',
   minimax31flash: 'minimax31flash',
@@ -9817,7 +9815,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '3.2.2';
+const APP_VERSION = '3.2.3';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -10979,9 +10977,22 @@ function updateSeatTypeButton(index) {
   btn.textContent = opt ? opt.textContent : '玩家';
 }
 
+function seatPickerUiMode() {
+  if (G && (REPLAY_ACTIVE || SEAT_PICKER_TRUSTEE || SEAT_PICKER_REPLAY)) return G.replayMode || G.mode;
+  return S.mode;
+}
+
+function botModeSupported(kind, mode) {
+  const cfg = WASM_BOTS[kind];
+  return !!cfg && (cfg.modes || CPP_SUPPORTED_MODES).includes(mode);
+}
+
 function seatPickerItemHtml(it, cur) {
   const av = avatarForValue(it.value);
-  return `<button type="button" class="seat-type-item${it.value === cur ? ' active' : ''}${it.disabled ? ' disabled' : ''}" ${it.disabled ? 'disabled' : `data-seat-value="${esc(it.value)}"`}>${av ? `<img class="seat-avatar" src="${av}" alt="">` : `<span class="seat-avatar text">${esc(avatarTextForSeat({ type: it.value.startsWith('ai:') ? 'ai' : it.value, aiId: it.value.startsWith('ai:') ? it.value.slice(3) : '' }))}</span>`}<span>${esc(it.name)}</span><small>${esc(it.sub || '')}</small></button>`;
+  const blocked = !!(it.disabled || it.incompatible);
+  const badges = (it.badges || []).map((b) => `<span class="model-badge">${esc(b)}</span>`).join('');
+  const status = it.incompatible ? '<span class="model-badge bad">3/6 不支持</span>' : '';
+  return `<button type="button" class="seat-type-item${it.value === cur ? ' active' : ''}${blocked ? ' disabled' : ''}${it.incompatible ? ' incompatible' : ''}" ${blocked ? 'disabled' : `data-seat-value="${esc(it.value)}"`}${it.incompatible ? ' title="三球/六球模式不支持"' : ''}>${av ? `<img class="seat-avatar" src="${av}" alt="">` : `<span class="seat-avatar text">${esc(avatarTextForSeat({ type: it.value.startsWith('ai:') ? 'ai' : it.value, aiId: it.value.startsWith('ai:') ? it.value.slice(3) : '' }))}</span>`}<span>${esc(it.name)}</span><small>${esc(it.sub || '')}${badges}${status}</small></button>`;
 }
 
 function seatPickerGroupHtml(group, cur) {
@@ -10993,6 +11004,7 @@ function seatPickerGroupHtml(group, cur) {
 
 function cppVendorSectionHtml(cur) {
   let vendor = CPP_VENDORS.find((v) => v.id === SEAT_VENDOR_ACTIVE) || CPP_VENDORS[0];
+  const mode = seatPickerUiMode();
   const tabs = CPP_VENDORS.map((v) => `<button type="button" class="vendor-tab${v.id === vendor.id ? ' active' : ''}" data-vendor="${esc(v.id)}" role="tab" aria-selected="${v.id === vendor.id}"><img class="vendor-avatar" src="${esc(v.avatar)}" alt=""><span class="vendor-name">${esc(v.name)}</span><span class="vendor-sub">${esc(v.sub)}</span></button>`).join('');
   let items;
   if (vendor.id === 'builtin') {
@@ -11007,7 +11019,13 @@ function cppVendorSectionHtml(cur) {
   } else {
     items = vendor.bots
       .filter((k) => WASM_BOTS[k] && !WASM_BOTS[k].hidden)
-      .map((k) => ({ value: 'bot-' + k, name: WASM_BOTS[k].name, sub: '' }))
+      .map((k) => ({
+        value: 'bot-' + k,
+        name: WASM_BOTS[k].name,
+        sub: '',
+        badges: NATIVE_CPP_FREEFALL_BY_SEAT[k] ? ['原生自由球'] : [],
+        incompatible: (mode === '3ball' || mode === '6ball') && !botModeSupported(k, mode),
+      }))
       .map((it) => seatPickerItemHtml(it, cur)).join('');
   }
   return `<div class="seat-type-group cpp-vendor-group">
