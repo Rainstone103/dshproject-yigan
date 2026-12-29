@@ -1188,3 +1188,10 @@ body{font-family:system-ui,"Noto Sans SC","Roboto",sans-serif;color:var(--md-on-
 .seat-import-btn{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:4px;min-height:38px;border-radius:10px;border:1px solid var(--md-outline);background:var(--md-surface-2);color:var(--md-on-surface);font-size:11px;padding:0 4px;text-align:center;white-space:nowrap}
 .seat-import-btn:active{background:var(--md-surface-3)}
 .import-plus{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--md-primary);color:var(--md-on-primary);font-size:15px;font-weight:700;line-height:1}
+
+/* 三球/六球不支持的 C++：灰度滤镜覆盖；原生自由球标记 */
+.seat-type-item.incompatible{filter:grayscale(1);opacity:.42;position:relative}
+.seat-type-item.incompatible::after{content:'';position:absolute;inset:0;border-radius:inherit;background:rgba(0,0,0,.16);pointer-events:none}
+.seat-type-item small{display:flex;align-items:center;justify-content:flex-end;gap:4px;white-space:nowrap}
+.model-badge{display:inline-flex;align-items:center;font-size:8px;line-height:1;padding:2px 5px;border-radius:999px;border:1px solid rgba(124,205,173,.35);background:rgba(124,205,173,.09);color:#9bd3b7}
+.model-badge.bad{border-color:rgba(255,170,120,.28);background:rgba(255,170,120,.06);color:#c49b82}
