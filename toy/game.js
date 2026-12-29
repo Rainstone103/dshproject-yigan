@@ -30,7 +30,36 @@ function pocketMouth(p) { return POCKET_R * pocketScale(p); }
 function pocketCapture(p) { return pocketMouth(p) * PHYS.capture; }
 function pocketContain(p) { return pocketMouth(p) * PHYS.contain; }
 const POCKET_PASS_TIME = 0.8;
+// 袋口吸附：按标准数学角度（y 向上）计算球的方向。
+// 边袋：上中袋 30°~150°、下中袋 -150°~-30°。
+// 角袋：以左下角袋 -235°~-45° 为例，其余角袋按同宽角度窗旋转。
+const POCKET_SUCTION_CORNERS = {
+  bl: { center: -140, half: 95 },
+  br: { center: -50, half: 95 },
+  tr: { center: 40, half: 95 },
+  tl: { center: 130, half: 95 },
+};
+function pocketSuctionDir(p, vx, vy) {
+  if (!p || !Number.isFinite(vx) || !Number.isFinite(vy)) return false;
+  const deg = Math.atan2(-vy, vx) * 180 / Math.PI;
+  const eps = 1e-6;
+  if (p.corner) {
+    const c = POCKET_SUCTION_CORNERS[p.id];
+    if (!c) return false;
+    const diff = Math.abs(((deg - c.center + 540) % 360) - 180);
+    return diff <= c.half + eps;
+  }
+  if (p.id === 'tm') return deg >= 30 - eps && deg <= 150 + eps;
+  if (p.id === 'bm') return deg >= -150 - eps && deg <= -30 + eps;
+  return false;
+}
+function pocketSuction(b, p) {
+  if (!b || !p) return false;
+  return pocketSuctionDir(p, b.vx, b.vy);
+}
+
 function pocketPassesThrough(b, p) {
+  if (pocketSuction(b, p)) return false;
   if (!b || !p) return false;
   const r = pocketCapture(p);
   const d = Math.hypot(b.x - p.x, b.y - p.y);
@@ -276,7 +305,7 @@ if (seat.type === 'bot-qwen') return 'avatars/qwen.webp';
 if (seat.type === 'bot-ernie55') return 'avatars/ernie.webp';
 if (seat.type === 'bot-hy4' || seat.type === 'bot-hy41') return 'avatars/hunyuan.webp';
 if (seat.type === 'bot-muse13') return 'avatars/muse.webp';
-if (seat.type === 'bot-minimax' || seat.type === 'bot-minimax27') return 'avatars/minimax.webp';
+if (seat.type === 'bot-minimax' || seat.type === 'bot-minimax27' || seat.type === 'bot-minimax31flash') return 'avatars/minimax.webp';
 if (seat.type === 'bot-doubao') return 'avatars/doubao.webp';
 if (seat.type === 'bot-mimo' || seat.type === 'bot-mimo-v2.6-pro-high') return 'avatars/mimo.webp';
 if (seat.type === 'bot-step5') return 'avatars/stepfun.webp';
@@ -305,6 +334,7 @@ if (seat.type === 'custom') return 'C++';
 if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low') return 'DS';
   if (seat.type === 'bot-deepseek-v4.1-flash-1017-xhigh') return 'D17';
 if (seat.type === 'bot-minimax') return 'MM';
+  if (seat.type === 'bot-minimax31flash') return 'M31';
 if (seat.type === 'bot-qwen') return 'QW';
 if (seat.type === 'bot-mimo') return 'MI';
   if (seat.type === 'bot-mimo-v2.6-pro-high') return 'MP';
@@ -364,7 +394,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '3.2.1.139';
+const TOY_VERSION = '3.2.6.140';
 const BASE_APK_VERSION = '3.2.0';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -638,7 +668,7 @@ let AI_THINK_OVERRIDE = null;
 let AI_SHOT_LIMIT_OVERRIDE = null;
 let PHYS_ACC = 0;
 const PHYS_STEP = 1 / 240;
-const LAN_NET_VERSION = '3.2';
+const LAN_NET_VERSION = '3.2.6';
 let RECORDER = null;
 let REPLAYS = [];
 let REPLAY_ACTIVE = false;
@@ -720,9 +750,11 @@ function seatDifficulty(player = G.current) {
  * deepseek / minimax 升到 2.0（来源 AI-cpp-beating2.7 分支），
  * qwen 仍是 1.0 —— 上游 2.7 分支没有千问的新版本，保留旧的。
  * 三者接口一致，都导出 yigan_decide。 */
-/* C++ 算法能处理的玩法，与上游 v2.7.8 保持一致。
- * Toy 版的三球 / 六球不在其中 —— 选 C++ 算法会显示「不兼容本模式」。 */
+/* C++ 算法默认能处理的玩法，与上游 v2.7.8 保持一致。
+ * 上游 v3.2.2 起 Kimi K2.7 Code / MiMo V2.6 Pro high / DeepSeek 1017 xhigh /
+ * MiniMax M3.1 Flash 增加显式三球 / 六球处理；其余模型保持旧模式列表。 */
 const CPP_SUPPORTED_MODES = ['8ball', '9ball', '10ball', 'rotation', 'snooker', 'snooker6'];
+const CPP_SUPPORTED_MODES_3_6 = [...CPP_SUPPORTED_MODES, '3ball', '6ball'];
 const WASM_BOTS = {
   deepseek: { name: 'DeepSeek V4.1 Flash high cpp 2.7', factory: 'createDeepseekHighBot', modes: CPP_SUPPORTED_MODES },
   'deepseek-low': { name: 'DeepSeek V4.1 Flash low cpp 2.7', factory: 'createDeepseekLowBot', modes: CPP_SUPPORTED_MODES },
@@ -765,25 +797,26 @@ const WASM_BOTS = {
   'qwen35flash': { name: 'Qwen3.5 Flash cpp 2.7', factory: 'createQwen35FlashBot', modes: CPP_SUPPORTED_MODES },
   'qwen35-397b': { name: 'Qwen3.5 397B-a17b cpp 2.7', factory: 'createQwen35397bBot', modes: CPP_SUPPORTED_MODES },
   glm53flash: { name: 'GLM5.3 Flash cpp 2.7', factory: 'createGlm53FlashBot', modes: CPP_SUPPORTED_MODES },
-  'kimi-k2.7-code': { name: 'Kimi K2.7 Code cpp 2.7', factory: 'createKimiK27CodeBot', modes: CPP_SUPPORTED_MODES },
-  'mimo-v2.6-pro-high': { name: 'MiMo V2.6 Pro high cpp 2.7', factory: 'createMimoV26ProHighBot', modes: CPP_SUPPORTED_MODES },
-  'deepseek-v4.1-flash-1017-xhigh': { name: 'DeepSeek V4.1 Flash 1017 xhigh cpp 2.7', factory: 'createDeepseekV41Flash1017XhighBot', modes: CPP_SUPPORTED_MODES },
+  'kimi-k2.7-code': { name: 'Kimi K2.7 Code cpp 2.7', factory: 'createKimiK27CodeBot', modes: CPP_SUPPORTED_MODES_3_6 },
+  'mimo-v2.6-pro-high': { name: 'MiMo V2.6 Pro high cpp 2.7', factory: 'createMimoV26ProHighBot', modes: CPP_SUPPORTED_MODES_3_6 },
+  'deepseek-v4.1-flash-1017-xhigh': { name: 'DeepSeek V4.1 Flash 1017 xhigh cpp 2.7', factory: 'createDeepseekV41Flash1017XhighBot', modes: CPP_SUPPORTED_MODES_3_6 },
+  minimax31flash: { name: 'MiniMax M3.1 Flash cpp 2.7', factory: 'createMinimax31FlashBot', modes: CPP_SUPPORTED_MODES_3_6 },
 };
 const CPP_VENDORS = [
   { id: 'builtin', name: '内置', sub: 'local', avatar: 'avatars/local.webp' },
-  { id: 'deepseek', name: '深度求索', sub: 'deepseek', avatar: 'avatars/deepseek.webp', bots: ['deepseek-v4.1-flash-1017-xhigh', 'deepseek-v4pro', 'deepseek', 'deepseek-low'] },
+  { id: 'deepseek', name: '深度求索', sub: 'deepseek', avatar: 'avatars/deepseek.webp', bots: ['deepseek-v4.1-flash-1017-xhigh', 'deepseek', 'deepseek-low', 'deepseek-v4pro'] },
   { id: 'qwen', name: '阿里云', sub: 'qwen', avatar: 'avatars/qwen-large.webp', bots: ['qwen4', 'qwen4-35b', 'qwen38', 'qwen37', 'qwen35flash', 'qwen35-397b', 'qwen-long'] },
   { id: 'moonshot', name: '月之暗面', sub: 'kimi', avatar: 'avatars/kimi.webp', bots: ['kimi', 'kimi-k2.7-code', 'kimi-k2.5'] },
-  { id: 'minimax', name: '稀宇科技', sub: 'minimax', avatar: 'avatars/minimax.webp', bots: ['minimax27', 'minimax'] },
+  { id: 'minimax', name: '稀宇科技', sub: 'minimax', avatar: 'avatars/minimax.webp', bots: ['minimax', 'minimax31flash', 'minimax27'] },
   { id: 'doubao', name: '字节跳动', sub: 'doubao', avatar: 'avatars/doubao.webp', bots: ['seedcode', 'doubao-2.2', 'doubao', 'doubao-code'] },
   { id: 'claude', name: 'Anthropic', sub: 'claude', avatar: 'avatars/claude-large.webp', bots: ['claude55'] },
   { id: 'gemini', name: 'Google', sub: 'gemini', avatar: 'avatars/gemini.webp', bots: ['gemini4-helium', 'gemini4-neon', 'gemini4'] },
-  { id: 'gpt', name: 'OpenAI', sub: 'gpt', avatar: 'avatars/gpt.webp', bots: ['gpt62sol', 'gpt6-luna', 'gpt-astra'] },
+  { id: 'gpt', name: 'OpenAI', sub: 'gpt', avatar: 'avatars/gpt.webp', bots: ['gpt-astra', 'gpt62sol', 'gpt6-luna'] },
   { id: 'glm', name: '智谱', sub: 'glm', avatar: 'avatars/glm.webp', bots: ['glm', 'glm53flash'] },
-  { id: 'mimo', name: '小米', sub: 'mimo', avatar: 'avatars/mimo.webp', bots: ['mimo', 'mimo-v2.6-pro-high'] },
+  { id: 'mimo', name: '小米', sub: 'mimo', avatar: 'avatars/mimo.webp', bots: ['mimo-v2.6-pro-high', 'mimo'] },
   { id: 'step', name: '阶跃星辰', sub: 'step', avatar: 'avatars/stepfun.webp', bots: ['step5'] },
   { id: 'ernie', name: '百度', sub: 'ernie', avatar: 'avatars/ernie.webp', bots: ['ernie55'] },
-  { id: 'tencent', name: 'workbuddy', sub: '混元', avatar: 'avatars/hunyuan.webp', bots: ['workbuddy-max', 'workbuddy-fast', 'hy41', 'hy4'] },
+  { id: 'tencent', name: 'workbuddy', sub: '混元', avatar: 'avatars/hunyuan.webp', bots: ['hy41', 'hy4', 'workbuddy-max', 'workbuddy-fast'] },
   { id: 'xai', name: 'xAI', sub: 'grok', avatar: 'avatars/grok.webp', bots: ['grok47'] },
   { id: 'muse', name: 'Meta', sub: 'muse', avatar: 'avatars/muse.webp', bots: ['muse13'] },
 ];
@@ -1931,8 +1964,6 @@ function updateHUD() {
     const isLocal = G.net ? i === G.net.localPlayer : i === 0;
     const trusteeActive = !!(trusteeAt(i) && trusteeAt(i).active);
     const trusteeClickable = (!!G.net || !isLanGame()) && !REPLAY_ACTIVE && !SB && G.phase !== 'over' && G.phase !== 'shooting';
-    /* 只有自己（P1）显示「托管」入口标签；托管中的座位显示「托管中」。P2 仍可点击换模型，但不挂误导性的托管标签。 */
-    const trusteeTagShow = trusteeActive || (trusteeClickable && i === 0);
     let tag = '', chips = '', big = '', small = '';
     if (G.mode === '8ball') {
       if (p.group) tag = `<span class="ptag ${p.group}">${shortGroup(p.group)}</span>`;
@@ -1981,7 +2012,7 @@ function updateHUD() {
     return `<div class="pcard ${active ? 'active' : ''} ${isAi ? 'ai' : ''} ${G.winner === i ? 'winner' : ''}${trusteeClickable ? ' trustee-seat' : ''}"${trusteeClickable ? ` data-trustee-seat="${i}"` : ''}>
       <div class="pava">${_avaHtml}</div>
       <div class="pmain">
-        <div class="ptop"><b>${esc(p.name)}</b>${tag}${trusteeTagShow ? `<span class="ptag trustee-tag${trusteeActive ? ' active' : ''}" title="${trusteeActive ? '点击取消托管或更换模型' : '点击设置托管'}">${trusteeActive ? '托管中' : '托管'}</span>` : ''}</div>
+        <div class="ptop"><b>${esc(p.name)}</b>${tag}${trusteeActive ? `<span class="ptag trustee-tag active" title="点击更换托管模型或取消托管">托管中</span>` : ''}</div>
         <div class="pballs">${chips}</div>
       </div>
       <div class="pnum"><b>${big}</b><small>${small}</small></div>
@@ -3983,14 +4014,14 @@ const NATIVE_CPP_FREEFALL = {
   qwen35flash: { kind: 'qwen35flash', label: 'Qwen3.5 Flash' },
   'qwen35-397b': { kind: 'qwen35-397b', label: 'Qwen3.5 397B-a17b' },
   'deepseek-v4.1-flash-1017-xhigh': { kind: 'deepseek-v4.1-flash-1017-xhigh', label: 'DeepSeek V4.1 Flash 1017 xhigh' },
-  glm53flash: { kind: 'glm53flash', label: 'GLM5.3 Flash' },
   'kimi-k2.7-code': { kind: 'kimi-k2.7-code', label: 'Kimi K2.7 Code' },
   'mimo-v2.6-pro-high': { kind: 'mimo-v2.6-pro-high', label: 'MiMo V2.6 Pro high' },
+  minimax31flash: { kind: 'minimax31flash', label: 'MiniMax M3.1 Flash' },
 };
 const CPP_FREEFALL_TIERS = [
   ['gpt6-luna', 'gpt61', 'qwen4', 'gpt62sol', 'minimax31', 'hy41', 'deepseek-v4.1-flash-1017-xhigh'],
-  ['gemini4', 'kimi', 'ernie55', 'workbuddy-max', 'minimax27'],
-  ['1214', 'qwen38', 'seedcode', 'glm53flash', 'kimi-k2.7-code', 'mimo-v2.6-pro-high'],
+  ['gemini4', 'kimi', 'ernie55', 'workbuddy-max', 'minimax27', 'minimax31flash'],
+  ['1214', 'qwen38', 'seedcode', 'kimi-k2.7-code', 'mimo-v2.6-pro-high'],
   ['doubao-2.2', '1017', 'grok47', 'qwen37'],
 ];
 const CPP_FREEFALL_FINAL = ['gpt61', 'gpt6-luna'];
@@ -4027,9 +4058,9 @@ const NATIVE_CPP_FREEFALL_BY_SEAT = {
   qwen35flash: 'qwen35flash',
   'qwen35-397b': 'qwen35-397b',
   'deepseek-v4.1-flash-1017-xhigh': 'deepseek-v4.1-flash-1017-xhigh',
-  glm53flash: 'glm53flash',
   'kimi-k2.7-code': 'kimi-k2.7-code',
   'mimo-v2.6-pro-high': 'mimo-v2.6-pro-high',
+  minimax31flash: 'minimax31flash',
 };
 
 function cppNativeFreefallState(cands, feedback, sandbox) {
@@ -6360,7 +6391,7 @@ function aimPreviewStandard(angle) {
     const perp2 = Math.max(0, rx * rx + ry * ry - proj * proj);
     const closest = Math.sqrt(perp2);
     const half = Math.sqrt(Math.max(0, r * r - perp2));
-    if (closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
+    if (!pocketSuctionDir(p, dx, dy) && closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
     if (t < pocketT) { pocketT = t; pocket = p; }
   }
   const wall = wallDistance(cue.x, cue.y, dx, dy);
@@ -6415,7 +6446,7 @@ function aimPreviewLong(angle) {
       const perp2 = Math.max(0, rx * rx + ry * ry - proj * proj);
       const closest = Math.sqrt(perp2);
       const half = Math.sqrt(Math.max(0, r * r - perp2));
-      if (closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
+      if (!pocketSuctionDir(p, dx, dy) && closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
       if (t < pocketT) { pocketT = t; pocket = p; }
     }
     const wall = wallDistance(x, y, dx, dy);
@@ -6488,7 +6519,7 @@ function traceCueRoute(start, dir, maxBounces, skipId) {
       const perp2 = Math.max(0, rx * rx + ry * ry - proj * proj);
       const closest = Math.sqrt(perp2);
       const half = Math.sqrt(Math.max(0, r * r - perp2));
-      if (closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
+      if (!pocketSuctionDir(p, dx, dy) && closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
       if (t < pocketT) { pocketT = t; pocket = p; }
     }
     const wall = wallDistance(x, y, dx, dy);
@@ -9420,7 +9451,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '3.2.1';
+const APP_VERSION = '3.2.6';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -10916,6 +10947,16 @@ function seatPickerGroups(index) {
   return groups;
 }
 
+function seatPickerUiMode() {
+  if (G && (REPLAY_ACTIVE || SEAT_PICKER_TRUSTEE || SEAT_PICKER_REPLAY)) return G.replayMode || G.mode;
+  return S.mode;
+}
+
+function botModeSupported(kind, mode) {
+  const cfg = WASM_BOTS[kind];
+  return !!cfg && (cfg.modes || CPP_SUPPORTED_MODES).includes(mode);
+}
+
 function seatPickerItemHtml(it, cur) {
   /* 每项左侧显示头像（本地算法 / C++ bot / LLM 各有专属图），无图则留空占位。 */
   const ava = it.avatar || avatarForValue(it.value);
@@ -10929,13 +10970,18 @@ function seatPickerItemHtml(it, cur) {
     ? ` data-seal="${esc(it.sealTip || '该版本不支持')}"` +
       (it.sealHint ? ` data-seal-tip="${esc(it.sealHint)}"` : '')
     : '';
-  const dis = (it.disabled || it.sealed) ? 'disabled' : `data-seat-value="${esc(it.value)}"`;
-  return `<button type="button" class="seat-type-item${it.value === cur ? ' active' : ''}${it.disabled ? ' disabled' : ''}${sealCls}" ${dis}${sealAttr}>${avaCell}<span>${esc(it.name)}</span><small>${esc(it.sub || '')}</small></button>`;
+  const blocked = !!(it.disabled || it.sealed || it.incompatible);
+  const incompatibleCls = it.incompatible && !it.sealed ? ' incompatible' : '';
+  const badges = (it.badges || []).map((b) => `<span class="model-badge">${esc(b)}</span>`).join('');
+  const status = it.incompatible ? '<span class="model-badge bad">3/6 不支持</span>' : '';
+  const dis = blocked ? 'disabled' : `data-seat-value="${esc(it.value)}"`;
+  return `<button type="button" class="seat-type-item${it.value === cur ? ' active' : ''}${it.disabled ? ' disabled' : ''}${sealCls}${incompatibleCls}" ${dis}${sealAttr}${it.incompatible ? ' title="三球/六球模式不支持"' : ''}>${avaCell}<span>${esc(it.name)}</span><small>${esc(it.sub || '')}${badges}${status}</small></button>`;
 }
 
 /* 2.15 引入的模型分类：按厂商横向标签分组；「内置」页放本地算法与导入入口。 */
 function cppVendorSectionHtml(cur) {
   let vendor = CPP_VENDORS.find((v) => v.id === SEAT_VENDOR_ACTIVE) || CPP_VENDORS[0];
+  const mode = seatPickerUiMode();
   const tabs = CPP_VENDORS.map((v) => `<button type="button" class="vendor-tab${v.id === vendor.id ? ' active' : ''}" data-vendor="${esc(v.id)}" role="tab" aria-selected="${v.id === vendor.id}"><img class="vendor-avatar" src="${esc(v.avatar)}" alt="" loading="lazy"><span class="vendor-name">${esc(v.name)}</span><span class="vendor-sub">${esc(v.sub)}</span></button>`).join('');
   let items;
   if (vendor.id === 'builtin') {
@@ -10957,6 +11003,8 @@ function cppVendorSectionHtml(cur) {
       .filter((k) => WASM_BOTS[k] && !WASM_BOTS[k].hidden)
       .map((k) => ({
         value: 'bot-' + k, name: WASM_BOTS[k].name, sub: 'C++ · WASM',
+        badges: NATIVE_CPP_FREEFALL_BY_SEAT[k] ? ['原生自由球'] : [],
+        incompatible: (mode === '3ball' || mode === '6ball') && !botModeSupported(k, mode),
         sealed: cppLockReason(k) ? 'gold' : '',
         sealTip: cppLockReason(k) === 'coin' ? '投币解锁' : cppLockReason(k) === 'triple' ? '三连解锁' : '',
         sealHint: cppLockReason(k) === 'coin' ? '投币后可选' : cppLockReason(k) === 'triple' ? '三连后可选' : '',

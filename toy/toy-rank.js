@@ -47,7 +47,8 @@
     'doubao': 0.55, 'muse13': 0.54, 'hy4': 0.52, 'workbuddy-fast': 0.50,
     'qwen35flash': 0.45, 'glm': 0.44, 'deepseek-low': 0.42, 'mimo': 0.40,
     'step5': 0.36, 'qwen35-397b': 0.18,
-    'deepseek-v4.1-flash-1017-xhigh': 0.90, 'glm53flash': 0.82, 'mimo-v2.6-pro-high': 0.68, 'kimi-k2.7-code': 0.58,
+  'deepseek-v4.1-flash-1017-xhigh': 0.90, 'glm53flash': 0.82, 'mimo-v2.6-pro-high': 0.68, 'kimi-k2.7-code': 0.58,
+  'minimax31flash': 0.57,
     /* 隐藏/兜底键 */
     'gpt-astra-new': 0.20, 'freeball-minimax': 0.20, 'doubao-code': 0.20,
     'claude55-relay': 0.20, 'doubao-code-new': 0.20, 'qwen': 0.20

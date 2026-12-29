@@ -105,7 +105,7 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 
 ## 上游同步
 
-本分支基于上游 **v2.7.0**，已同步到 **v3.2.1**：
+本分支基于上游 **v2.7.0**，已同步到 **v3.2.6**：
 
 - C++ 算法：`WASM_BOTS` 扩到 10 个（新增 GLM-C++ 5.4 low、GPT-6.3 Astra-C++ 2.7 low；DeepSeek 分 high / low）
 - 座位：切换玩法保留座位设置；选择器选中后立即写回 `S.seats`
@@ -171,7 +171,7 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
   - 胜档 9 个：绝杀险胜 / 险胜 / 微胜 / 小胜 / 稳胜 / 明确胜 / 大胜 / 完胜 / 碾压完胜
   - 负档 9 个：惜败 / 微败 / 小败 / 明确败 / 失利 / 大败 / 悬殊大败 / 惨败 / 碾压惨败
   - 由终局优势度（剩余球数、比分差、胜负）映射到档位。
-- **C++ 排行胜率加权**：每个 C++ 模型有基础胜率（按模型强度分档，0.18～0.86，见排行榜「C++ 胜率榜」），并与玩家自己的对战记录做贝叶斯平滑。胜率越高，赢它加分越多、输给它扣分越少：`score = 100 ± 档位分差 × 胜率系数`。
+  - **C++ 排行胜率加权**：每个 C++ 模型有基础胜率（按模型强度分档，0.18～0.90，见排行榜「C++ 胜率榜」），并与玩家自己的对战记录做贝叶斯平滑。胜率越高，赢它加分越多、输给它扣分越少：`score = 100 ± 档位分差 × 胜率系数`。
 - **两个榜同时提交**（`toy.submitScore`）：
   - **Board 1 平均榜**：玩家所有单局得分的平均值（`round`），用于公平比较表现稳定性。
   - **Board 2 最高累加榜（只加不减）**：对每个 C++ 模型取玩家对其的最高单局分，再累加；只增不减，鼓励挑战更多、更强的 C++。
@@ -181,9 +181,14 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 - 主页（游戏选择页）新增「限制表」按钮：集中列出 6 个档位（游客 / 三连 / 充电 6 / 30 / 88 / 998 元）的每日与每周局数、单局调用倍率、专家/极限难度、思考档位与打断补偿，以及 16 项功能解锁与限制（辅助线、回放、投币 C++、终端内容安全、联机、新手体验、排行榜等）
 - 修复斯诺克回放与保存残局时彩球不显示：`gameSnapshot()` 补齐 `colorName / value / spotX / spotY` 以及顶层 `mode / R / physics`，彩球颜色与斯诺克目标球判定恢复正常
 - 横屏矮视口隐藏不支持的回放导出按钮，避免封条遮住「清理缓存」
-- 修复斯诺克记分板托管标记：只有 P1（自己）平时显示「托管」入口，托管中的座位显示「托管中」，P2 不再常驻误导性的「托管」标签；斯诺克去掉重复的「你 / AI」标签，人类玩家无头像时显示 P1 / P2 避免与名字重复
+- 修复斯诺克记分板托管标记：托管中的座位显示「托管中」，P2 不再常驻「托管」标签；斯诺克去掉重复的「你 / AI」标签，人类玩家无头像时显示 P1 / P2 避免与名字重复（3.2.6 起按上游 3.2.4 改为未托管不显示标签，入口保留在底部「托管」按钮与座位卡点击）
 - 同步 APK v3.2.1：新增 4 个上游 `AI-cpp-beating2.7` 分支 12-28 交卷 C++ 模型（GLM5.3 Flash、Kimi K2.7 Code、MiMo V2.6 Pro high、DeepSeek V4.1 Flash 1017 xhigh），含头像映射、厂商分类、原生自由球与分档；排行榜基础胜率同步
-- `APP_VERSION` → `3.2.1`；Toy 渠道版 `TOY_VERSION` → `3.2.1.139`（累计修改次数）
+- 同步 APK v3.2.2–v3.2.6：新增上游 12-29 交卷 C++ 模型 MiniMax M3.1 Flash（`bots/minimax31flash.js`，排行榜基础胜率 0.57）；Kimi K2.7 Code、MiMo V2.6 Pro high、DeepSeek V4.1 Flash 1017 xhigh、MiniMax M3.1 Flash 支持三球 / 六球，其余 C++ 在 3/6 选座页置灰并显示「3/6 不支持」
+- 3.2.3：厂商内模型按新老排序；支持原生自由球的模型显示「原生自由球」标记；GLM5.3 Flash 从原生自由球分档移除，MiniMax M3.1 Flash 加入 T2
+- 3.2.4：记分板只保留托管中的「托管中」标签；未托管时不显示「托管」，托管入口保留在底部「托管」按钮与座位卡点击
+- 3.2.5：新增袋口角度吸附（边袋 / 角袋按上游角度窗，范围内无论速度均捕获）
+- 3.2.6：联机协议版本提升至 `3.2.6`（与 3.2.5 及更早不互通）
+- `APP_VERSION` → `3.2.6`；Toy 渠道版 `TOY_VERSION` → `3.2.6.140`（累计修改次数）
 
 ## 模型分类（2.15 引入）
 
@@ -192,19 +197,19 @@ C++ 座位选择按厂商横向标签分组，标签中显示厂商头像、名�
 | 厂商 | 模型 |
 |---|---|
 | 内置 | 本地模型（local） |
-| 深度求索 | DeepSeek V4 Pro、DeepSeek V4.1 Flash high / low |
+| 深度求索 | DeepSeek V4.1 Flash 1017 xhigh、DeepSeek V4.1 Flash high / low、DeepSeek V4 Pro |
 | 阿里云 | Qwen4 Max、Qwen4 35B-a3b、Qwen3.8 Flash、Qwen3.7 Flash、Qwen3.5 Flash、Qwen3.5 397B-a17b、Qwen Long |
-| 月之暗面 | Kimi K3.2 Flash、Kimi K2.5 |
-| 稀宇科技 | MiniMax M2.7、MiniMax M4 |
+| 月之暗面 | Kimi K3.2 Flash、Kimi K2.7 Code、Kimi K2.5 |
+| 稀宇科技 | MiniMax M4 low、MiniMax M3.1 Flash、MiniMax M2.7 |
 | 字节跳动 | seedcode、Doubao Seed 2.2 Turbo、Doubao Seed 2.1 Turbo |
 | Anthropic | Claude Haiku 5.5 |
 | Google | Gemini 4 Helium、Gemini 4 Neon、Gemini 4 Hydrogen |
-| OpenAI | GPT6.2 Sol、GPT6 Luna、GPT6.3 Astra |
-| 智谱 | GLM 5.4 low |
-| 小米 | MiMo V2.6 Flash low |
+| OpenAI | GPT6.3 Astra、GPT6.2 Sol、GPT6 Luna |
+| 智谱 | GLM 5.4 low、GLM5.3 Flash |
+| 小米 | MiMo V2.6 Pro high、MiMo V2.6 Flash low |
 | 阶跃星辰 | Step5 low |
 | 百度 | Baidu Ernie 5.5 Flash Preview |
-| workbuddy / 混元 | WorkbuddyGlobal AutoMax、WorkbuddyGlobal AutoFast、HY4.1 High、HY4 Max |
+| workbuddy / 混元 | HY4.1 High、HY4 Max、WorkbuddyGlobal AutoMax、WorkbuddyGlobal AutoFast |
 | xAI | Grok 4.7 |
 | Meta | Muse Spark 1.3 |
 
@@ -212,7 +217,7 @@ C++ 座位选择按厂商横向标签分组，标签中显示厂商头像、名�
 
 投币门禁在对应厂商分组内生效：OpenAI 组的 GPT6.3 Astra、GPT6.2 Sol 与阿里云组的 Qwen4 Max 显示「投币解锁」封条；Qwen4 35B-a3b 不封。
 
-Toy 版额外有三球 / 六球玩法，但 C++ 算法按上游只支持 8ball / 9ball / 10ball / rotation / snooker / snooker6，三球 / 六球使用本地算法。
+Toy 版额外有三球 / 六球玩法。C++ 算法默认只支持 8ball / 9ball / 10ball / rotation / snooker / snooker6；上游 v3.2.2 起 Kimi K2.7 Code、MiMo V2.6 Pro high、DeepSeek V4.1 Flash 1017 xhigh、MiniMax M3.1 Flash 支持三球 / 六球，其余 C++ 在选择器中置灰并显示「3/6 不支持」。
 
 ## 自由球算法（`freeball/`）
 
@@ -222,7 +227,7 @@ Toy 版额外有三球 / 六球玩法，但 C++ 算法按上游只支持 8ball /
 - `freeball/freeball-algorithm.test.cjs`：自由球分派 / 降级链 / 中央随机兜底单元测试（`node freeball/freeball-algorithm.test.cjs`）
 - `freeball/freeball-test.html`：自由球对战测试页
 
-C++ 座位自由球按难度分档沿用上游四档（休闲 → 1017 档，标准 / 中档 → 1214 档，专家 → 二档，极限 → 一档），并新增原生自由球处理器：GPT6.2 Sol / MiniMax M2.7 / HY4.1 / Ernie 5.5 / Qwen3.8 / Grok 4.7 / Qwen3.7 / WorkbuddyGlobal AutoMax / SeedCode 2.7 new / DeepSeek V4 Pro / Kimi K2.5 / Qwen Long / Qwen3.5 Flash / Qwen3.5 397B；Qwen4 35B-a3b 不处理自由球摆位，走现有兜底链。极限在 Toy 里对应上游 extreme。
+C++ 座位自由球按难度分档沿用上游四档（休闲 → 1017 档，标准 / 中档 → 1214 档，专家 → 二档，极限 → 一档），并新增原生自由球处理器：GPT6.2 Sol / MiniMax M2.7 / HY4.1 / Ernie 5.5 / Qwen3.8 / Grok 4.7 / Qwen3.7 / WorkbuddyGlobal AutoMax / SeedCode 2.7 new / DeepSeek V4 Pro / Kimi K2.5 / Qwen Long / Qwen3.5 Flash / Qwen3.5 397B / DeepSeek V4.1 Flash 1017 xhigh / Kimi K2.7 Code / MiMo V2.6 Pro high / MiniMax M3.1 Flash；GLM5.3 Flash 与 Qwen4 35B-a3b 不处理自由球摆位，走现有兜底链。极限在 Toy 里对应上游 extreme。
 
 ## 内容安全（自由输入）
 
