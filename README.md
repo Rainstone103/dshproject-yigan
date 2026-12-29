@@ -2,7 +2,7 @@
 
 一个基于 Android WebView + HTML5 Canvas 的 2D 物理游戏合集。  
 应用包名：`com.dsh.billiards`  
-当前版本：**3.2.2**（versionCode 214）  
+当前版本：**3.2.3**（versionCode 215）  
 Android：minSdk 24 / targetSdk 34
 
 ## 游戏
@@ -107,7 +107,7 @@ tools/
 产物：
 
 ```text
-dist/一杆清台-v3.2.2.apk
+dist/一杆清台-v3.2.3.apk
 ```
 
 脚本默认使用：
@@ -180,7 +180,10 @@ adb install -r -d <新版本.apk>
 
 - 新增 MiniMax M3.1 Flash C++ 模型（上游 `AI-cpp-beating2.7` 分支 12-29 交卷）。
 
-- 三球/六球检测：Kimi K2.7 Code、MiMo V2.6 Pro high、DeepSeek V4.1 Flash 1017 xhigh、MiniMax M3.1 Flash 已有显式三/六模式处理，已开放；GLM5.3 Flash 源码没有独立三/六模式分支，暂未开放。
+- 三球/六球检测：Kimi K2.7 Code、MiMo V2.6 Pro high、DeepSeek V4.1 Flash 1017 xhigh、MiniMax M3.1 Flash 已有显式三/六模式处理，已开放；GLM5.3 Flash 与稍远期的 10 个模型（Qwen3.7 Flash、Qwen3.8 Flash high、Workbuddy AutoFast、Workbuddy AutoMax、DeepSeek V4 Pro、Kimi K2.5、Qwen Long、Qwen4 35B-a3b、Qwen3.5 Flash、Qwen3.5 397B-a17b）未发现显式三/六处理，暂未开放。另测 Grok 4.7 也不支持。
+- 三球/六球选座页：不支持的 C++ 模型禁用并叠加灰度滤镜；支持的模型保持正常显示。
+- 厂商内 C++ 模型按新老排序；混元组顺序为 HY4.1 > HY4 > Workbuddy AutoMax > Workbuddy AutoFast。
+- 支持原生自由球的 C++ 模型在模型列表中显示「原生自由球」标记。
 
 - 导入 cpp 时会提示下载 C++ 编译器：CppPlaygroundSelfHosted（Clang 23.1.1，支持 C++17 / C++23 / C++26），预估 47MB；提供 GitHub、镜像站和暂不下载。清华镜像暂未收录，镜像按钮使用 ghproxy。
 
@@ -250,6 +253,8 @@ adb install -r -d <新版本.apk>
 - 3.1.4 托管入口改为直接点击自己的记分板：卡片上显示「托管」/「托管中」，点击后可选择 C++/LLM 或选「自己打」取消；不再占用顶栏。
 
 - 3.1.5 回放顶栏新增「清理缓存」：确认后删除已保存的回放/残局缓存文件和回放列表；当前未结束的对局录制不中断。
+
+- 3.2.3 三球/六球选座灰度提示、厂商内模型新老排序、原生自由球标记；检测稍远期 10 个模型，均不支持三球/六球。
 
 - 3.2.2 新增上游 C++ 模型 MiniMax M3.1 Flash；Kimi K2.7 Code、MiMo V2.6 Pro high、DeepSeek V4.1 Flash 1017 xhigh、MiniMax M3.1 Flash 支持三球/六球。
 
