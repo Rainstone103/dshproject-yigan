@@ -26,7 +26,36 @@ function pocketMouth(p) { return POCKET_R * pocketScale(p); }
 function pocketCapture(p) { return pocketMouth(p) * PHYS.capture; }
 function pocketContain(p) { return pocketMouth(p) * PHYS.contain; }
 const POCKET_PASS_TIME = 0.8;
+// 袋口吸附：按标准数学角度（y 向上）计算球的方向。
+// 边袋：上中袋 30°~150°、下中袋 -150°~-30°。
+// 角袋：以左下角袋 -235°~-45° 为例，其余角袋按同宽角度窗旋转。
+const POCKET_SUCTION_CORNERS = {
+  bl: { center: -140, half: 95 },
+  br: { center: -50, half: 95 },
+  tr: { center: 40, half: 95 },
+  tl: { center: 130, half: 95 },
+};
+function pocketSuctionDir(p, vx, vy) {
+  if (!p || !Number.isFinite(vx) || !Number.isFinite(vy)) return false;
+  const deg = Math.atan2(-vy, vx) * 180 / Math.PI;
+  const eps = 1e-6;
+  if (p.corner) {
+    const c = POCKET_SUCTION_CORNERS[p.id];
+    if (!c) return false;
+    const diff = Math.abs(((deg - c.center + 540) % 360) - 180);
+    return diff <= c.half + eps;
+  }
+  if (p.id === 'tm') return deg >= 30 - eps && deg <= 150 + eps;
+  if (p.id === 'bm') return deg >= -150 - eps && deg <= -30 + eps;
+  return false;
+}
+function pocketSuction(b, p) {
+  if (!b || !p) return false;
+  return pocketSuctionDir(p, b.vx, b.vy);
+}
+
 function pocketPassesThrough(b, p) {
+  if (pocketSuction(b, p)) return false;
   if (!b || !p) return false;
   const r = pocketCapture(p);
   const d = Math.hypot(b.x - p.x, b.y - p.y);
@@ -225,27 +254,27 @@ function avatarForProvider(provider, model, name) {
 function avatarForSeat(seat) {
   if (!seat) return '';
   if (seat.type === 'local') return 'avatars/local.png';
-  if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low' || seat.type === 'bot-deepseek-v4pro') return 'avatars/deepseek.png';
+  if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low' || seat.type === 'bot-deepseek-v4pro' || seat.type === 'bot-deepseek-v4.1-flash-1017-xhigh') return 'avatars/deepseek.png';
   if (seat.type === 'bot-qwen') return 'avatars/qwen.png';
   if (seat.type === 'bot-ernie55') return 'avatars/ernie.png';
   if (seat.type === 'bot-hy4' || seat.type === 'bot-hy41') return 'avatars/hunyuan.png';
   if (seat.type === 'bot-muse13') return 'avatars/muse.png';
   if (seat.type === 'bot-minimax') return 'avatars/minimax.png';
   if (seat.type === 'bot-doubao') return 'avatars/doubao.png';
-  if (seat.type === 'bot-mimo') return 'avatars/mimo.png';
+  if (seat.type === 'bot-mimo' || seat.type === 'bot-mimo-v2.6-pro-high') return 'avatars/mimo.png';
   if (seat.type === 'bot-step5') return 'avatars/stepfun.png';
-  if (seat.type === 'bot-glm') return 'avatars/glm.png';
+  if (seat.type === 'bot-glm' || seat.type === 'bot-glm53flash') return 'avatars/glm.png';
   if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new' || seat.type === 'bot-gpt6-luna') return 'avatars/gpt.png';
   if (seat.type === 'bot-gemini4' || seat.type === 'bot-gemini4-helium' || seat.type === 'bot-gemini4-neon') return 'avatars/gemini.png';
   if (seat.type === 'bot-gpt62sol') return 'avatars/gpt.png';
-  if (seat.type === 'bot-kimi' || seat.type === 'bot-kimi-k2.5') return 'avatars/kimi.png';
+  if (seat.type === 'bot-kimi' || seat.type === 'bot-kimi-k2.5' || seat.type === 'bot-kimi-k2.7-code') return 'avatars/kimi.png';
   if (seat.type === 'bot-qwen4' || seat.type === 'bot-qwen4-35b') return 'avatars/qwen-large.png';
   if (seat.type === 'bot-qwen37' || seat.type === 'bot-qwen38' || seat.type === 'bot-qwen35flash' || seat.type === 'bot-qwen35-397b' || seat.type === 'bot-qwen-long') return 'avatars/qwen.png';
   if (seat.type === 'bot-grok47') return 'avatars/grok.png';
   if (seat.type === 'bot-workbuddy-fast' || seat.type === 'bot-workbuddy-max') return 'avatars/hunyuan.png';
   if (seat.type === 'bot-doubao-2.2' || seat.type === 'bot-doubao-code' || seat.type === 'bot-doubao-code-new' || seat.type === 'bot-seedcode') return 'avatars/doubao.png';
   if (seat.type === 'bot-claude55' || seat.type === 'bot-claude55-relay') return 'avatars/claude.png';
-  if (seat.type === 'bot-minimax27') return 'avatars/minimax.png';
+  if (seat.type === 'bot-minimax27' || seat.type === 'bot-minimax31flash') return 'avatars/minimax.png';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (p) return avatarForProvider(p.provider, p.model, p.name);
@@ -258,13 +287,16 @@ function avatarTextForSeat(seat) {
   if (seat.type === 'local') return 'AI';
   if (seat.type === 'custom') return 'C++';
   if (seat.type === 'bot-deepseek' || seat.type === 'bot-deepseek-low') return 'DS';
+  if (seat.type === 'bot-deepseek-v4.1-flash-1017-xhigh') return 'D17';
   if (seat.type === 'bot-minimax') return 'MM';
   if (seat.type === 'bot-qwen') return 'QW';
   if (seat.type === 'bot-doubao') return 'DB';
   if (seat.type === 'bot-hy4') return 'HY';
   if (seat.type === 'bot-mimo') return 'MI';
+  if (seat.type === 'bot-mimo-v2.6-pro-high') return 'MP';
   if (seat.type === 'bot-step5') return 'S5';
   if (seat.type === 'bot-glm') return 'GL';
+  if (seat.type === 'bot-glm53flash') return 'G53';
   if (seat.type === 'bot-gpt-astra' || seat.type === 'bot-gpt-astra-new') return 'G6';
   if (seat.type === 'bot-gpt6-luna') return 'L6';
   if (seat.type === 'bot-gemini4') return 'GM';
@@ -285,6 +317,7 @@ function avatarTextForSeat(seat) {
   if (seat.type === 'bot-hy41') return 'H4';
   if (seat.type === 'bot-ernie55') return 'BE';
   if (seat.type === 'bot-kimi') return 'KM';
+  if (seat.type === 'bot-kimi-k2.7-code') return 'K27';
   if (seat.type === 'bot-qwen4') return 'Q4';
   if (seat.type === 'bot-doubao-2.2') return 'D2';
   if (seat.type === 'bot-doubao-code') return 'DC';
@@ -293,6 +326,7 @@ function avatarTextForSeat(seat) {
   if (seat.type === 'bot-claude55-relay') return 'CR';
   if (seat.type === 'bot-muse13') return 'MS';
   if (seat.type === 'bot-minimax27') return 'M2';
+  if (seat.type === 'bot-minimax31flash') return 'M31';
   if (seat.type === 'ai') {
     const p = getAiProfile(seat.aiId);
     if (!p) return 'LLM';
@@ -436,7 +470,7 @@ let AI_THINK_OVERRIDE = null;
 let AI_SHOT_LIMIT_OVERRIDE = null;
 let PHYS_ACC = 0;
 const PHYS_STEP = 1 / 240;
-const LAN_NET_VERSION = '1.5.11';
+const LAN_NET_VERSION = '3.2.6';
 let RECORDER = null;
 let REPLAYS = [];
 let REPLAY_ACTIVE = false;
@@ -503,6 +537,8 @@ function seatDifficulty(player = G.current) {
 }
 
 const CPP_SUPPORTED_MODES = ['8ball', '9ball', '10ball', 'rotation', 'snooker', 'snooker6'];
+// 近期上游模型显式支持三球/六球；GLM5.3 Flash 没有三/六模式分支，保持旧模式列表。
+const CPP_SUPPORTED_MODES_3_6 = [...CPP_SUPPORTED_MODES, '3ball', '6ball'];
 const WASM_BOTS = {
   deepseek: { name: 'DeepSeek V4.1 Flash high cpp 2.7', factory: 'createDeepseekHighBot', modes: CPP_SUPPORTED_MODES },
   'deepseek-low': { name: 'DeepSeek V4.1 Flash low cpp 2.7', factory: 'createDeepseekLowBot', modes: CPP_SUPPORTED_MODES },
@@ -544,22 +580,27 @@ const WASM_BOTS = {
   'qwen4-35b': { name: 'Qwen4 35B-a3b cpp 2.7', factory: 'createQwen435bBot', modes: CPP_SUPPORTED_MODES },
   'qwen35flash': { name: 'Qwen3.5 Flash cpp 2.7', factory: 'createQwen35FlashBot', modes: CPP_SUPPORTED_MODES },
   'qwen35-397b': { name: 'Qwen3.5 397B-a17b cpp 2.7', factory: 'createQwen35397bBot', modes: CPP_SUPPORTED_MODES },
+  glm53flash: { name: 'GLM5.3 Flash cpp 2.7', factory: 'createGlm53FlashBot', modes: CPP_SUPPORTED_MODES },
+  'kimi-k2.7-code': { name: 'Kimi K2.7 Code cpp 2.7', factory: 'createKimiK27CodeBot', modes: CPP_SUPPORTED_MODES_3_6 },
+  'mimo-v2.6-pro-high': { name: 'MiMo V2.6 Pro high cpp 2.7', factory: 'createMimoV26ProHighBot', modes: CPP_SUPPORTED_MODES_3_6 },
+  'deepseek-v4.1-flash-1017-xhigh': { name: 'DeepSeek V4.1 Flash 1017 xhigh cpp 2.7', factory: 'createDeepseekV41Flash1017XhighBot', modes: CPP_SUPPORTED_MODES_3_6 },
+  minimax31flash: { name: 'MiniMax M3.1 Flash cpp 2.7', factory: 'createMinimax31FlashBot', modes: CPP_SUPPORTED_MODES_3_6 },
 };
 const CPP_VENDORS = [
   { id: 'builtin', name: '内置', sub: 'local', avatar: 'avatars/local.png' },
-  { id: 'deepseek', name: '深度求索', sub: 'deepseek', avatar: 'avatars/deepseek.png', bots: ['deepseek-v4pro', 'deepseek', 'deepseek-low'] },
+  { id: 'deepseek', name: '深度求索', sub: 'deepseek', avatar: 'avatars/deepseek.png', bots: ['deepseek-v4.1-flash-1017-xhigh', 'deepseek', 'deepseek-low', 'deepseek-v4pro'] },
   { id: 'qwen', name: '阿里云', sub: 'qwen', avatar: 'avatars/qwen-large.png', bots: ['qwen4', 'qwen4-35b', 'qwen38', 'qwen37', 'qwen35flash', 'qwen35-397b', 'qwen-long'] },
-  { id: 'moonshot', name: '月之暗面', sub: 'kimi', avatar: 'avatars/kimi.png', bots: ['kimi', 'kimi-k2.5'] },
-  { id: 'minimax', name: '稀宇科技', sub: 'minimax', avatar: 'avatars/minimax.png', bots: ['minimax27', 'minimax'] },
+  { id: 'moonshot', name: '月之暗面', sub: 'kimi', avatar: 'avatars/kimi.png', bots: ['kimi', 'kimi-k2.7-code', 'kimi-k2.5'] },
+  { id: 'minimax', name: '稀宇科技', sub: 'minimax', avatar: 'avatars/minimax.png', bots: ['minimax', 'minimax31flash', 'minimax27'] },
   { id: 'doubao', name: '字节跳动', sub: 'doubao', avatar: 'avatars/doubao.png', bots: ['seedcode', 'doubao-2.2', 'doubao', 'doubao-code'] },
   { id: 'claude', name: 'Anthropic', sub: 'claude', avatar: 'avatars/claude-large.png', bots: ['claude55'] },
   { id: 'gemini', name: 'Google', sub: 'gemini', avatar: 'avatars/gemini.png', bots: ['gemini4-helium', 'gemini4-neon', 'gemini4'] },
-  { id: 'gpt', name: 'OpenAI', sub: 'gpt', avatar: 'avatars/gpt.png', bots: ['gpt62sol', 'gpt6-luna', 'gpt-astra'] },
-  { id: 'glm', name: '智谱', sub: 'glm', avatar: 'avatars/glm.png', bots: ['glm'] },
-  { id: 'mimo', name: '小米', sub: 'mimo', avatar: 'avatars/mimo.png', bots: ['mimo'] },
+  { id: 'gpt', name: 'OpenAI', sub: 'gpt', avatar: 'avatars/gpt.png', bots: ['gpt-astra', 'gpt62sol', 'gpt6-luna'] },
+  { id: 'glm', name: '智谱', sub: 'glm', avatar: 'avatars/glm.png', bots: ['glm', 'glm53flash'] },
+  { id: 'mimo', name: '小米', sub: 'mimo', avatar: 'avatars/mimo.png', bots: ['mimo-v2.6-pro-high', 'mimo'] },
   { id: 'step', name: '阶跃星辰', sub: 'step', avatar: 'avatars/stepfun.png', bots: ['step5'] },
   { id: 'ernie', name: '百度', sub: 'ernie', avatar: 'avatars/ernie.png', bots: ['ernie55'] },
-  { id: 'tencent', name: 'workbuddy', sub: '混元', avatar: 'avatars/hunyuan.png', bots: ['workbuddy-max', 'workbuddy-fast', 'hy41', 'hy4'] },
+  { id: 'tencent', name: 'workbuddy', sub: '混元', avatar: 'avatars/hunyuan.png', bots: ['hy41', 'hy4', 'workbuddy-max', 'workbuddy-fast'] },
   { id: 'xai', name: 'xAI', sub: 'grok', avatar: 'avatars/grok.png', bots: ['grok47'] },
   { id: 'muse', name: 'Meta', sub: 'muse', avatar: 'avatars/muse.png', bots: ['muse13'] },
 ];
@@ -645,7 +686,7 @@ function seatProfile(player = G.current) {
 }
 function isHumanTurn() {
   if (!G) return false;
-  if (G.net) return !!G.net.connected && G.current === G.net.localPlayer && !G.net.pendingShot;
+  if (G.net) return !!G.net.connected && G.net.localPlayer >= 0 && G.current === G.net.localPlayer && !G.net.pendingShot && !(trusteeAt(G.current) && trusteeAt(G.current).active);
   return !isAI(G.current);
 }
 function cueBall() { return G ? G.balls.find((b) => b.id === 0) : null; }
@@ -978,6 +1019,7 @@ function newGame(opts = {}) {
   const p1Name = seatNames[1];
   G = {
     mode, replayMode: requestedMode, opponent, difficulty: seats[1].difficulty || S.difficulty, R,
+    trustees: [null, null],
     costStart: !opts.preview && !REPLAY_ACTIVE ? { ...(S.tokenUsage && S.tokenUsage.cost || {}) } : null,
     playerCosts: [{ calls: 0, cost: {} }, { calls: 0, cost: {} }],
     balls,
@@ -1175,11 +1217,13 @@ function updateSandboxButton() {
   btn.textContent = btn.disabled ? '沙箱已用完' : `进入沙箱 ${Math.max(0, turn - used)}/${turn}`;
 }
 
+function trusteeAt(seat) {
+  return G && Array.isArray(G.trustees) ? G.trustees[seat] : null;
+}
+
 function trusteeSeatIndex() {
   if (!G || SB || REPLAY_ACTIVE || isLanGame()) return -1;
-  if (G.trustee && G.trustee.active) return G.trustee.seatIndex;
-  if (G.seats && G.seats[0] && G.seats[0].type === 'human') return 0;
-  return -1;
+  return 0;
 }
 
 function trusteeChoiceLabel(choice) {
@@ -1222,24 +1266,68 @@ function trusteeSeatForChoice(choice, base) {
 function updateTrusteeUI() {
   const menu = $('#menuTrustee');
   const note = $('#menuTrusteeNote');
-  const active = !!(G && G.trustee && G.trustee.active);
-  const show = !!(G && !REPLAY_ACTIVE && !SB && G.phase !== 'over' && G.phase !== 'shooting' && !isLanGame() && trusteeSeatIndex() >= 0 && !$('#welcome').classList.contains('show'));
+  const t = trusteeAt(0);
+  const active = !!(t && t.active);
+  const show = !!(G && !REPLAY_ACTIVE && !SB && G.phase !== 'over' && G.phase !== 'shooting' && !isLanGame() && !$('#welcome').classList.contains('show'));
   if (menu) menu.hidden = !show;
-  if (note) note.textContent = active ? '托管中 · ' + trusteeChoiceLabel(G.trustee.choice) : '选择 C++/LLM 代打';
+  if (note) note.textContent = active ? '托管中 · ' + trusteeChoiceLabel(t.choice) : '选择 C++/LLM 代打';
 }
 
-function setTrusteeChoice(choice) {
+function openSeatCard(seatIndex) {
+  if (!G || REPLAY_ACTIVE || SB) return;
+  if (isLanGame()) {
+    if (G.net && lanSeatOfClient(localNetId()) < 0) {
+      openRoomModal();
+      return;
+    }
+    openTrusteePicker(seatIndex);
+    return;
+  }
+  openTrusteePicker(seatIndex);
+}
+
+function setTrusteeChoice(choice, seatIndex = trusteeSeatIndex()) {
   if (!G || REPLAY_ACTIVE || SB) return false;
-  if (choice === 'human') {
-    if (G.trustee && G.trustee.active) stopTrustee();
+  const idx = seatIndex === 0 || seatIndex === 1 ? seatIndex : -1;
+  if (idx < 0) { showToast('请选择要更换的座位', true); return false; }
+  if (G.net) {
+    if (choice === 'human') {
+      if (!trusteeAt(idx) || !trusteeAt(idx).active) return true;
+      if (!lanMayCancelTrustee(localNetId(), idx)) { showToast('你不能取消这个托管', true); return false; }
+      lanRequestRoomAction({ type: 'trustee-cancel', seat: idx });
+      return true;
+    }
+    if (!lanMayTrustee(localNetId())) { showToast('当前规则不允许你托管', true); return false; }
+    if (G.phase === 'over') return false;
+    const res = lanRequestRoomAction({ type: 'trustee', seat: idx, choice, label: trusteeChoiceLabel(choice) });
+    if (G.net.role === 'host') {
+      // local host action is synchronous
+    }
     return true;
   }
-  if (isLanGame() || G.phase === 'over') return false;
-  const idx = trusteeSeatIndex();
-  if (idx < 0) { showToast('当前没有可托管的本地玩家', true); return false; }
-  const existing = G.trustee && G.trustee.active && G.trustee.seatIndex === idx ? G.trustee : null;
-  const base = existing ? existing.originalSeat : G.seats[idx];
-  if (!base || base.type !== 'human') { showToast('当前不是本地玩家席位，不能托管', true); return false; }
+  if (choice === 'human') {
+    const t = trusteeAt(idx);
+    if (t && t.active) return stopTrustee(idx);
+    if (isLanGame()) return false;
+    const old = G.seats[idx] || {};
+    if (!Array.isArray(G.trustees)) G.trustees = [null, null];
+    G.trustees[idx] = null;
+    G.seats[idx] = { ...old, type: 'human', thinkLevel: 'none' };
+    delete G.seats[idx].aiId;
+    G.seatNames = computeSeatNames(G.seats);
+    if (G.seatNames[idx]) G.players[idx].name = G.seatNames[idx];
+    G.players[idx].isAI = false;
+    G.opponent = seatsOpponent(G.seats);
+    G.lastShownTurn = null;
+    updateHUD();
+    showToast(idx === 0 ? '已切回自己打' : '已切回玩家');
+    return true;
+  }
+  if (G.phase === 'over') return false;
+  if (isLanGame()) return false;
+  const existing = trusteeAt(idx);
+  const base = existing && existing.active ? existing.originalSeat : G.seats[idx];
+  if (!base) return false;
   const seat = trusteeSeatForChoice(choice, base);
   if (!seat) { showToast('这个模型不能用于当前模式', true); return false; }
   clearTimeout(aiTimer);
@@ -1248,52 +1336,175 @@ function setTrusteeChoice(choice) {
   G.aiPlan = null;
   G.aiRetry = 0;
   G.seats[idx] = seat;
-  G.trustee = { active: true, choice, seatIndex: idx, originalSeat: { ...base } };
+  if (!Array.isArray(G.trustees)) G.trustees = [null, null];
+  G.trustees[idx] = { active: true, choice, seatIndex: idx, owner: 'local', originalSeat: { ...base } };
   G.seatNames = computeSeatNames(G.seats);
   if (G.seatNames[idx]) G.players[idx].name = G.seatNames[idx];
   G.players[idx].isAI = true;
   G.opponent = seatsOpponent(G.seats);
   G.lastShownTurn = null;
   updateHUD();
-  showToast('已托管：' + trusteeChoiceLabel(choice));
+  showToast((idx === 0 ? '' : 'P2 ') + '已更换为 ' + trusteeChoiceLabel(choice));
   if (!paused && G.current === idx && G.phase !== 'over' && G.phase !== 'shooting') maybeAi();
   return true;
 }
 
-function stopTrustee() {
-  if (!G || !G.trustee || !G.trustee.active) return false;
-  const t = G.trustee;
+function stopTrustee(seatIndex = trusteeSeatIndex()) {
+  const t = trusteeAt(seatIndex);
+  if (!G || !t || !t.active) return false;
   clearTimeout(aiTimer);
   aiToken++;
   G.aiThinking = false;
   G.aiPlan = null;
   G.aiRetry = 0;
-  G.trustee = null;
-  G.seats[t.seatIndex] = { ...t.originalSeat };
+  G.trustees[seatIndex] = null;
+  G.seats[seatIndex] = { ...t.originalSeat };
   G.seatNames = computeSeatNames(G.seats);
-  if (G.seatNames[t.seatIndex]) G.players[t.seatIndex].name = G.seatNames[t.seatIndex];
-  G.players[t.seatIndex].isAI = false;
+  if (G.seatNames[seatIndex]) G.players[seatIndex].name = G.seatNames[seatIndex];
+  G.players[seatIndex].isAI = isAI(seatIndex);
   G.opponent = seatsOpponent(G.seats);
   G.lastShownTurn = null;
   updateHUD();
-  showToast('已取消托管，自己打');
+  showToast('已取消托管，恢复原座位');
   return true;
 }
 
-function openTrusteePicker() {
+const ROOM_RULE_TEXT = [
+  '仅房主可以安排托管、换座和邀请；成员不能自助托管，也不能操作别人。',
+  '局内成员可以托管；只有房主可以安排换座和邀请。',
+  '局内成员可以托管、换座和邀请；观众由房主或局内成员安排入座。',
+  '局内成员可以托管、换座和邀请；观众可以申请入座，需房主和目标座位成员同时同意。',
+  '局内成员可以托管、换座和邀请；观众可以申请入座，只需目标座位成员同意。',
+];
+
+function roomInfoNow() {
+  if (!G || !G.net) return null;
+  return G.net.role === 'host' ? lanRoomInfo() : (LAN.room || null);
+}
+
+function roomSeatOf(room, id) {
+  if (!room || !id) return -1;
+  for (let s = 0; s < 2; s++) if ((room.controllers[s] || []).includes(id)) return s;
+  return -1;
+}
+
+function roomClientName(room, id) {
+  const c = room && Array.isArray(room.clients) ? room.clients.find((x) => x.id === id) : null;
+  return c ? c.name : (id === 'host' ? '房主' : (id || '空座'));
+}
+
+function maybePromptPending() {
+  if (!G || !G.net) return;
+  const room = roomInfoNow();
+  if (!room) return;
+  const id = localNetId();
+  const p = (room.pending || []).find((x) => (x.required || []).includes(id));
+  if (!p) { if (LAN.shownPending) LAN.shownPending = ''; return; }
+  if (LAN.shownPending === p.id) return;
+  LAN.shownPending = p.id;
+  showToast(`有观众申请坐 P${p.seat + 1}，请在房间中处理`, true);
+  if (!anyModalOpen()) openRoomModal();
+}
+
+function updateRoomUI() {
+  const modal = $('#roomModal');
+  if (!modal || !modal.classList.contains('show')) return;
+  if (!G || !G.net) return;
+  const room = roomInfoNow();
+  if (!room) return;
+  const host = G.net.role === 'host';
+  const localId = localNetId();
+  const localSeat = roomSeatOf(room, localId);
+  const selectedRule = Number(room.seatRule || LAN.seatRule || 0);
+  const rule = $('#roomRule');
+  if (rule) {
+    rule.innerHTML = ROOM_RULE_TEXT.map((t, i) => `<option value="${i}">${i}. ${esc(t.slice(0, 22))}${t.length > 22 ? '…' : ''}</option>`).join('');
+    rule.value = String(selectedRule);
+    rule.disabled = !host || !!LAN.bt;
+    if (typeof window.refreshSelectLabels === 'function') window.refreshSelectLabels();
+  }
+  const ruleWrap = $('#roomRuleWrap');
+  if (ruleWrap) ruleWrap.hidden = !host || !!LAN.bt;
+  const note = $('#roomRuleNote');
+  if (note) note.textContent = ROOM_RULE_TEXT[selectedRule] || '';
+  const canTrustee = host || (selectedRule >= 1 && localSeat >= 0);
+  const canArrange = !LAN.bt && (host || (selectedRule >= 2 && localSeat >= 0));
+  const seats = $('#roomSeats');
+  if (seats) {
+    seats.innerHTML = [0, 1].map((s) => {
+      const cid = (room.controllers[s] || [])[0] || null;
+      const t = trusteeAt(s);
+      const name = t && t.active ? (t.label || trusteeChoiceLabel(t.choice)) : (cid ? roomClientName(room, cid) : '空座');
+      const owner = t && t.active ? roomClientName(room, t.owner) : '';
+      return `<div class="room-seat-row">
+        <span class="room-tag">P${s + 1}</span>
+        <span class="grow"><b>${esc(name)}</b>${t && t.active ? ` <span class="room-tag ai">托管</span> <small>${esc(owner)} 付费</small>` : ` <span class="room-tag">${cid ? '玩家' : '空座'}</span>`}</span>
+        ${canTrustee ? `<button class="room-btn primary" data-room-ai="${s}">托管 / 换 AI</button>` : ''}
+        ${t && t.active && lanMayCancelTrustee(localId, s) ? `<button class="room-btn danger" data-room-cancel-ai="${s}">取消托管</button>` : ''}
+        ${host && !LAN.bt ? `<button class="room-btn" data-room-empty="${s}">清空座位</button>` : ''}
+      </div>`;
+    }).join('');
+  }
+  const clients = $('#roomClients');
+  if (clients) {
+    clients.innerHTML = `<div class="room-seat-row"><b>房间成员</b></div>` + (room.clients || []).map((c) => {
+      const s = roomSeatOf(room, c.id);
+      const tags = [
+        c.isHost ? '房主' : '',
+        c.id === localId ? '你' : '',
+        s >= 0 ? `P${s + 1}` : '观众',
+      ].filter(Boolean);
+      const buttons = [];
+      if (canArrange) {
+        for (const seat of [0, 1]) {
+          if (seat !== s) buttons.push(`<button class="room-btn" data-room-client="${esc(c.id)}" data-room-seat="${seat}">${s >= 0 ? '换到' : '请坐'} P${seat + 1}</button>`);
+        }
+        if (s >= 0 && host) buttons.push(`<button class="room-btn" data-room-client="${esc(c.id)}" data-room-seat="-1">观众</button>`);
+      }
+      if (!s && localSeat < 0 && c.id === localId && selectedRule >= 3) {
+        buttons.push('<button class="room-btn primary" data-room-sit="0">申请 P1</button><button class="room-btn primary" data-room-sit="1">申请 P2</button>');
+      }
+      return `<div class="room-client-row"><span class="grow"><b>${esc(c.name)}</b> ${tags.map((x) => `<span class="room-tag ${x === '你' ? 'you' : ''}">${esc(x)}</span>`).join(' ')}</span>${buttons.join('')}</div>`;
+    }).join('');
+  }
+  const pending = $('#roomPending');
+  if (pending) {
+    const list = Array.isArray(room.pending) ? room.pending : [];
+    pending.innerHTML = list.length ? list.map((p) => {
+      const requiredNames = (p.required || []).map((id) => roomClientName(room, id)).join('、');
+      const canAct = host || (p.required || []).includes(localId);
+      const canApprove = (p.required || []).includes(localId) || (host && !(p.required || []).length);
+      const done = (p.approvals || []).map((id) => roomClientName(room, id)).join('、');
+      return `<div class="room-pending-row"><span class="grow"><b>${esc(roomClientName(room, p.clientId))}</b> 申请 P${p.seat + 1} · 需 ${esc(requiredNames || '无需审批')}${done ? `（已同意：${esc(done)}）` : ''}</span>
+        ${canApprove ? `<button class="room-btn primary" data-room-pending="${esc(p.id)}" data-room-approve="1">同意</button>` : ''}
+        ${canAct ? `<button class="room-btn danger" data-room-pending="${esc(p.id)}" data-room-approve="0">拒绝</button>` : ''}
+      </div>`;
+    }).join('') : '<div class="room-empty">没有待处理的入座申请</div>';
+  }
+}
+
+function openRoomModal() {
+  if (!G || !G.net) { showToast('当前不在联机房间', true); return; }
+  openModal('roomModal');
+  updateRoomUI();
+}
+
+function openTrusteePicker(seatIndex = trusteeSeatIndex()) {
   if (!G || REPLAY_ACTIVE || SB) return;
-  if (isLanGame()) { showToast('联网对局暂不支持托管', true); return; }
   if (G.phase === 'over' || G.phase === 'shooting') return;
-  if (trusteeSeatIndex() < 0) { showToast('当前没有可托管的本地玩家', true); return; }
+  if (G.net && !lanMayTrustee(localNetId())) { showToast('当前规则不允许你托管', true); return; }
+  const idx = seatIndex === 0 || seatIndex === 1 ? seatIndex : -1;
+  if (idx < 0) return;
+  const t = trusteeAt(idx);
   clearTimeout(aiTimer);
   aiToken++;
   if (G.aiThinking) G.aiThinking = false;
   G.aiPlan = null;
   updateHUD();
   SEAT_PICKER_REPLAY = null;
-  SEAT_PICKER_TRUSTEE = { choice: G.trustee && G.trustee.active ? G.trustee.choice : 'human' };
+  SEAT_PICKER_TRUSTEE = { choice: t && t.active ? t.choice : 'human', seatIndex: idx, online: !!G.net };
   const title = $('#seatTypeTitle');
-  if (title) title.textContent = '选择托管模型';
+  if (title) title.textContent = idx === 0 ? '更换 P1 座位' : '更换 P2 座位';
   const cur = seatValueFromReplayChoice(SEAT_PICKER_TRUSTEE.choice);
   if (String(cur).startsWith('bot-')) {
     const vid = CPP_VENDOR_BY_BOT[String(cur).slice(4)];
@@ -1301,7 +1512,7 @@ function openTrusteePicker() {
   } else if (cur === 'local' || cur === 'custom') {
     SEAT_VENDOR_ACTIVE = 'builtin';
   }
-  renderSeatTypeList(0);
+  renderSeatTypeList(idx);
   const tabsEl = $('#seatTypeList .vendor-tabs');
   const activeTab = tabsEl && tabsEl.querySelector('.vendor-tab.active');
   if (tabsEl && activeTab) {
@@ -1312,6 +1523,7 @@ function openTrusteePicker() {
   const modal = $('#seatTypeModal');
   if (modal) modal.classList.add('show');
 }
+
 
 function enterPlayerSandbox() {
   if (PLAYER_SANDBOX) { cancelPlayerSandbox(); return; }
@@ -1404,13 +1616,12 @@ function updateHUD() {
   $('#modeTag').textContent = modeTag();
   $('#ruleTag').textContent = modeShortTag();
   const board = $('#scoreboard');
-  const trusteeSeat = trusteeSeatIndex();
   board.innerHTML = G.players.map((p, i) => {
     const active = G.current === i && G.phase !== 'over';
     const isAi = isAI(i);
     const isLocal = G.net ? i === G.net.localPlayer : i === 0;
-    const trusteeActive = !!(G.trustee && G.trustee.active && G.trustee.seatIndex === i);
-    const trusteeClickable = i === trusteeSeat && !REPLAY_ACTIVE && !SB && G.phase !== 'over' && G.phase !== 'shooting';
+    const trusteeActive = !!(trusteeAt(i) && trusteeAt(i).active);
+    const trusteeClickable = (!!G.net || !isLanGame()) && !REPLAY_ACTIVE && !SB && G.phase !== 'over' && G.phase !== 'shooting';
     let tag = '', chips = '', big = '', small = '';
     if (G.mode === '8ball') {
       if (p.group) tag = `<span class="ptag ${p.group}">${shortGroup(p.group)}</span>`;
@@ -1449,7 +1660,7 @@ function updateHUD() {
     return `<div class="pcard ${active ? 'active' : ''} ${isAi ? 'ai' : ''} ${G.winner === i ? 'winner' : ''}${trusteeClickable ? ' trustee-seat' : ''}"${trusteeClickable ? ` data-trustee-seat="${i}"` : ''}>
       <div class="pava">${avatarForSeat(G.seats[i]) ? `<img src="${avatarForSeat(G.seats[i])}" alt="">` : (isAi ? avatarTextForSeat(G.seats[i]) : isLocal ? '你' : (i === 0 ? 'P1' : 'P2'))}</div>
       <div class="pmain">
-        <div class="ptop"><b>${esc(p.name)}</b>${tag}${(trusteeActive || trusteeClickable) ? `<span class="ptag trustee-tag${trusteeActive ? ' active' : ''}" title="${trusteeActive ? '点击更换托管模型或取消托管' : '点击托管'} ">${trusteeActive ? '托管中' : '托管'}</span>` : ''}</div>
+        <div class="ptop"><b>${esc(p.name)}</b>${tag}${trusteeActive ? `<span class="ptag trustee-tag active" title="点击更换托管模型或取消托管">托管中</span>` : ''}</div>
         <div class="pballs">${chips}</div>
       </div>
       <div class="pnum"><b>${big}</b><small>${small}</small><span class="pcost" data-player="${i}"></span></div>
@@ -1503,17 +1714,18 @@ function updateHUD() {
   if (fbBtn) fbBtn.hidden = !((G.ballInHand || G.freeBallDrag) && isHumanTurn() && G.phase !== 'shooting' && G.phase !== 'over');
   $('#hintBar').classList.toggle('hide', G.phase === 'shooting' || G.aiThinking || G.phase === 'over');
   if (G.net && G.net.pendingShot) $('#hintBar').textContent = '等待主机确认击球…';
+  else if (G.net && G.net.localPlayer < 0) $('#hintBar').textContent = '观战中 · 等待入座或等待击球';
   else if (G.net && G.current !== G.net.localPlayer) $('#hintBar').textContent = '等待对方击球…';
   else if (G.ballInHand && isHumanTurn()) $('#hintBar').textContent = '拖动白球到合法位置，然后瞄准击球';
   else if (G.freeBallDrag && isHumanTurn()) $('#hintBar').textContent = '自由球：点白球可继续拖动调整，点其他地方瞄准';
   else if (G.aiThinking) $('#hintBar').textContent = 'AI 正在计算走位…';
-  else if (G.trustee && G.trustee.active && G.current === G.trustee.seatIndex) $('#hintBar').textContent = '托管中 · ' + ((G.players[G.current] && G.players[G.current].name) || 'AI') + ' 代打';
+  else if (trusteeAt(G.current) && trusteeAt(G.current).active) $('#hintBar').textContent = '托管中 · ' + ((G.players[G.current] && G.players[G.current].name) || 'AI') + ' 代打';
   else $('#hintBar').textContent = '拖动桌面瞄准 · 右侧球杆下滑击球';
   if (G.phase !== 'over' && !REPLAY_ACTIVE && !$('#welcome').classList.contains('show') && G.lastShownTurn !== G.current) {
     G.lastShownTurn = G.current;
     const myTurn = G.net ? G.current === G.net.localPlayer : G.current === 0;
     const who = (G.players[G.current] && G.players[G.current].name) || '对手';
-    const trusteeTurn = !!(G.trustee && G.trustee.active && G.current === G.trustee.seatIndex);
+    const trusteeTurn = !!(trusteeAt(G.current) && trusteeAt(G.current).active);
     if (trusteeTurn) showBanner('托管回合', `${who} 代打`, '', 1100);
     else showBanner(myTurn ? '你的回合' : `${who} 的回合`, myTurn ? '请击球' : '等待对方击球', myTurn ? 'good' : '', 1100);
     updatePowerUI();
@@ -2917,13 +3129,15 @@ function validCuePosition(x, y, ignore) {
 
 function maybeAi() {
   if (SB || REPLAY_ACTIVE || !G || G.phase === 'over' || paused) return;
-  if (!isAI(G.current)) return;
+  const canAuto = G.net ? lanClientMayAuto(G.current) : isAI(G.current);
+  if (!canAuto) return;
   if (G.phase !== 'aim' && G.phase !== 'ballInHand') return;
   clearTimeout(aiTimer);
   const token = ++aiToken;
   aiTimer = setTimeout(() => {
     if (!G || token !== aiToken || paused) return;
-    if (!isAI(G.current) || G.phase === 'over' || G.phase === 'shooting') return;
+    const canAutoNow = G.net ? lanClientMayAuto(G.current) : isAI(G.current);
+    if (!canAutoNow || G.phase === 'over' || G.phase === 'shooting') return;
     aiTakeShot(token);
   }, 620);
 }
@@ -3409,11 +3623,15 @@ const NATIVE_CPP_FREEFALL = {
   'qwen-long': { kind: 'qwen-long', label: 'Qwen Long' },
   qwen35flash: { kind: 'qwen35flash', label: 'Qwen3.5 Flash' },
   'qwen35-397b': { kind: 'qwen35-397b', label: 'Qwen3.5 397B-a17b' },
+  'deepseek-v4.1-flash-1017-xhigh': { kind: 'deepseek-v4.1-flash-1017-xhigh', label: 'DeepSeek V4.1 Flash 1017 xhigh' },
+  'kimi-k2.7-code': { kind: 'kimi-k2.7-code', label: 'Kimi K2.7 Code' },
+  'mimo-v2.6-pro-high': { kind: 'mimo-v2.6-pro-high', label: 'MiMo V2.6 Pro high' },
+  minimax31flash: { kind: 'minimax31flash', label: 'MiniMax M3.1 Flash' },
 };
 const CPP_FREEFALL_TIERS = [
-  ['gpt6-luna', 'gpt61', 'qwen4', 'gpt62sol', 'minimax31', 'hy41'],
-  ['gemini4', 'kimi', 'ernie55', 'workbuddy-max', 'minimax27'],
-  ['1214', 'qwen38', 'seedcode'],
+  ['gpt6-luna', 'gpt61', 'qwen4', 'gpt62sol', 'minimax31', 'hy41', 'deepseek-v4.1-flash-1017-xhigh'],
+  ['gemini4', 'kimi', 'ernie55', 'workbuddy-max', 'minimax27', 'minimax31flash'],
+  ['1214', 'qwen38', 'seedcode', 'kimi-k2.7-code', 'mimo-v2.6-pro-high'],
   ['doubao-2.2', '1017', 'grok47', 'qwen37'],
 ];
 const CPP_FREEFALL_FINAL = ['gpt61', 'gpt6-luna'];
@@ -3447,6 +3665,10 @@ const NATIVE_CPP_FREEFALL_BY_SEAT = {
   'qwen-long': 'qwen-long',
   qwen35flash: 'qwen35flash',
   'qwen35-397b': 'qwen35-397b',
+  'deepseek-v4.1-flash-1017-xhigh': 'deepseek-v4.1-flash-1017-xhigh',
+  'kimi-k2.7-code': 'kimi-k2.7-code',
+  'mimo-v2.6-pro-high': 'mimo-v2.6-pro-high',
+  minimax31flash: 'minimax31flash',
 };
 
 function cppNativeFreefallState(cands, feedback, sandbox) {
@@ -5389,7 +5611,7 @@ function aimPreviewStandard(angle) {
     const perp2 = Math.max(0, rx * rx + ry * ry - proj * proj);
     const closest = Math.sqrt(perp2);
     const half = Math.sqrt(Math.max(0, r * r - perp2));
-    if (closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
+    if (!pocketSuctionDir(p, dx, dy) && closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
     if (t < pocketT) { pocketT = t; pocket = p; }
   }
   const wall = wallDistance(cue.x, cue.y, dx, dy);
@@ -5444,7 +5666,7 @@ function aimPreviewLong(angle) {
       const perp2 = Math.max(0, rx * rx + ry * ry - proj * proj);
       const closest = Math.sqrt(perp2);
       const half = Math.sqrt(Math.max(0, r * r - perp2));
-      if (closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
+      if (!pocketSuctionDir(p, dx, dy) && closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
       if (t < pocketT) { pocketT = t; pocket = p; }
     }
     const wall = wallDistance(x, y, dx, dy);
@@ -5517,7 +5739,7 @@ function traceCueRoute(start, dir, maxBounces, skipId) {
       const perp2 = Math.max(0, rx * rx + ry * ry - proj * proj);
       const closest = Math.sqrt(perp2);
       const half = Math.sqrt(Math.max(0, r * r - perp2));
-      if (closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
+      if (!pocketSuctionDir(p, dx, dy) && closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
       if (t < pocketT) { pocketT = t; pocket = p; }
     }
     const wall = wallDistance(x, y, dx, dy);
@@ -6062,19 +6284,24 @@ const LAN = {
   grabLocked: { 0: false, 1: false },
   hostSeat: 0,
   clientId: 'host',
+  room: null,
+  seatRule: 2,
+  pending: [],
+  shownPending: '',
   sandboxEnabled: true,
   sandboxPerTurn: 5,
   sandboxPerShot: 3,
 };
 
-const WEB_LAN = { peer: null, conn: null, requests: [], pending: new Map(), code: '', joined: false };
+const WEB_LAN = { peer: null, conn: null, conns: new Map(), connSeq: 0, requests: [], pending: new Map(), code: '', joined: false };
 function webLanSupported() { return typeof window.Peer === 'function'; }
 function webLanEnabled() { const cb = $('#lanWebMode'); return !!(cb && cb.checked); }
 
 function webLanReset() {
   try { if (WEB_LAN.conn) WEB_LAN.conn.close(); } catch (e) {}
+  for (const c of WEB_LAN.conns.values()) { try { c.close(); } catch (e) {} }
   try { if (WEB_LAN.peer) WEB_LAN.peer.destroy(); } catch (e) {}
-  WEB_LAN.peer = null; WEB_LAN.conn = null; WEB_LAN.requests = []; WEB_LAN.pending.clear(); WEB_LAN.code = ''; WEB_LAN.joined = false;
+  WEB_LAN.peer = null; WEB_LAN.conn = null; WEB_LAN.conns.clear(); WEB_LAN.connSeq = 0; WEB_LAN.requests = []; WEB_LAN.pending.clear(); WEB_LAN.code = ''; WEB_LAN.joined = false;
 }
 
 function webRoomCode() {
@@ -6103,17 +6330,16 @@ function webHostStart() {
       else showToast('跨端联机错误：' + (err.type || err.message || ''), true);
     });
     peer.on('connection', (conn) => {
-      if (WEB_LAN.conn) { try { conn.close(); } catch (e) {} return; }
-      WEB_LAN.conn = conn;
-      LAN.connected = false;
-      conn.on('open', () => { LAN.connected = true; updateLanUI(); });
+      const cid = 'web-' + (++WEB_LAN.connSeq);
+      WEB_LAN.conns.set(cid, conn);
+      conn.on('open', () => { LAN.connected = WEB_LAN.conns.size > 0; updateLanUI(); });
       conn.on('data', (data) => {
         if (!data || data.t !== 'req') return;
-        WEB_LAN.requests.push({ id: String(data.id), body: String(data.body || '{}') });
+        WEB_LAN.requests.push({ id: String(data.id), body: String(data.body || '{}'), conn });
       });
       conn.on('close', () => {
-        if (WEB_LAN.conn === conn) WEB_LAN.conn = null;
-        LAN.connected = false;
+        WEB_LAN.conns.delete(cid);
+        LAN.connected = WEB_LAN.conns.size > 0;
         updateLanUI();
         showToast('跨端连接已断开', true);
       });
@@ -6552,6 +6778,10 @@ function lanInitRoom() {
   LAN.started = false;
   LAN.mode = S.mode;
   LAN.strategy = 'rotation';
+  LAN.pending = [];
+  LAN.room = null;
+  LAN.shownPending = '';
+  LAN.seatRule = 2;
 }
 
 function lanAddClient(id, name, isHost = false) {
@@ -6564,14 +6794,91 @@ function lanAddClient(id, name, isHost = false) {
   return id;
 }
 
-function lanAssignClient(id, seat) {
-  if (!LAN.clients.has(id)) return;
-  LAN.controllers[0] = LAN.controllers[0].filter((x) => x !== id);
-  LAN.controllers[1] = LAN.controllers[1].filter((x) => x !== id);
-  if (seat === 0 || seat === 1) LAN.controllers[seat].push(id);
-  if (id === 'host') LAN.hostSeat = seat === 0 || seat === 1 ? seat : null;
-  renderRoomUI();
+function lanSeatOfClient(id) {
+  if (!id) return -1;
+  const ctrls = LAN.role === 'guest' && LAN.room ? LAN.room.controllers : LAN.controllers;
+  for (let s = 0; s < 2; s++) if ((ctrls[s] || []).includes(id)) return s;
+  return -1;
 }
+
+function lanControllerOfSeat(seat) {
+  const ctrls = LAN.role === 'guest' && LAN.room ? LAN.room.controllers : LAN.controllers;
+  return (ctrls[seat] || [])[0] || null;
+}
+
+function lanAssignClient(id, seat) {
+  if (!LAN.clients.has(id)) return false;
+  const prev = lanSeatOfClient(id);
+  const target = lanControllerOfSeat(seat);
+  if (seat !== 0 && seat !== 1) {
+    LAN.controllers[0] = LAN.controllers[0].filter((x) => x !== id);
+    LAN.controllers[1] = LAN.controllers[1].filter((x) => x !== id);
+  } else {
+    // A seated player changing seat swaps with the target occupant.
+    if (prev >= 0 && prev !== seat && target && target !== id) {
+      LAN.controllers[prev] = [target];
+    } else if (prev >= 0 && prev !== seat) {
+      LAN.controllers[prev] = [];
+    }
+    LAN.controllers[0] = LAN.controllers[0].filter((x) => x !== id);
+    LAN.controllers[1] = LAN.controllers[1].filter((x) => x !== id);
+    LAN.controllers[seat] = [id];
+  }
+  if (id === 'host') LAN.hostSeat = seat === 0 || seat === 1 ? seat : null;
+  return true;
+}
+
+function lanSpectators() {
+  const seated = new Set([...(LAN.controllers[0] || []), ...(LAN.controllers[1] || [])]);
+  return [...LAN.clients.keys()].filter((id) => !seated.has(id));
+}
+
+function lanRefreshSeatNames() {
+  if (!G) return;
+  for (let s = 0; s < 2; s++) {
+    const t = trusteeAt(s);
+    const cid = lanControllerOfSeat(s);
+    const nm = t && t.active
+      ? (t.label || trusteeChoiceLabel(t.choice))
+      : (cid && LAN.clients.get(cid) ? LAN.clients.get(cid).name : '空座');
+    if (G.players[s]) G.players[s].name = nm;
+    if (G.players[s]) G.players[s].isAI = isAI(s);
+    if (G.seatNames && G.seatNames[s]) G.seatNames[s] = nm;
+  }
+  G.opponent = seatsOpponent(G.seats);
+}
+
+function lanClientMayAuto(seat) {
+  const t = trusteeAt(seat);
+  return !!(t && t.active && t.owner === localNetId());
+}
+
+function localNetId() {
+  if (!G || !G.net) return 'local';
+  return G.net.role === 'host' ? 'host' : (G.net.clientId || 'guest');
+}
+
+function lanRequestRoomAction(action) {
+  if (!G || !G.net) return Promise.resolve({ ok: false, error: '未连接房间' });
+  if (G.net.role === 'host') {
+    const res = lanHandleRoomAction('host', action);
+    if (!res.ok) showToast(res.error || '房间操作失败', true);
+    updateRoomUI();
+    maybePromptPending();
+    return Promise.resolve(res);
+  }
+  return lanPost({ action }).then((res) => {
+    handleLanGuestResponse(res);
+    if (!res.ok) showToast(res.error || '房间操作失败', true);
+    updateRoomUI();
+    maybePromptPending();
+    return res;
+  }).catch((e) => {
+    showToast('房间操作失败：' + (e && e.message ? e.message : e), true);
+    return { ok: false, error: String(e) };
+  });
+}
+
 
 function lanActiveClient(seat) {
   const list = LAN.controllers[seat] || [];
@@ -6603,6 +6910,9 @@ function lanRoomInfo() {
     clients: [...LAN.clients.values()].map((c) => ({ id: c.id, name: c.name, isHost: !!c.isHost })),
     active: { 0: lanActiveClient(0), 1: lanActiveClient(1) },
     grabLocked: { ...LAN.grabLocked },
+    seatRule: LAN.seatRule,
+    spectators: lanSpectators(),
+    pending: (LAN.pending || []).map((x) => ({ ...x })),
     sandbox: { enabled: LAN.sandboxEnabled !== false, perTurn: LAN.sandboxPerTurn, perShot: LAN.sandboxPerShot },
   };
 }
@@ -6756,6 +7066,7 @@ async function btHostStart() {
   LAN.lastShotV = 0;
   LAN.hostUrl = 'bt://';
   LAN.port = 0;
+  lanInitRoom();
   $('#btStatus').textContent = '等待蓝牙连接…';
   clearInterval(LAN.hostTimer);
   LAN.hostTimer = setInterval(lanPollHost, 80);
@@ -6776,13 +7087,20 @@ async function btFinishJoin() {
   BT_LAN.joining = true;
   try {
     const name = ($('#lanJoinName').value || '蓝牙玩家').trim().slice(0, 12) || '蓝牙玩家';
-    const res = await lanPost({ join: true, name, appVersion: APP_VERSION, netVersion: LAN_NET_VERSION });
+    const clientId = 'c-' + Math.random().toString(36).slice(2, 10);
+    const res = await lanPost({ join: true, name, clientId, appVersion: APP_VERSION, netVersion: LAN_NET_VERSION });
     if (!res.state) throw new Error('房主没有返回对局：' + JSON.stringify(res).slice(0, 220));
     hideWelcome();
     closeAllModals();
     paused = false;
     newGame({ mode: res.state.mode || S.mode, opponent: 'lan', silent: true });
-    G.net = { role: 'guest', localPlayer: 1, connected: true, pendingShot: false, hostUrl: 'bt://', stateTimer: 0 };
+    G.net = {
+      role: 'guest', localPlayer: Number.isFinite(Number(res.player)) ? Number(res.player) : 1,
+      clientId: res.clientId || ('c-' + Math.random().toString(36).slice(2, 10)), spectator: res.player === -1,
+      connected: true, pendingShot: false, hostUrl: 'bt://', stateTimer: 0,
+    };
+    LAN.room = res.room || null;
+    if (res.room) { LAN.seatRule = res.room.seatRule ?? LAN.seatRule; LAN.pending = Array.isArray(res.room.pending) ? res.room.pending : []; }
     LAN.role = 'guest';
     LAN.connected = true;
     LAN.version = res.version || 0;
@@ -6956,11 +7274,17 @@ function lanPollHost() {
     let response;
     try { response = lanHandleHostRequest(body); }
     catch (e) { response = { ok: false, error: e && e.message ? e.message : 'host error' }; }
+    if (body && body.clientId && LAN.clients && LAN.clients.has(body.clientId)) {
+      response = { ...response, room: lanRoomInfo(), player: lanSeatOfClient(body.clientId) };
+    }
+    if (LAN.pending && LAN.pending.length) maybePromptPending();
+    updateRoomUI();
     try {
       if (LAN.bt) {
         btReply(req.id, response);
       } else if (LAN.web) {
-        if (WEB_LAN.conn) WEB_LAN.conn.send({ t: 'res', id: String(req.id), body: JSON.stringify(response) });
+        const c = (req && req.conn) || WEB_LAN.conn;
+        if (c) c.send({ t: 'res', id: String(req.id), body: JSON.stringify(response) });
       } else {
         window.Android.lanReply(req.id, JSON.stringify(response));
       }
@@ -6977,6 +7301,229 @@ function showVersionWarning(info) {
   openModal('versionWarnModal');
 }
 
+function lanClientMayAct(clientId, seat) {
+  if (!clientId || !G) return false;
+  const t = trusteeAt(seat);
+  if (t && t.active) return t.owner === clientId;
+  return lanControllerOfSeat(seat) === clientId;
+}
+
+function lanMayTrustee(clientId) {
+  if (clientId === 'host') return true;
+  return (LAN.seatRule || 0) >= 1 && lanSeatOfClient(clientId) >= 0;
+}
+
+function lanMayArrange(clientId) {
+  if (clientId === 'host') return true;
+  return (LAN.seatRule || 0) >= 2 && lanSeatOfClient(clientId) >= 0;
+}
+
+function lanMayCancelTrustee(clientId, seat) {
+  if (clientId === 'host') return true;
+  const t = trusteeAt(seat);
+  if (t && t.active && t.owner === clientId) return true;
+  return lanControllerOfSeat(seat) === clientId;
+}
+
+function lanTrusteeSeatConfig(choice, base, owner) {
+  if (choice.startsWith('llm:')) {
+    const id = choice.slice(4);
+    if (owner === 'host' && !(S.aiProfiles || []).some((p) => p.id === id)) return null;
+    return { ...base, type: 'ai', aiId: id, thinkLevel: 'low' };
+  }
+  return trusteeSeatForChoice(choice, base);
+}
+
+function lanSetTrusteeHost(seat, choice, owner, label) {
+  if (!G || (seat !== 0 && seat !== 1)) return false;
+  const existing = trusteeAt(seat);
+  const base = existing && existing.active ? existing.originalSeat : G.seats[seat];
+  if (!base) return false;
+  const cfg = lanTrusteeSeatConfig(choice, base, owner);
+  if (!cfg) return false;
+  clearTimeout(aiTimer);
+  aiToken++;
+  G.aiThinking = false;
+  G.aiPlan = null;
+  G.aiRetry = 0;
+  G.trustees[seat] = { active: true, choice, owner, seatIndex: seat, originalSeat: { ...base }, label: label || trusteeChoiceLabel(choice) };
+  G.seats[seat] = cfg;
+  G.seatNames = computeSeatNames(G.seats);
+  if (!label) G.trustees[seat].label = trusteeChoiceLabel(choice);
+  lanRefreshSeatNames();
+  G.players[seat].isAI = true;
+  G.lastShownTurn = null;
+  updateHUD();
+  lanQueueEvent({ type: 'state', state: gameSnapshot() });
+  updateLanUI();
+  if (owner === 'host' && !paused) maybeAi();
+  return true;
+}
+
+function lanClearTrusteeHost(seat) {
+  const t = trusteeAt(seat);
+  if (!G || !t || !t.active) return false;
+  clearTimeout(aiTimer);
+  aiToken++;
+  G.aiThinking = false;
+  G.aiPlan = null;
+  G.aiRetry = 0;
+  G.trustees[seat] = null;
+  G.seats[seat] = { ...t.originalSeat };
+  G.seatNames = computeSeatNames(G.seats);
+  lanRefreshSeatNames();
+  G.players[seat].isAI = isAI(seat);
+  G.lastShownTurn = null;
+  updateHUD();
+  lanQueueEvent({ type: 'state', state: gameSnapshot() });
+  updateLanUI();
+  if (!paused) maybeAi();
+  return true;
+}
+
+function lanSetSeatHost(seat, clientId, empty = false) {
+  if (!G || (seat !== 0 && seat !== 1)) return false;
+  const prev = lanSeatOfClient(clientId);
+  const targetClient = lanControllerOfSeat(seat);
+  if (empty) {
+    if (trusteeAt(seat)) lanClearTrusteeHost(seat);
+    const old = lanControllerOfSeat(seat);
+    if (old) LAN.controllers[seat] = [];
+    if (old === 'host') G.net.localPlayer = lanSeatOfClient('host');
+    G.net.spectator = G.net.localPlayer < 0;
+    lanRefreshSeatNames();
+    G.lastShownTurn = null;
+    updateHUD();
+    lanQueueEvent({ type: 'state', state: gameSnapshot() });
+    return true;
+  }
+  if (!LAN.clients.has(clientId)) return false;
+  if (prev >= 0 && prev !== seat && targetClient && targetClient !== clientId) {
+    // Swapping two seated people keeps each player's score/group with them.
+    const a = G.players[prev], b = G.players[seat];
+    G.players[prev] = b; G.players[seat] = a;
+  }
+  if (trusteeAt(seat)) lanClearTrusteeHost(seat);
+  if (prev >= 0 && prev !== seat && trusteeAt(prev)) lanClearTrusteeHost(prev);
+  lanAssignClient(clientId, seat);
+  for (let s = 0; s < 2; s++) {
+    if (!(trusteeAt(s) && trusteeAt(s).active)) G.seats[s] = { ...(G.seats[s] || {}), type: 'human', thinkLevel: 'none' };
+  }
+  G.net.localPlayer = lanSeatOfClient('host');
+  G.net.spectator = G.net.localPlayer < 0;
+  lanRefreshSeatNames();
+  G.lastShownTurn = null;
+  updateHUD();
+  lanQueueEvent({ type: 'state', state: gameSnapshot() });
+  updateLanUI();
+  if (!paused) maybeAi();
+  return true;
+}
+
+function lanRequiredApprovals(seat, applicant) {
+  const target = lanControllerOfSeat(seat) || 'host';
+  if ((LAN.seatRule || 0) === 3) return [...new Set(['host', target])].filter((id) => id !== applicant);
+  if ((LAN.seatRule || 0) === 4) return [target].filter((id) => id !== applicant);
+  return [];
+}
+
+function lanSettlePending() {
+  for (let i = (LAN.pending || []).length - 1; i >= 0; i--) {
+    const p = LAN.pending[i];
+    if (p.required.every((id) => (p.approvals || []).includes(id))) {
+      LAN.pending.splice(i, 1);
+      if (LAN.clients.has(p.clientId)) lanSetSeatHost(p.seat, p.clientId);
+    }
+  }
+}
+
+function lanHandleRoomAction(clientId, action) {
+  if (!G || !LAN.clients.has(clientId)) return { ok: false, error: '房间成员不存在' };
+  const type = action.type;
+  if (type === 'trustee') {
+    if (!lanMayTrustee(clientId)) return { ok: false, error: '当前规则不允许你托管' };
+    const seat = Number(action.seat);
+    if (seat !== 0 && seat !== 1) return { ok: false, error: '座位无效' };
+    const choice = String(action.choice || '');
+    const label = String(action.label || trusteeChoiceLabel(choice)).slice(0, 60);
+    if (!lanSetTrusteeHost(seat, choice, clientId, label)) return { ok: false, error: '这个模型不能用于当前模式' };
+    updateRoomUI();
+    return { ok: true };
+  }
+  if (type === 'trustee-cancel') {
+    const seat = Number(action.seat);
+    if (seat !== 0 && seat !== 1) return { ok: false, error: '座位无效' };
+    if (!lanMayCancelTrustee(clientId, seat)) return { ok: false, error: '你不能取消这个托管' };
+    lanClearTrusteeHost(seat);
+    updateRoomUI();
+    return { ok: true };
+  }
+  if (type === 'seat' || type === 'empty-seat') {
+    if (LAN.bt) return { ok: false, error: '蓝牙联机不能换人入座' };
+    const seat = Number(action.seat);
+    if (seat !== 0 && seat !== 1) return { ok: false, error: '座位无效' };
+    if (type === 'empty-seat') {
+      if (clientId !== 'host') return { ok: false, error: '只有房主可以清空座位' };
+      lanSetSeatHost(seat, null, true);
+      updateRoomUI();
+      return { ok: true };
+    }
+    if (!lanMayArrange(clientId)) return { ok: false, error: '当前规则不允许你换座或邀请' };
+    const targetId = action.targetId ? String(action.targetId) : clientId;
+    if (!LAN.clients.has(targetId)) return { ok: false, error: '目标成员已离开' };
+    if (!lanSetSeatHost(seat, targetId)) return { ok: false, error: '无法安排该成员' };
+    updateRoomUI();
+    return { ok: true };
+  }
+  if (type === 'sit-request') {
+    if ((LAN.seatRule || 0) < 3) return { ok: false, error: '当前规则不能申请入座' };
+    if (lanSeatOfClient(clientId) >= 0) return { ok: false, error: '你已经入座' };
+    const seat = Number(action.seat);
+    if (seat !== 0 && seat !== 1) return { ok: false, error: '座位无效' };
+    if ((LAN.pending || []).some((p) => p.clientId === clientId && p.seat === seat)) return { ok: true };
+    const p = {
+      id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      clientId, seat,
+      required: lanRequiredApprovals(seat, clientId),
+      approvals: [],
+    };
+    if (!p.required.length) {
+      lanSetSeatHost(seat, clientId);
+    } else {
+      if (!Array.isArray(LAN.pending)) LAN.pending = [];
+      LAN.pending.push(p);
+    }
+    updateRoomUI();
+    return { ok: true, pending: p.required.length > 0 };
+  }
+  if (type === 'pending') {
+    const p = (LAN.pending || []).find((x) => x.id === action.id);
+    if (!p) return { ok: false, error: '申请已失效' };
+    const required = p.required || [];
+    if (clientId !== 'host' && !required.includes(clientId)) return { ok: false, error: '你不能处理这个申请' };
+    if (action.approve) p.approvals = [...new Set([...(p.approvals || []), clientId])];
+    else {
+      LAN.pending = LAN.pending.filter((x) => x.id !== p.id);
+      lanQueueEvent({ type: 'state', state: gameSnapshot() });
+      updateRoomUI();
+      return { ok: true, approved: false };
+    }
+    lanSettlePending();
+    lanQueueEvent({ type: 'state', state: gameSnapshot() });
+    updateRoomUI();
+    return { ok: true, approved: true };
+  }
+  if (type === 'seat-rule') {
+    if (LAN.bt) return { ok: false, error: '蓝牙联机不能修改入座规则' };
+    if (clientId !== 'host') return { ok: false, error: '只有房主可以修改入座规则' };
+    LAN.seatRule = clamp(parseInt(action.value, 10) || 0, 0, 4);
+    lanQueueEvent({ type: 'state', state: gameSnapshot() });
+    updateRoomUI();
+    return { ok: true };
+  }
+  return { ok: false, error: '未知房间操作' };
+}
+
 function lanHandleHostRequest(body) {
   if (body.join) {
     const clientVersion = String(body.appVersion || '').trim();
@@ -6984,7 +7531,7 @@ function lanHandleHostRequest(body) {
     if (clientNetVersion && clientNetVersion !== LAN_NET_VERSION) {
       return {
         ok: false,
-        error: `联机协议不兼容：房主 ${LAN_NET_VERSION}，客户端 ${clientNetVersion}。1.5.0 不能与 1.4.* 或其旧协议联机，请双方更新到同一版本。`,
+        error: `联机协议不兼容：房主 ${LAN_NET_VERSION}，客户端 ${clientNetVersion}。请双方更新到同一版本。`,
         versionMismatch: true,
         hostNetVersion: LAN_NET_VERSION,
         clientNetVersion,
@@ -6994,15 +7541,24 @@ function lanHandleHostRequest(body) {
     const appBaseMismatch = !clientVersion || (baseVersion(clientVersion) !== baseVersion(APP_VERSION));
     const versionMismatch = appBaseMismatch;
     const name = String(body.name || '远程玩家').replace(/[<>]/g, '').slice(0, 12) || '远程玩家';
+    const requestedId = String(body.clientId || '').trim().slice(0, 40);
+    const clientId = requestedId && requestedId !== 'host' ? requestedId : ('c-' + Math.random().toString(36).slice(2, 10));
     LAN.guestName = name;
     LAN.connected = true;
-    if (!G || !G.net || G.net.role !== 'host') {
-      lanHostStartMatch();
+    const existed = LAN.clients.has(clientId);
+    if (!existed) lanAddClient(clientId, name, false);
+    else if (LAN.clients.get(clientId)) LAN.clients.get(clientId).name = name;
+    const firstJoin = !LAN.started;
+    if (firstJoin) {
+      if (!LAN.clients.has('host')) lanAddClient('host', '房主', true);
+      if (!(LAN.controllers[0] || []).includes('host') && !lanSeatOfClient('host')) LAN.controllers[0] = ['host'];
+      if (lanSeatOfClient(clientId) < 0 && !(LAN.controllers[1] || []).length) LAN.controllers[1] = [clientId];
+      if (!G || !G.net || G.net.role !== 'host') lanHostStartMatch();
     } else {
-      if (G.players[1]) G.players[1].name = name;
       hideWelcome();
       closeAllModals();
       paused = false;
+      lanRefreshSeatNames();
       updateHUD();
     }
     const snap = gameSnapshot();
@@ -7010,15 +7566,17 @@ function lanHandleHostRequest(body) {
     showToast(`${name} 已加入房间`);
     if (versionMismatch) showVersionWarning({ hostVersion: APP_VERSION, clientVersion, hostNetVersion: LAN_NET_VERSION, clientNetVersion });
     return {
-      ok: true, player: 1, version: LAN.version, state: snap, events: [],
+      ok: true, player: lanSeatOfClient(clientId), clientId, version: LAN.version, state: snap, events: [],
+      room: lanRoomInfo(),
       versionMismatch, hostVersion: APP_VERSION, clientVersion,
       hostNetVersion: LAN_NET_VERSION, clientNetVersion,
     };
   }
 
   if (!G || !G.net || G.net.role !== 'host') return { ok: false, error: '房主尚未开始对局' };
+  if (body.action && ['trustee','trustee-cancel','seat','empty-seat','sit-request','pending','seat-rule'].includes(body.action.type)) return lanHandleRoomAction(body.clientId, body.action);
   if (body.action && body.action.type === 'shot-start') {
-    if (G.current !== 1) return { ok: false, error: '还没轮到你' };
+    if (!lanClientMayAct(body.clientId, G.current)) return { ok: false, error: '还没轮到你' };
     if (G.phase === 'shooting') return { ok: false, error: '上一杆还没结束' };
     if (G.phase !== 'aim' && G.phase !== 'ballInHand') return { ok: false, error: '当前不能击球' };
     if (body.action.shotId && G.net.lastFinalShotId === body.action.shotId) return { ok: true, ignored: true };
@@ -7038,19 +7596,20 @@ function lanHandleHostRequest(body) {
     G.fineDelta = 0;
     G.net.provisional = true;
     G.net.provisionalShotId = a.shotId || null;
+    G.net.provisionalClient = body.clientId || 'guest';
     showSimNotice('演算中 · 最终以回合方结果为准');
     shoot(true);
     return { ok: true, provisional: true, version: LAN.version, events: lanEventsSince(body.since) };
   }
   if (body.action && body.action.type === 'shot-final') {
-    const seat = body.clientId && body.clientId !== 'host' ? 1 : 1;
-    const provisionalMatch = G.net.provisional && (!body.action.shotId || !G.net.provisionalShotId || body.action.shotId === G.net.provisionalShotId);
-    if (G.current !== seat && !provisionalMatch) return { ok: false, error: '还没轮到你' };
+    const provisionalMatch = G.net.provisional && G.net.provisionalClient === body.clientId && (!body.action.shotId || !G.net.provisionalShotId || body.action.shotId === G.net.provisionalShotId);
+    if (!lanClientMayAct(body.clientId, G.current) && !provisionalMatch) return { ok: false, error: '还没轮到你' };
     const snap = body.action.state;
     if (!snap || !Array.isArray(snap.balls)) return { ok: false, error: '最终状态无效' };
     const names = G.players.map((p) => p.name);
     G.net.provisional = false;
     G.net.provisionalShotId = null;
+    G.net.provisionalClient = null;
     G.net.lastFinalShotId = body.action.shotId || G.net.lastFinalShotId;
     G.phase = 'aim';
     G.shotActive = false;
@@ -7060,10 +7619,11 @@ function lanHandleHostRequest(body) {
     updateHUD();
     if (G.phase === 'over') showOver();
     lanQueueEvent({ type: 'state', state: gameSnapshot() });
+    if (!paused) maybeAi();
     return { ok: true, version: LAN.version, events: lanEventsSince(body.since) };
   }
   if (body.action && body.action.type === 'shot') {
-    if (G.current !== 1) return { ok: false, error: '还没轮到你' };
+    if (!lanClientMayAct(body.clientId, G.current)) return { ok: false, error: '还没轮到你' };
     if (G.phase === 'shooting') return { ok: false, error: '上一杆还没结束' };
     if (G.phase !== 'aim' && G.phase !== 'ballInHand') return { ok: false, error: '当前不能击球' };
     const a = body.action;
@@ -7113,6 +7673,7 @@ function gameSnapshot() {
       value: b.value, spotX: b.spotX, spotY: b.spotY,
     })),
     seats: G.seats ? G.seats.map((s) => ({ ...s })) : undefined,
+    trustees: Array.isArray(G.trustees) ? G.trustees.map((t) => t ? { ...t, originalSeat: t.originalSeat ? { ...t.originalSeat } : null } : null) : [null, null],
     players: G.players.map((p) => ({ name: p.name, isAI: false, group: p.group, score: p.score })),
     current: G.current,
     phase,
@@ -7134,19 +7695,24 @@ function lanHostStartMatch() {
   hideWelcome();
   closeAllModals();
   paused = false;
+  LAN.started = true;
   newGame({ mode: S.mode, opponent: 'lan', silent: true });
+  G.seats = [{ type: 'human', difficulty: S.difficulty || 'normal', thinkLevel: 'none' }, { type: 'human', difficulty: S.difficulty || 'normal', thinkLevel: 'none' }];
   G.net = {
-    role: 'host', localPlayer: 0, connected: true, pendingShot: false,
-    guestName: LAN.guestName, stateTimer: 0,
+    role: 'host', localPlayer: lanSeatOfClient('host'),
+    clientId: 'host', connected: LAN.clients.size > 1, pendingShot: false, stateTimer: 0,
   };
-  G.players[1].name = LAN.guestName || '远程玩家';
   LAN.role = 'host';
-  LAN.connected = true;
+  LAN.connected = LAN.clients.size > 1;
+  G.net.spectator = G.net.localPlayer < 0;
+  lanRefreshSeatNames();
   lanQueueEvent({ type: 'state', state: gameSnapshot() });
   updateHUD();
   updateLanUI();
-  showToast(`${LAN.guestName || '远程玩家'} 已加入，开始对局`);
+  const guestName = lanClientName((LAN.controllers[1] || [])[0] || '');
+  showToast(guestName && guestName !== '玩家' ? `${guestName} 已加入，开始对局` : '对局已开始');
 }
+
 
 function lanHostRestart() {
   if (!LAN.hostRunning || !LAN.connected) {
@@ -7184,22 +7750,19 @@ function applyLanState(snap) {
     return;
   }
   const net = G.net;
-  const keepGuestAim = net.role === 'guest' && G.current === 1 && G.phase === 'aim'
-    && snap.current === 1 && (snap.phase || 'aim') === 'aim' && !snap.ballInHand;
+  const keepGuestAim = net.role === 'guest' && net.localPlayer >= 0 && G.current === net.localPlayer && G.phase === 'aim'
+    && snap.current === net.localPlayer && (snap.phase || 'aim') === 'aim' && !snap.ballInHand;
+  const guestAuto = net.role === 'guest';
   const oldAim = G.aimAngle, oldPower = G.power, oldFine = G.fineDelta;
   const oldMode = G.mode, oldR = G.R;
   G.mode = snap.mode || G.mode;
   G.R = snap.R || G.R;
   G.opponent = 'lan';
-  G.seats = snap.seats ? snap.seats.map((s) => ({ ...s })) : [{ type: 'human', difficulty: 'normal', thinkLevel: 'none' }, { type: 'lan', difficulty: 'normal', thinkLevel: 'none' }];
-  if (G.seats[1]) G.seats[1].type = 'lan';
+  G.seats = snap.seats ? snap.seats.map((s) => ({ ...s })) : [{ type: 'human', difficulty: 'normal', thinkLevel: 'none' }, { type: 'human', difficulty: 'normal', thinkLevel: 'none' }];
+  G.trustees = Array.isArray(snap.trustees) ? snap.trustees.map((t) => t ? { ...t, originalSeat: t.originalSeat ? { ...t.originalSeat } : null } : null) : [null, null];
   G.balls = (snap.balls || []).map((b) => ({ ...b, vx: 0, vy: 0 }));
   G.balls.rackApexId = G.balls[0] ? G.balls[0].id : undefined;
   G.players = (snap.players || []).map((p) => ({ ...p, isAI: false }));
-  if (net.role === 'guest') {
-    if (G.players[0]) G.players[0].name = '房主';
-    if (G.players[1]) G.players[1].name = '你';
-  }
   G.current = snap.current === 1 ? 1 : 0;
   G.phase = snap.phase === 'shooting' ? 'aim' : (snap.phase || 'aim');
   G.winner = snap.winner === undefined ? null : snap.winner;
@@ -7246,9 +7809,12 @@ function applyLanState(snap) {
   updateLanUI();
   if (G.phase === 'over') showOver();
   else $('#overModal').classList.remove('show');
+  if (guestAuto && !paused) maybeAi();
 }
 
 async function lanPost(body) {
+  if (G && G.net && G.net.clientId) body = { ...body, clientId: G.net.clientId };
+  if (G && G.net && G.net.role === 'guest') body.player = G.net.localPlayer;
   if (LAN.bt) return btRequest(body);
   if (LAN.web) return webRequest(body);
   if (!LAN.hostUrl) throw new Error('尚未连接');
@@ -7285,6 +7851,7 @@ async function lanJoin() {
   const raw = ($('#lanJoinAddr').value || '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
   if (!raw) { lanStatus('#lanJoinStatus', '请填写' + (webLanEnabled() || !lanBridge() ? '配对码' : '主机地址'), 'bad'); return; }
   const name = ($('#lanJoinName').value || '远程玩家').trim().slice(0, 12) || '远程玩家';
+  const clientId = 'c-' + Math.random().toString(36).slice(2, 10);
   const useWeb = webLanEnabled() || !lanBridge();
   LAN.connecting = true;
   lanStatus('#lanJoinStatus', '连接中…', '');
@@ -7310,9 +7877,12 @@ async function lanJoin() {
     paused = false;
     newGame({ mode: res.state.mode || S.mode, opponent: 'lan', silent: true });
     G.net = {
-      role: 'guest', localPlayer: 1, connected: true, pendingShot: false,
-      hostUrl: LAN.hostUrl, stateTimer: 0,
+      role: 'guest', localPlayer: Number.isFinite(Number(res.player)) ? Number(res.player) : 1,
+      clientId: res.clientId || clientId, spectator: res.player === -1,
+      connected: true, pendingShot: false, hostUrl: LAN.hostUrl, stateTimer: 0,
     };
+    LAN.room = res.room || null;
+    if (res.room) { LAN.seatRule = res.room.seatRule ?? LAN.seatRule; LAN.pending = Array.isArray(res.room.pending) ? res.room.pending : []; }
     LAN.role = 'guest';
     LAN.connected = true;
     LAN.version = res.version || 0;
@@ -7340,6 +7910,17 @@ async function lanJoin() {
 function handleLanGuestResponse(res) {
   if (!G || !G.net || G.net.role !== 'guest') return;
   const wasConnected = G.net.connected;
+  if (res.player !== undefined) {
+    G.net.localPlayer = Number(res.player);
+    G.net.spectator = G.net.localPlayer < 0;
+  }
+  if (res.room) {
+    LAN.room = res.room;
+    if (res.room.seatRule !== undefined) LAN.seatRule = res.room.seatRule;
+    LAN.pending = Array.isArray(res.room.pending) ? res.room.pending : [];
+    updateRoomUI();
+    maybePromptPending();
+  }
   if (typeof res.version === 'number') LAN.version = Math.max(LAN.version, res.version);
   if (res.state) applyLanState(res.state);
   for (const ev of (res.events || [])) {
@@ -7351,6 +7932,7 @@ function handleLanGuestResponse(res) {
   G.net.connected = true;
   LAN.connected = true;
   LAN.failures = 0;
+  updateRoomUI();
   if (!wasConnected) {
     updateHUD();
     updateLanUI();
@@ -8390,6 +8972,7 @@ function replayGameFromSnapshot(snap) {
     g.opponent = seatsOpponent(g.seats);
     g.players.forEach((p, i) => { p.isAI = !!g.seats[i] && (g.seats[i].type === 'local' || g.seats[i].type === 'ai' || g.seats[i].type === 'custom' || String(g.seats[i].type).startsWith('bot-')); });
   }
+  g.trustees = [null, null];
   g.current = snap.current === 1 ? 1 : 0;
   g.winner = snap.winner === undefined ? null : snap.winner;
   g.overReason = snap.overReason || '';
@@ -8749,7 +9332,7 @@ function liveGameFromReplaySnapshot(snap) {
   g.power = 0.1;
   g.lastFoul = '';
   g.replayOneShot = null;
-  g.trustee = null;
+  g.trustees = [null, null];
   g.pottedThisShot = [];
   g.firstContact = null;
   g.resolvePending = false;
@@ -9497,7 +10080,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '3.1.5';
+const APP_VERSION = '3.2.6';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
@@ -10659,9 +11242,22 @@ function updateSeatTypeButton(index) {
   btn.textContent = opt ? opt.textContent : '玩家';
 }
 
+function seatPickerUiMode() {
+  if (G && (REPLAY_ACTIVE || SEAT_PICKER_TRUSTEE || SEAT_PICKER_REPLAY)) return G.replayMode || G.mode;
+  return S.mode;
+}
+
+function botModeSupported(kind, mode) {
+  const cfg = WASM_BOTS[kind];
+  return !!cfg && (cfg.modes || CPP_SUPPORTED_MODES).includes(mode);
+}
+
 function seatPickerItemHtml(it, cur) {
   const av = avatarForValue(it.value);
-  return `<button type="button" class="seat-type-item${it.value === cur ? ' active' : ''}${it.disabled ? ' disabled' : ''}" ${it.disabled ? 'disabled' : `data-seat-value="${esc(it.value)}"`}>${av ? `<img class="seat-avatar" src="${av}" alt="">` : `<span class="seat-avatar text">${esc(avatarTextForSeat({ type: it.value.startsWith('ai:') ? 'ai' : it.value, aiId: it.value.startsWith('ai:') ? it.value.slice(3) : '' }))}</span>`}<span>${esc(it.name)}</span><small>${esc(it.sub || '')}</small></button>`;
+  const blocked = !!(it.disabled || it.incompatible);
+  const badges = (it.badges || []).map((b) => `<span class="model-badge">${esc(b)}</span>`).join('');
+  const status = it.incompatible ? '<span class="model-badge bad">3/6 不支持</span>' : '';
+  return `<button type="button" class="seat-type-item${it.value === cur ? ' active' : ''}${blocked ? ' disabled' : ''}${it.incompatible ? ' incompatible' : ''}" ${blocked ? 'disabled' : `data-seat-value="${esc(it.value)}"`}${it.incompatible ? ' title="三球/六球模式不支持"' : ''}>${av ? `<img class="seat-avatar" src="${av}" alt="">` : `<span class="seat-avatar text">${esc(avatarTextForSeat({ type: it.value.startsWith('ai:') ? 'ai' : it.value, aiId: it.value.startsWith('ai:') ? it.value.slice(3) : '' }))}</span>`}<span>${esc(it.name)}</span><small>${esc(it.sub || '')}${badges}${status}</small></button>`;
 }
 
 function seatPickerGroupHtml(group, cur) {
@@ -10673,6 +11269,7 @@ function seatPickerGroupHtml(group, cur) {
 
 function cppVendorSectionHtml(cur) {
   let vendor = CPP_VENDORS.find((v) => v.id === SEAT_VENDOR_ACTIVE) || CPP_VENDORS[0];
+  const mode = seatPickerUiMode();
   const tabs = CPP_VENDORS.map((v) => `<button type="button" class="vendor-tab${v.id === vendor.id ? ' active' : ''}" data-vendor="${esc(v.id)}" role="tab" aria-selected="${v.id === vendor.id}"><img class="vendor-avatar" src="${esc(v.avatar)}" alt=""><span class="vendor-name">${esc(v.name)}</span><span class="vendor-sub">${esc(v.sub)}</span></button>`).join('');
   let items;
   if (vendor.id === 'builtin') {
@@ -10687,7 +11284,13 @@ function cppVendorSectionHtml(cur) {
   } else {
     items = vendor.bots
       .filter((k) => WASM_BOTS[k] && !WASM_BOTS[k].hidden)
-      .map((k) => ({ value: 'bot-' + k, name: WASM_BOTS[k].name, sub: '' }))
+      .map((k) => ({
+        value: 'bot-' + k,
+        name: WASM_BOTS[k].name,
+        sub: '',
+        badges: NATIVE_CPP_FREEFALL_BY_SEAT[k] ? ['原生自由球'] : [],
+        incompatible: (mode === '3ball' || mode === '6ball') && !botModeSupported(k, mode),
+      }))
       .map((it) => seatPickerItemHtml(it, cur)).join('');
   }
   return `<div class="seat-type-group cpp-vendor-group">
@@ -10722,7 +11325,7 @@ function renderSeatTypeList(index) {
   const oldTabs = list.querySelector('.vendor-tabs');
   if (oldTabs) SEAT_VENDOR_SCROLL = oldTabs.scrollLeft;
   const groups = seatPickerGroups(index);
-  if (SEAT_PICKER_TRUSTEE && groups[0] && groups[0].items && groups[0].items[0]) groups[0].items[0].name = '自己打（取消托管）';
+  if (SEAT_PICKER_TRUSTEE && groups[0] && groups[0].items && groups[0].items[0]) groups[0].items[0].name = trusteeAt(SEAT_PICKER_TRUSTEE.seatIndex) ? '自己打（取消托管）' : '本地玩家';
   list.innerHTML = seatPickerGroupHtml(groups[0], cur)
     + cppVendorSectionHtml(cur)
     + groups.slice(1).map((group) => seatPickerGroupHtml(group, cur)).join('');
@@ -10762,7 +11365,7 @@ function renderSeatTypeList(index) {
       if (v === '__compile__' || v === '__more__') return;
       const choice = replayChoiceFromSeatValue(v);
       if (!choice) { showToast('该座位不能用于托管', true); return; }
-      if (!setTrusteeChoice(choice)) return;
+      if (!setTrusteeChoice(choice, SEAT_PICKER_TRUSTEE.seatIndex)) return;
       SEAT_PICKER_TRUSTEE = null;
       closeModal('seatTypeModal');
       return;
@@ -11248,7 +11851,7 @@ async function importCustomAlgorithm(format) {
   if (!window.Android || typeof window.Android.pickOpenFile !== 'function') {
     showToast('文件选择接口不可用', true); return;
   }
-  const file = await pickOpenFile(CAPS.exe ? '.dll' : '*/*');
+  const file = await pickOpenFile('*/*');
   if (!file.ok) { if (file.error !== 'canceled') showToast('读取失败：' + (file.error || ''), true); return; }
   showToast(format === 'cpp' ? '已选择 C++ 源文件；当前设备需要先编译为 .so/.wasm 才能运行' : '已选择 wasm 文件；当前版本尚需配套运行胶水，先记录文件', true);
 }
@@ -11497,12 +12100,12 @@ function bindEvents() {
     const c = cueBall(); if (c) G.lastValidCue = { x: c.x, y: c.y };
     updateHUD(); showToast('拖动白球到新位置');
   });
-  $('#roomBadge').addEventListener('click', () => openLanModal('host'));
+  $('#roomBadge').addEventListener('click', () => { if (G && G.net) openRoomModal(); else openLanModal('host'); });
   $('#adbLogBadge').addEventListener('click', openAdbModal);
   $('#sandboxBtn').addEventListener('click', enterPlayerSandbox);
   $('#scoreboard').addEventListener('click', (e) => {
     const card = e.target.closest('[data-trustee-seat]');
-    if (card) openTrusteePicker();
+    if (card) openSeatCard(Number(card.dataset.trusteeSeat));
   });
   $('#menuTrustee').addEventListener('click', openTrusteePicker);
   $('#welcomeImport').addEventListener('click', importReplayArchive);
@@ -11561,6 +12164,28 @@ function bindEvents() {
 
   // LAN
   $('#menuLan').addEventListener('click', openProtocolModal);
+  $('#menuRoom').addEventListener('click', openRoomModal);
+  $('#roomModal').addEventListener('click', (e) => {
+    const ai = e.target.closest('[data-room-ai]');
+    if (ai) { openTrusteePicker(Number(ai.dataset.roomAi)); return; }
+    const cancelAi = e.target.closest('[data-room-cancel-ai]');
+    if (cancelAi) { lanRequestRoomAction({ type: 'trustee-cancel', seat: Number(cancelAi.dataset.roomCancelAi) }); return; }
+    const empty = e.target.closest('[data-room-empty]');
+    if (empty) { lanRequestRoomAction({ type: 'empty-seat', seat: Number(empty.dataset.roomEmpty) }); return; }
+    const client = e.target.closest('[data-room-client]');
+    if (client) {
+      const seat = Number(client.dataset.roomSeat);
+      const targetId = client.dataset.roomClient;
+      if (seat < 0) { const seatOfTarget = roomSeatOf(roomInfoNow(), targetId); if (seatOfTarget >= 0) lanRequestRoomAction({ type: 'empty-seat', seat: seatOfTarget }); }
+      else lanRequestRoomAction({ type: 'seat', seat, targetId });
+      return;
+    }
+    const sit = e.target.closest('[data-room-sit]');
+    if (sit) { lanRequestRoomAction({ type: 'sit-request', seat: Number(sit.dataset.roomSit) }); return; }
+    const pending = e.target.closest('[data-room-pending]');
+    if (pending) { lanRequestRoomAction({ type: 'pending', id: pending.dataset.roomPending, approve: pending.dataset.roomApprove === '1' }); return; }
+  });
+  $('#roomRule').addEventListener('change', (e) => { if (G && G.net && G.net.role === 'host') lanRequestRoomAction({ type: 'seat-rule', value: Number(e.target.value) }); });
   $('#lanTabs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-lan-tab]');
     if (b) lanSwitchTab(b.dataset.lanTab);
@@ -11719,6 +12344,7 @@ window.__billiards = {
   httpPost, httpGet, lanPost, lanPollHost, lanHandleHostRequest, BT_LAN, btBridge, btPoll, btReply, btStop, discoverLanHost,
   adbBridge, openAdbModal, refreshAdbStatus, adbJoin, adbStart,
   get __appVersion() { return APP_VERSION; }, get __netVersion() { return LAN_NET_VERSION; },
+  lanInitRoom, lanHostStartMatch, lanHandleHostRequest, lanHandleRoomAction, lanRoomInfo, lanSeatOfClient, applyLanState, gameSnapshot, updateRoomUI, openRoomModal,
 };
 
 })();
