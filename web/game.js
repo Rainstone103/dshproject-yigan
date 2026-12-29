@@ -470,7 +470,7 @@ let AI_THINK_OVERRIDE = null;
 let AI_SHOT_LIMIT_OVERRIDE = null;
 let PHYS_ACC = 0;
 const PHYS_STEP = 1 / 240;
-const LAN_NET_VERSION = '3.2';
+const LAN_NET_VERSION = '3.2.6';
 let RECORDER = null;
 let REPLAYS = [];
 let REPLAY_ACTIVE = false;
@@ -9844,7 +9844,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '3.2.5';
+const APP_VERSION = '3.2.6';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
