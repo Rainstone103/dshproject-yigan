@@ -1631,7 +1631,7 @@ function updateHUD() {
     return `<div class="pcard ${active ? 'active' : ''} ${isAi ? 'ai' : ''} ${G.winner === i ? 'winner' : ''}${trusteeClickable ? ' trustee-seat' : ''}"${trusteeClickable ? ` data-trustee-seat="${i}"` : ''}>
       <div class="pava">${avatarForSeat(G.seats[i]) ? `<img src="${avatarForSeat(G.seats[i])}" alt="">` : (isAi ? avatarTextForSeat(G.seats[i]) : isLocal ? '你' : (i === 0 ? 'P1' : 'P2'))}</div>
       <div class="pmain">
-        <div class="ptop"><b>${esc(p.name)}</b>${tag}${(trusteeActive || trusteeClickable) ? `<span class="ptag trustee-tag${trusteeActive ? ' active' : ''}" title="${trusteeActive ? '点击更换托管模型或取消托管' : '点击托管'} ">${trusteeActive ? '托管中' : '托管'}</span>` : ''}</div>
+        <div class="ptop"><b>${esc(p.name)}</b>${tag}${trusteeActive ? `<span class="ptag trustee-tag active" title="点击更换托管模型或取消托管">托管中</span>` : ''}</div>
         <div class="pballs">${chips}</div>
       </div>
       <div class="pnum"><b>${big}</b><small>${small}</small><span class="pcost" data-player="${i}"></span></div>
@@ -9815,7 +9815,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '3.2.3';
+const APP_VERSION = '3.2.4';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
