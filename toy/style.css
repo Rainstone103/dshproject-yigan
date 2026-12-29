@@ -2086,3 +2086,6 @@ html.toy-short #replayExport { display: none !important; }
 .seat-type-item small{display:flex;align-items:center;justify-content:flex-end;gap:4px;white-space:nowrap}
 .model-badge{display:inline-flex;align-items:center;font-size:8px;line-height:1;padding:2px 5px;border-radius:999px;border:1px solid rgba(124,205,173,.35);background:rgba(124,205,173,.09);color:#9bd3b7}
 .model-badge.bad{border-color:rgba(255,170,120,.28);background:rgba(255,170,120,.06);color:#c49b82}
+
+/* 竖屏窄容器：C++ 模型名称完整换行显示，避免全部被省略号截断 */
+.vendor-models .seat-type-item>span:not(.seat-avatar){white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word;line-height:1.25}

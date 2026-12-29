@@ -105,7 +105,7 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 
 ## 上游同步
 
-本分支基于上游 **v2.7.0**，已同步到 **v3.2.6**：
+本分支基于上游 **v2.7.0**，已同步到 **v3.2.7**：
 
 - C++ 算法：`WASM_BOTS` 扩到 10 个（新增 GLM-C++ 5.4 low、GPT-6.3 Astra-C++ 2.7 low；DeepSeek 分 high / low）
 - 座位：切换玩法保留座位设置；选择器选中后立即写回 `S.seats`
@@ -188,7 +188,9 @@ em++ -O2 -std=c++17 -I<engine> -D__declspec\(x\)= \
 - 3.2.4：记分板只保留托管中的「托管中」标签；未托管时不显示「托管」，托管入口保留在底部「托管」按钮与座位卡点击
 - 3.2.5：新增袋口角度吸附（边袋 / 角袋按上游角度窗，范围内无论速度均捕获）
 - 3.2.6：联机协议版本提升至 `3.2.6`（与 3.2.5 及更早不互通）
-- `APP_VERSION` → `3.2.6`；Toy 渠道版 `TOY_VERSION` → `3.2.6.140`（累计修改次数）
+- 3.2.7：C++ 厂商内模型排序修正：DeepSeek 未标注的 V4.1 Flash 1214 排在 1017 xhigh 上方；Gemini 4 按元素周期表顺序（Hydrogen > Helium > Neon）
+- 修复 Toy 竖屏选座页 C++ 模型名称被省略号截断：模型名称允许换行完整显示
+- `APP_VERSION` → `3.2.7`；Toy 渠道版 `TOY_VERSION` → `3.2.7.141`（累计修改次数）
 
 ## 模型分类（2.15 引入）
 
@@ -197,13 +199,13 @@ C++ 座位选择按厂商横向标签分组，标签中显示厂商头像、名�
 | 厂商 | 模型 |
 |---|---|
 | 内置 | 本地模型（local） |
-| 深度求索 | DeepSeek V4.1 Flash 1017 xhigh、DeepSeek V4.1 Flash high / low、DeepSeek V4 Pro |
+| 深度求索 | DeepSeek V4.1 Flash high / low、DeepSeek V4.1 Flash 1017 xhigh、DeepSeek V4 Pro |
 | 阿里云 | Qwen4 Max、Qwen4 35B-a3b、Qwen3.8 Flash、Qwen3.7 Flash、Qwen3.5 Flash、Qwen3.5 397B-a17b、Qwen Long |
 | 月之暗面 | Kimi K3.2 Flash、Kimi K2.7 Code、Kimi K2.5 |
 | 稀宇科技 | MiniMax M4 low、MiniMax M3.1 Flash、MiniMax M2.7 |
 | 字节跳动 | seedcode、Doubao Seed 2.2 Turbo、Doubao Seed 2.1 Turbo |
 | Anthropic | Claude Haiku 5.5 |
-| Google | Gemini 4 Helium、Gemini 4 Neon、Gemini 4 Hydrogen |
+| Google | Gemini 4 Hydrogen、Gemini 4 Helium、Gemini 4 Neon |
 | OpenAI | GPT6.3 Astra、GPT6.2 Sol、GPT6 Luna |
 | 智谱 | GLM 5.4 low、GLM5.3 Flash |
 | 小米 | MiMo V2.6 Pro high、MiMo V2.6 Flash low |
