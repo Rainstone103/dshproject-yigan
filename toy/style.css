@@ -2084,8 +2084,21 @@ html.toy-short #replayExport { display: none !important; }
 .seat-type-item.incompatible{filter:grayscale(1);opacity:.42;position:relative}
 .seat-type-item.incompatible::after{content:'';position:absolute;inset:0;border-radius:inherit;background:rgba(0,0,0,.16);pointer-events:none}
 .seat-type-item small{display:flex;align-items:center;justify-content:flex-end;gap:4px;white-space:nowrap}
+.model-meta{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .model-badge{display:inline-flex;align-items:center;font-size:8px;line-height:1;padding:2px 5px;border-radius:999px;border:1px solid rgba(124,205,173,.35);background:rgba(124,205,173,.09);color:#9bd3b7}
 .model-badge.bad{border-color:rgba(255,170,120,.28);background:rgba(255,170,120,.06);color:#c49b82}
 
 /* 竖屏窄容器：C++ 模型名称完整换行显示，避免全部被省略号截断 */
 .vendor-models .seat-type-item>span:not(.seat-avatar){white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word;line-height:1.25}
+
+/* 竖屏：C++ 右侧只保留 C++，标记另起一行并缩小两号字 */
+html[data-toy-orient="portrait"] .vendor-models .seat-type-item small{flex-direction:column;align-items:flex-end;gap:2px;font-size:9px;line-height:1.15}
+html[data-toy-orient="portrait"] .vendor-models .seat-type-item .model-sub-extra{display:none}
+html[data-toy-orient="portrait"] .vendor-models .seat-type-item .model-meta{gap:3px}
+html[data-toy-orient="portrait"] .vendor-models .seat-type-item .model-badge{font-size:6px;padding:1px 4px}
+@media (orientation: portrait) {
+  html:not([data-toy-orient="landscape"]) .vendor-models .seat-type-item small{flex-direction:column;align-items:flex-end;gap:2px;font-size:9px;line-height:1.15}
+  html:not([data-toy-orient="landscape"]) .vendor-models .seat-type-item .model-sub-extra{display:none}
+  html:not([data-toy-orient="landscape"]) .vendor-models .seat-type-item .model-meta{gap:3px}
+  html:not([data-toy-orient="landscape"]) .vendor-models .seat-type-item .model-badge{font-size:6px;padding:1px 4px}
+}

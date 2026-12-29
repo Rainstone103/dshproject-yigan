@@ -394,7 +394,7 @@ function avatarForValue(value) {
    版本号规则：{对标 APK 版本}.{自己的修改次数}
    当前对标 APK v2.1.5，第 24 次修改 → v1.5.11.24
    ============================================================ */
-const TOY_VERSION = '3.2.7.141';
+const TOY_VERSION = '3.2.7.142';
 const BASE_APK_VERSION = '3.2.0';
 window.TOY_VERSION = TOY_VERSION;
 
@@ -10975,8 +10975,14 @@ function seatPickerItemHtml(it, cur) {
   const incompatibleCls = it.incompatible && !it.sealed ? ' incompatible' : '';
   const badges = (it.badges || []).map((b) => `<span class="model-badge">${esc(b)}</span>`).join('');
   const status = it.incompatible ? '<span class="model-badge bad">3/6 不支持</span>' : '';
+  const meta = (badges || status) ? `<span class="model-meta">${badges}${status}</span>` : '';
+  const rawSub = String(it.sub || '');
+  const extraSub = rawSub.startsWith('C++') ? rawSub.replace(/^C\+\+\s*·\s*/, '') : '';
+  const subHtml = rawSub.startsWith('C++')
+    ? `<span class="model-sub">C++</span>${extraSub ? `<span class="model-sub-extra"> · ${esc(extraSub)}</span>` : ''}`
+    : esc(rawSub);
   const dis = blocked ? 'disabled' : `data-seat-value="${esc(it.value)}"`;
-  return `<button type="button" class="seat-type-item${it.value === cur ? ' active' : ''}${it.disabled ? ' disabled' : ''}${sealCls}${incompatibleCls}" ${dis}${sealAttr}${it.incompatible ? ' title="三球/六球模式不支持"' : ''}>${avaCell}<span>${esc(it.name)}</span><small>${esc(it.sub || '')}${badges}${status}</small></button>`;
+  return `<button type="button" class="seat-type-item${it.value === cur ? ' active' : ''}${it.disabled ? ' disabled' : ''}${sealCls}${incompatibleCls}" ${dis}${sealAttr}${it.incompatible ? ' title="三球/六球模式不支持"' : ''}>${avaCell}<span>${esc(it.name)}</span><small>${subHtml}${meta}</small></button>`;
 }
 
 /* 2.15 引入的模型分类：按厂商横向标签分组；「内置」页放本地算法与导入入口。 */
