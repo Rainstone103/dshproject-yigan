@@ -41,6 +41,7 @@
 | `kimi-k2.7-code.js` | Kimi K2.7 Code-C++ 2.7 | `Kimi K2.7 code.cpp` |
 | `mimo-v2.6-pro-high.js` | MiMo V2.6 Pro high-C++ 2.7 | `mimo V2.6 Pro high.cpp` |
 | `deepseek-v4.1-flash-1017-xhigh.js` | DeepSeek V4.1 Flash 1017 xhigh-C++ 2.7 | `Deepseek v4.1 flash 1017 xhigh.cpp` |
+| `minimax31flash.js` | MiniMax M3.1 Flash-C++ 2.7 | `Minimax M3.1 flash.cpp` |
 
 编译命令（示例）：
 
