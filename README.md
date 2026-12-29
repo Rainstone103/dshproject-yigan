@@ -2,7 +2,7 @@
 
 一个基于 Android WebView + HTML5 Canvas 的 2D 物理游戏合集。  
 应用包名：`com.dsh.billiards`  
-当前版本：**3.2.1**（versionCode 213）  
+当前版本：**3.2.2**（versionCode 214）  
 Android：minSdk 24 / targetSdk 34
 
 ## 游戏
@@ -107,7 +107,7 @@ tools/
 产物：
 
 ```text
-dist/一杆清台-v3.2.1.apk
+dist/一杆清台-v3.2.2.apk
 ```
 
 脚本默认使用：
@@ -178,6 +178,10 @@ adb install -r -d <新版本.apk>
 
 - 新增 GLM5.3 Flash、Kimi K2.7 Code、MiMo V2.6 Pro high、DeepSeek V4.1 Flash 1017 xhigh 四个 C++ 模型，来源为上游 `AI-cpp-beating2.7` 分支 12-28 交卷。
 
+- 新增 MiniMax M3.1 Flash C++ 模型（上游 `AI-cpp-beating2.7` 分支 12-29 交卷）。
+
+- 三球/六球检测：Kimi K2.7 Code、MiMo V2.6 Pro high、DeepSeek V4.1 Flash 1017 xhigh、MiniMax M3.1 Flash 已有显式三/六模式处理，已开放；GLM5.3 Flash 源码没有独立三/六模式分支，暂未开放。
+
 - 导入 cpp 时会提示下载 C++ 编译器：CppPlaygroundSelfHosted（Clang 23.1.1，支持 C++17 / C++23 / C++26），预估 47MB；提供 GitHub、镜像站和暂不下载。清华镜像暂未收录，镜像按钮使用 ghproxy。
 
 - C++ 编译器下载改为原生下载到 Android/data/com.dsh.billiards/files/compiler，并解压到 cpp-playground；三个导入按钮改为一行。
@@ -246,6 +250,8 @@ adb install -r -d <新版本.apk>
 - 3.1.4 托管入口改为直接点击自己的记分板：卡片上显示「托管」/「托管中」，点击后可选择 C++/LLM 或选「自己打」取消；不再占用顶栏。
 
 - 3.1.5 回放顶栏新增「清理缓存」：确认后删除已保存的回放/残局缓存文件和回放列表；当前未结束的对局录制不中断。
+
+- 3.2.2 新增上游 C++ 模型 MiniMax M3.1 Flash；Kimi K2.7 Code、MiMo V2.6 Pro high、DeepSeek V4.1 Flash 1017 xhigh、MiniMax M3.1 Flash 支持三球/六球。
 
 - 3.2.1 新增 4 个上游 C++ 模型：GLM5.3 Flash、Kimi K2.7 Code、MiMo V2.6 Pro high、DeepSeek V4.1 Flash 1017 xhigh。
 
