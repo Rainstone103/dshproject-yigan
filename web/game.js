@@ -26,7 +26,36 @@ function pocketMouth(p) { return POCKET_R * pocketScale(p); }
 function pocketCapture(p) { return pocketMouth(p) * PHYS.capture; }
 function pocketContain(p) { return pocketMouth(p) * PHYS.contain; }
 const POCKET_PASS_TIME = 0.8;
+// 袋口吸附：按标准数学角度（y 向上）计算球的方向。
+// 边袋：上中袋 30°~150°、下中袋 -150°~-30°。
+// 角袋：以左下角袋 -235°~-45° 为例，其余角袋按同宽角度窗旋转。
+const POCKET_SUCTION_CORNERS = {
+  bl: { center: -140, half: 95 },
+  br: { center: -50, half: 95 },
+  tr: { center: 40, half: 95 },
+  tl: { center: 130, half: 95 },
+};
+function pocketSuctionDir(p, vx, vy) {
+  if (!p || !Number.isFinite(vx) || !Number.isFinite(vy)) return false;
+  const deg = Math.atan2(-vy, vx) * 180 / Math.PI;
+  const eps = 1e-6;
+  if (p.corner) {
+    const c = POCKET_SUCTION_CORNERS[p.id];
+    if (!c) return false;
+    const diff = Math.abs(((deg - c.center + 540) % 360) - 180);
+    return diff <= c.half + eps;
+  }
+  if (p.id === 'tm') return deg >= 30 - eps && deg <= 150 + eps;
+  if (p.id === 'bm') return deg >= -150 - eps && deg <= -30 + eps;
+  return false;
+}
+function pocketSuction(b, p) {
+  if (!b || !p) return false;
+  return pocketSuctionDir(p, b.vx, b.vy);
+}
+
 function pocketPassesThrough(b, p) {
+  if (pocketSuction(b, p)) return false;
   if (!b || !p) return false;
   const r = pocketCapture(p);
   const d = Math.hypot(b.x - p.x, b.y - p.y);
@@ -5582,7 +5611,7 @@ function aimPreviewStandard(angle) {
     const perp2 = Math.max(0, rx * rx + ry * ry - proj * proj);
     const closest = Math.sqrt(perp2);
     const half = Math.sqrt(Math.max(0, r * r - perp2));
-    if (closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
+    if (!pocketSuctionDir(p, dx, dy) && closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
     if (t < pocketT) { pocketT = t; pocket = p; }
   }
   const wall = wallDistance(cue.x, cue.y, dx, dy);
@@ -5637,7 +5666,7 @@ function aimPreviewLong(angle) {
       const perp2 = Math.max(0, rx * rx + ry * ry - proj * proj);
       const closest = Math.sqrt(perp2);
       const half = Math.sqrt(Math.max(0, r * r - perp2));
-      if (closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
+      if (!pocketSuctionDir(p, dx, dy) && closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
       if (t < pocketT) { pocketT = t; pocket = p; }
     }
     const wall = wallDistance(x, y, dx, dy);
@@ -5710,7 +5739,7 @@ function traceCueRoute(start, dir, maxBounces, skipId) {
       const perp2 = Math.max(0, rx * rx + ry * ry - proj * proj);
       const closest = Math.sqrt(perp2);
       const half = Math.sqrt(Math.max(0, r * r - perp2));
-      if (closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
+      if (!pocketSuctionDir(p, dx, dy) && closest > r * 0.35 && (2 * half) / aimSpeed <= POCKET_PASS_TIME) continue;
       if (t < pocketT) { pocketT = t; pocket = p; }
     }
     const wall = wallDistance(x, y, dx, dy);
@@ -9815,7 +9844,7 @@ function bindReplay() {
    开发者终端 $shell / #root
    仅游戏内控制台，不涉及 Android 系统权限。
    ============================================================ */
-const APP_VERSION = '3.2.4';
+const APP_VERSION = '3.2.5';
 const ROOT_TOTP_SECRET = 'W7C2KZRUDJR5WZ7ZAO6O57OUIAQWJYCS';
 const ROOT_TOTP_PERIOD = 100; // seconds
 const ROOT_UNLOCK_MS = 30 * 60 * 1000;
